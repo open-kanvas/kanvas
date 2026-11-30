@@ -1,6 +1,12 @@
 import express from 'express';
 import {randomUUID} from 'node:crypto';
 import {expect,it} from 'vitest';
+import {z} from 'zod';
+import {AppError} from '../../src/server/store.js';
+import {InputError} from '../../src/server/input-errors.js';
+import {RenderingError} from '../../src/server/rendering/errors.js';
+import {safeError,toolFailure} from '../../src/server/mcp/results.js';
+import type {McpService} from '../../src/server/mcp/types.js';
 import {Client,StreamableHTTPClientTransport} from '@modelcontextprotocol/client';
 import {mountMcp} from '../../src/server/mcp/index.js';
 import {eventContext,requestFailureProperties,telemetryRecordingHealth} from '../../src/server/raw-events.js';
@@ -47,3 +53,40 @@ it('records the independent modern subscription cap',async()=>{
  expect(h.records.some(r=>r.errorCode==='MCP_SUBSCRIPTION_LIMIT'&&r.limitLayer==='mcp-subscription')).toBe(true);await subscription.close();
  }finally{await client.close();await h.close();}
 });
+
+const toolErrors = [
+ {label:'exact application rate limit',error:new AppError('RATE_LIMITED','SECRET_TOKEN_ABC',429),code:'RATE_LIMITED',responseCode:'LIMIT_EXCEEDED'},
+ {label:'exact rendering reason',error:new RenderingError('INVALID_CHART_SOURCE','SECRET_TOKEN_ABC'),code:'INVALID_CHART_SOURCE'},
+ {label:'unknown application code with rate status',error:new AppError('SECRET_TOKEN_ABC','SECRET_TOKEN_ABC',429),code:'UNKNOWN_REASON',responseCode:'LIMIT_EXCEEDED'},
+ {label:'unknown application code with validation status',error:new AppError('SECRET_TOKEN_ABC','private',400),code:'UNKNOWN_REASON',responseCode:'INVALID_ARGUMENT'},
+ {label:'case-altered application code',error:new AppError('rate_limited','private',429),code:'UNKNOWN_REASON'},
+ {label:'untrusted known code and forbidden status',error:{code:'RATE_LIMITED',status:403,message:'SECRET_TOKEN_ABC'},code:'UNKNOWN_REASON'},
+ {label:'untrusted unknown code',error:{code:'SECRET_TOKEN_ABC',statusCode:401},code:'UNKNOWN_REASON',responseCode:'UNAUTHORIZED'},
+ {label:'input validation',error:new InputError([{path:'arguments',problem:'required'}]),code:'INVALID_ARGUMENT'},
+ {label:'schema validation',error:z.string().safeParse(42).error!,code:'INVALID_ARGUMENT'},
+ {label:'unexpected exception',error:Error('SECRET_TOKEN_ABC'),code:'UNKNOWN_REASON',responseCode:'INTERNAL_ERROR'},
+ {label:'undefined rejection',error:undefined,code:'UNKNOWN_REASON',responseCode:'INTERNAL_ERROR'},
+];
+for (const route of ['regular','discovery'] as const) {
+ it.each(toolErrors)(route+' tool records $label without response-based cause inference',async({error,code,responseCode})=>{
+  const h=await setup(),calls:any[]=[];
+  h.service.recordToolCall=async(_p,e)=>{calls.push(e);};
+  if(route==='regular')h.service.execute=async()=>{throw error;};
+  else (h.service as McpService).customTemplateCatalog=async()=>{throw error;};
+  const client=new Client({name:'telemetry',version:'1'});
+  try{
+   await client.connect(new StreamableHTTPClientTransport(h.url,{requestInit:{headers:h.headers}}));
+   const response=await client.callTool(route==='regular'
+    ? {name:'kanvas_call',arguments:{operationId:'kanvas.sessions.list',arguments:{}}}
+    : {name:'kanvas_discover',arguments:{}});
+   expect(response.isError).toBe(true);
+   const expectedResponse=safeError(error);
+   if(responseCode)expect(expectedResponse.code).toBe(responseCode);
+   const normalized=toolFailure(error,undefined,'discovery',route==='regular'?'kanvas.sessions.list':undefined);
+   expect(response.structuredContent).toMatchObject(normalized.structuredContent!);
+   expect(calls).toHaveLength(1);
+   expect(calls[0]).toMatchObject({status:'failed',errorCode:code});
+   expect(JSON.stringify(calls)).not.toContain('SECRET_TOKEN_ABC');
+  }finally{await client.close();await h.close();}
+ });
+}

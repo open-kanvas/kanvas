@@ -1,5 +1,5 @@
 import {markFailure,noteRecordingFailure,eventContext} from '../raw-events.js';
-import {safeTelemetryCode} from '../telemetry-reasons.js';
+import {toolTelemetryCode} from './telemetry.js';
 import {AppError} from '../store.js';
 import {OVERVIEW_POINTER} from './overview.js';
 import {guidanceConnectionId} from './connection-identity.js';
@@ -277,7 +277,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                     }
                     catch (error) {
                         status = 'failed';
-                        errorCode = safeTelemetryCode(safeError(error).code);
+                        errorCode = toolTelemetryCode(error);
                         const failure = toolFailure(error, undefined, 'discovery');
                         const structuredContent = {...(failure.structuredContent as Record<string, unknown>), overviewPointer: OVERVIEW_POINTER};
                         return decorate({...failure, structuredContent, content: [{type: 'text' as const, text: JSON.stringify(structuredContent)}]});
@@ -311,7 +311,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                     } | undefined;
                     const sessionId = typeof raw.sessionId === 'string' ? raw.sessionId : typeof out?.sessionId === 'string' ? out.sessionId : typeof out?.session?.id === 'string' ? out.session.id : call.canonicalName === "kanvas.session.create" && typeof out?.id === 'string' ? out.id : undefined;
                     try {
-                        await service.recordToolCall?.(current().principal, { rawOnly: status === 'failed' && isReadOnlyOperation(call.canonicalName), displayId: typeof raw.displayId === 'string' ? raw.displayId : undefined, errorCode: error === undefined ? undefined : safeTelemetryCode(safeError(error).code), canonical: call.canonicalName, ...(status === 'completed' && out?.createdSession === true ? { createdSession: true } : {}), clientContext: { ...context?.inferred, contextVerified: false }, id: invocationId, tool: call.reference.tool, operation: call.reference.operation, sessionId, timestamp: new Date(started).toISOString(), status, durationMs: Date.now() - started });
+                        await service.recordToolCall?.(current().principal, { rawOnly: status === 'failed' && isReadOnlyOperation(call.canonicalName), displayId: typeof raw.displayId === 'string' ? raw.displayId : undefined, errorCode: status === 'failed' ? toolTelemetryCode(error) : undefined, canonical: call.canonicalName, ...(status === 'completed' && out?.createdSession === true ? { createdSession: true } : {}), clientContext: { ...context?.inferred, contextVerified: false }, id: invocationId, tool: call.reference.tool, operation: call.reference.operation, sessionId, timestamp: new Date(started).toISOString(), status, durationMs: Date.now() - started });
                     }
                     catch { noteRecordingFailure('tool'); /* Never change the tool result. */ }
                 };

@@ -1,3 +1,4 @@
+import {markFailure,eventContext} from './raw-events.js';
 import type { ToastRecord } from '../shared/viewer-experience.js';
 import { asyncMap, asyncSome } from './async-collections.js';
 import { SPLIT_LIMITS, splitLeaves } from '../shared/split-screen.js';
@@ -168,6 +169,7 @@ function asOAuthError(error: unknown): OAuthError {
 }
 function sendOAuthError(response: Response, error: unknown): void {
   const failure = asOAuthError(error);
+  if (!eventContext.getStore()?.failure) markFailure('OAUTH_'+failure.error.toUpperCase());
   if (failure.status === 429) response.set('Retry-After', '60');
   response.status(failure.status).json({ error: failure.error, error_description: failure.message });
 }
@@ -381,7 +383,7 @@ export function mountAccessFlows(app: Express, options: AccessFlowOptions): () =
     await store.transaction(async () => {
     const existing = (await store.get<RateRecord>('access-rate', key)), time = Date.now();
     const record = existing && existing.expiresAt > time ? existing : { id: key, count: 0, expiresAt: time + windowMs };
-    if (record.count >= max || (!existing && (await store.list<RateRecord>('access-rate')).length >= 4096)) throw new AppError('RATE_LIMITED', 'Too many access requests. Try again later.', 429);
+    if (record.count >= max || (!existing && (await store.list<RateRecord>('access-rate')).length >= 4096)) { markFailure('RATE_LIMITED',purpose); throw new AppError('RATE_LIMITED', 'Too many access requests. Try again later.', 429); }
     record.count++; (await store.put('access-rate', record));
     });
   };
@@ -558,6 +560,7 @@ export function mountAccessFlows(app: Express, options: AccessFlowOptions): () =
       response.redirect(303, `${issuer}/?authorize=${encodeURIComponent(pending.id)}`);
     } catch (error) {
       const failure = asOAuthError(error);
+      if (!eventContext.getStore()?.failure) markFailure('OAUTH_'+failure.error.toUpperCase());
       if (!redirectUri || failure.status >= 500 || failure.status === 429) throw failure;
       response.redirect(303, oauthRedirect(redirectUri, state, issuer, { error: failure.error, error_description: failure.message }));
     }

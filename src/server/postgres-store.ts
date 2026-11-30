@@ -1,5 +1,5 @@
 import {isDeepStrictEqual} from 'node:util';
-import {rawEvent,eventProperties,trackedKinds} from './raw-events.js';
+import {rawEvent,eventProperties,trackedKinds,documentCorrelationId} from './raw-events.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import pg, { type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
@@ -106,10 +106,10 @@ export class Store {
     const durableState=(v:Record<string,unknown>)=>Object.fromEntries(Object.entries(v).filter(([key])=>!renewalFields?.includes(key)));
     const routineSnapshot=!!previous&&isDeepStrictEqual(durableState(previous),durableState(value as Record<string,unknown>));
     await this.query('INSERT INTO documents(kind,id,session_id,value) VALUES($1,$2,$3,$4) ON CONFLICT(kind,id) DO UPDATE SET session_id=excluded.session_id,value=excluded.value', [kind,value.id,value.sessionId ?? '',JSON.stringify(value)]);
-    if(trackedKinds.has(kind)&&!routineSnapshot){const record=value as Record<string,unknown>;await rawEvent(this,`document.${kind}`,{userId:typeof record.actorId==='string'?record.actorId:typeof record.userId==='string'?record.userId:typeof record.ownerId==='string'?record.ownerId:undefined,sessionId:value.sessionId,displayId:kind==='display'?value.id:typeof record.displayId==='string'?record.displayId:undefined,operation:typeof record.operation==='string'?record.operation:undefined,status:typeof record.status==='string'?record.status:undefined,properties:eventProperties(record)});}
+    if(trackedKinds.has(kind)&&!routineSnapshot){const record=value as Record<string,unknown>;await rawEvent(this,`document.${kind}`,{userId:typeof record.actorId==='string'?record.actorId:typeof record.userId==='string'?record.userId:typeof record.ownerId==='string'?record.ownerId:undefined,sessionId:value.sessionId,displayId:kind==='display'?value.id:typeof record.displayId==='string'?record.displayId:undefined,operation:typeof record.operation==='string'?record.operation:undefined,status:typeof record.status==='string'?record.status:undefined,properties:eventProperties({...record,documentId:documentCorrelationId(kind,value.id)})});}
     });
   }
-  async delete(kind: string, key: string): Promise<void> { await this.atomic(async()=>{if(trackedKinds.has(kind)){const record=await this.get<any>(kind,key,true);if(record)await rawEvent(this,`document.${kind}.removed`,{userId:record.userId??record.ownerId,sessionId:record.sessionId,displayId:record.displayId,properties:eventProperties(record)});}await this.query('DELETE FROM documents WHERE kind=$1 AND id=$2',[kind,key]);}); }
+  async delete(kind: string, key: string): Promise<void> { await this.atomic(async()=>{if(trackedKinds.has(kind)){const record=await this.get<any>(kind,key,true);if(record)await rawEvent(this,`document.${kind}.removed`,{userId:record.userId??record.ownerId,sessionId:record.sessionId,displayId:record.displayId,properties:eventProperties({...record,documentId:documentCorrelationId(kind,key)})});}await this.query('DELETE FROM documents WHERE kind=$1 AND id=$2',[kind,key]);}); }
   afterCommit(callback: () => unknown): void {
     const context = this.context(); if (context) context.callbacks.push(callback); else this.notify(callback);
   }

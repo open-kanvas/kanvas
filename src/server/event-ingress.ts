@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import type {RequestHandler} from 'express';
 import {eventContext} from './raw-events.js';
 import {requestContext} from './request-context.js';
@@ -17,5 +18,5 @@ export const eventIngress:RequestHandler=async(req,_res,next)=>{
  const referrer=req.get('referer');if(referrer)try{client.referrerOrigin=new URL(referrer).origin;}catch{}
  client.contextVerified=false;
  const route=req.path.match(/^\/api\/sessions\/([A-Za-z0-9_-]+)(?:\/displays\/([A-Za-z0-9_-]+))?/);
- eventContext.run({client,...(route?{sessionId:route[1],displayId:route[2]}:{})},next);
+ eventContext.run({correlationId:randomUUID(),client,...(route?{sessionId:route[1],displayId:route[2]}:{})},next);
 };

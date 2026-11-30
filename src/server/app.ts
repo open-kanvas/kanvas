@@ -1,5 +1,5 @@
 import {LimitError} from './limit-errors.js';
-import {eventContext} from './raw-events.js';
+import {eventContext,markFailure,noteRecordingFailure,telemetryRecordingHealth} from './raw-events.js';
 import {eventIngress} from './event-ingress.js';
 import {mountDeviceLogin} from './device-login.js';
 import {deliveryIngress,mountDeliveryTelemetry} from './delivery-telemetry.js';
@@ -103,7 +103,7 @@ class Limiter {
         count: number;
         reset: number;
     }>();
-    take(key: string, maximum: number, windowMs: number): void {
+    take(key: string, maximum: number, windowMs: number, layer: string): void {
         const time = Date.now();
         if (this.entries.size > 5000)
             for (const [k, v] of this.entries)
@@ -111,13 +111,17 @@ class Limiter {
                     this.entries.delete(k);
         const entry = this.entries.get(key);
         if (!entry || entry.reset <= time) {
-            if (this.entries.size >= 10000)
+            if (this.entries.size >= 10000) {
+                markFailure('RATE_LIMIT',layer);
                 throw new AppError('RATE_LIMIT', 'Service is busy. Try again shortly.', 429);
+            }
             this.entries.set(key, { count: 1, reset: time + windowMs });
             return;
         }
-        if (++entry.count > maximum)
+        if (++entry.count > maximum) {
+            markFailure('RATE_LIMIT',layer);
             throw new AppError('RATE_LIMIT', 'Too many attempts. Try again shortly.', 429);
+        }
     }
 }
 export async function createApp(options: AppOptions = {}) {
@@ -156,8 +160,8 @@ export async function createApp(options: AppOptions = {}) {
     app.set('trust proxy', 'loopback');
     app.use(eventIngress);
     app.use((req, res, next) => {
-        const started = performance.now();
-        res.on('finish', async () => {
+        const started = performance.now(), context = eventContext.getStore()!;
+        res.on('finish', () => eventContext.run(context, async () => {
             const category = req.path.startsWith('/mcp') ? 'agent' : req.path.startsWith('/api/auth/') || req.path.startsWith('/oauth/') ? 'account' : req.path.startsWith('/api/') ? 'api' : 'page';
             try {
                 // Public/static/status endpoints need no login to serve, but a valid
@@ -170,8 +174,8 @@ export async function createApp(options: AppOptions = {}) {
                     catch { /* Anonymous, expired and invalid cookies stay unattributed. */ }
                 (await service.accounts.recordRequest(category, res.statusCode, performance.now() - started, typeof req.route?.path === 'string' ? req.method + ' ' + req.route.path : req.method + ' unmatched', eventContext.getStore()?.operation));
             }
-            catch { /* Metrics must not affect a completed response or shutdown. */ }
-        });
+            catch { noteRecordingFailure('http'); /* Never change a completed response. */ }
+        }));
         next();
     });
     app.use(deliveryIngress);
@@ -248,7 +252,7 @@ export async function createApp(options: AppOptions = {}) {
             if (unsafe(req) && req.get('sec-fetch-site') === 'cross-site')
                 throw new AppError('CROSS_ORIGIN', 'Cross-site requests are not accepted.', 403);
             if (unsafe(req))
-                limiter.take(`write:${req.ip}`, 600, 60000);
+                limiter.take(`write:${req.ip}`, 600, 60000, 'write');
             next();
         }
         catch (error) {
@@ -272,7 +276,7 @@ export async function createApp(options: AppOptions = {}) {
     mountAccounts(app, service.accounts, browser);
     mountTopology(app, service.topology, browser);
     mountExperience(app, service.experience, browser);
-    service.pickers.mount(app, browser, key => limiter.take(key, 600, 60000));
+    service.pickers.mount(app, browser, key => limiter.take(key, 600, 60000, 'picker'));
     mountNavigation(app, service.navigation, browser);
     mountInvitations(app, service.invitations, browser);
     mountPublicImages(app, new PublicImages(service, options.publicImageOptions), browser);
@@ -295,6 +299,7 @@ export async function createApp(options: AppOptions = {}) {
             res.json({ status: 'ready', version: KANVAS_VERSION, database: 'postgresql' });
         }
         catch {
+            markFailure('DATABASE_UNAVAILABLE');
             res.status(503).json({ status: 'unavailable' });
         }
     });
@@ -308,7 +313,7 @@ export async function createApp(options: AppOptions = {}) {
     });
     for (const action of ['register', 'login'] as const)
         app.post(`/api/auth/${action}`, async (req, res) => {
-            limiter.take(`auth:${req.ip}`, 30, 60000);
+            limiter.take(`auth:${req.ip}`, 30, 60000, 'auth');
             if (options.signinMailer)
                 throw new AppError('EMAIL_VERIFICATION_REQUIRED', 'Use the email sign-in flow to verify your address to sign in. Password authentication is disabled.', 403);
             const body = bodyObject(req), user = await auth[action](body);
@@ -427,12 +432,14 @@ export async function createApp(options: AppOptions = {}) {
         if (range) {
             const match = /^bytes=(\d*)-(\d*)$/.exec(range);
             if (!match || (!match[1] && !match[2])) {
+                markFailure('INVALID_RANGE');
                 res.status(416).set('Content-Range', `bytes */${bytes.length}`).end();
                 return;
             }
             const start = match[1] ? Number(match[1]) : Math.max(0, bytes.length - Number(match[2]));
             const end = match[1] && match[2] ? Math.min(Number(match[2]), bytes.length - 1) : bytes.length - 1;
             if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || start >= bytes.length) {
+                markFailure('INVALID_RANGE');
                 res.status(416).set('Content-Range', `bytes */${bytes.length}`).end();
                 return;
             }
@@ -477,7 +484,7 @@ export async function createApp(options: AppOptions = {}) {
         const displayId = typeof req.query.displayId === 'string' ? req.query.displayId : principal.scopedDisplayId;
         if (displayId)
             (await service.display(principal, sessionId, displayId));
-        limiter.take(`stream:${principal.browserId}`, 60, 60000);
+        limiter.take(`stream:${principal.browserId}`, 60, 60000, 'stream');
         const receiving = displayId && !principal.captureOnly ? (await service.experience.receiving.connect(principal, sessionId, displayId, typeof req.query.tabId === 'string' ? req.query.tabId : undefined, req.get('user-agent') ?? '', req.get('accept-language'), await requestContext(req))) : undefined;
         res.status(200).set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
         res.flushHeaders();
@@ -557,7 +564,7 @@ export async function createApp(options: AppOptions = {}) {
     mountDeviceLogin(app, service, browser);
     const closeAccess = mountAccessFlows(app, { auth, store, publicUrl, browser, access: service.access, emit: service.emit, pairingFailedLimit: options.pairingFailedLimit, pairingLabel: options.pairingLabel });
     mountSharing(app, { auth, store, publicUrl, browser, access: service.access, emit: service.emit });
-    app.all('/mcp/signup', (_req, res) => res.status(410).json({ error: { code: 'SIGNUP_RETIRED', message: 'Connect to /mcp using normal OAuth. OAuth already verifies and provisions the account. For standalone browser access, open the KANVAS root and sign in by email.' } }));
+    app.all('/mcp/signup', (_req, res) => { markFailure('SIGNUP_RETIRED'); return res.status(410).json({ error: { code: 'SIGNUP_RETIRED', message: 'Connect to /mcp using normal OAuth. OAuth already verifies and provisions the account. For standalone browser access, open the KANVAS root and sign in by email.' } }); });
     const mcp = mountMcp(app, service, { profile, allowedHosts, allowedOrigins: [...origins], resourceMetadataUrl: `${publicUrl}/.well-known/oauth-protected-resource` });
     const staticDirectory = resolve(options.staticDirectory ?? 'dist/client');
     if (existsSync(resolve(staticDirectory, 'index.html'))) {
@@ -572,7 +579,7 @@ export async function createApp(options: AppOptions = {}) {
         });
         app.get(['/', '/connect', '/console', '/start', '/session/:sessionId', '/view/:sessionId/:displayId', '/kiosk/:sessionId/:displayId', '/join/:shareId', '/welcome/:invitationId'], (_req, res) => res.sendFile('index.html', { root: staticDirectory, dotfiles: 'deny' }));
     }
-    app.use((_req, _res, next) => next(new AppError('NOT_FOUND', 'This endpoint is unavailable.', 404)));
+    app.use((_req, _res, next) => { markFailure('ROUTE_NOT_FOUND'); next(new AppError('NOT_FOUND', 'This endpoint is unavailable.', 404)); });
     app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
         if (res.headersSent) {
             res.end();
@@ -580,10 +587,11 @@ export async function createApp(options: AppOptions = {}) {
         }
         const errorType = error && typeof error === 'object' && 'type' in error ? error.type : undefined;
         const known = error instanceof AppError ? error : error instanceof z.ZodError ? new AppError('INVALID_REQUEST', 'Request fields do not match the supported format.') : error instanceof RenderingError ? new AppError(error.code, safeRenderingError(error).message) : errorType === 'entity.too.large' ? new AppError('PAYLOAD_TOO_LARGE', 'Request exceeds the supported size limit.', 413) : errorType === 'entity.parse.failed' ? new AppError('INVALID_JSON', 'The request contains invalid JSON.') : new AppError('INTERNAL_ERROR', 'The request could not be completed.', 500);
+        if (!eventContext.getStore()?.failure) markFailure(known.code);
         res.status(known.status).json({ error: { code: known.code, message: known.message.slice(0, 700), ...('currentRevision' in known && Number.isSafeInteger(known.currentRevision) ? { currentRevision: known.currentRevision } : {}), ...(known instanceof LimitError ? { limit: known.limitDetails } : {}), ...(error instanceof InputError ? { issues: error.issues, ...error.guidance } : error instanceof z.ZodError ? { issues: validationIssues(error) } : {}) } });
     });
     let closing = false;
-    return { app, store, auth, service, async close() {
+    return { app, store, auth, service, telemetryRecordingHealth, async close() {
             if (closing)
                 return;
             closing = true;

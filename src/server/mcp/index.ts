@@ -1,3 +1,6 @@
+import {markFailure,noteRecordingFailure,eventContext} from '../raw-events.js';
+import {toolTelemetryCode} from './telemetry.js';
+import {AppError} from '../store.js';
 import {OVERVIEW_POINTER} from './overview.js';
 import {guidanceConnectionId} from './connection-identity.js';
 import { MCP_MAX_BODY_BYTES, mcpRequestLimit } from './request-limits.js';
@@ -59,7 +62,8 @@ interface LegacySession {
     closed: boolean;
     close(): Promise<void>;
 }
-function httpError(req: Request, res: Response, status: number, message: string, rpcCode = -32600): void {
+function httpError(req: Request, res: Response, status: number, message: string, rpcCode = -32600, reason?: string, layer?: string): void {
+    if (!eventContext.getStore()?.failure) markFailure(reason, layer);
     const id = req.body && !Array.isArray(req.body) && (typeof req.body.id === 'string' || typeof req.body.id === 'number') ? req.body.id : null;
     res.status(status).json({ jsonrpc: '2.0', id, error: { code: rpcCode, message } });
 }
@@ -255,6 +259,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                 return (async () => {
                     const started = Date.now();
                     let status: 'completed' | 'failed' = 'completed';
+                    let errorCode: string | undefined;
                     try {
                         extra.mcpReq.signal.throwIfAborted();
                         const raw = parseDiscoveryRequest(request.params.name, outer);
@@ -272,15 +277,16 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                     }
                     catch (error) {
                         status = 'failed';
+                        errorCode = toolTelemetryCode(error);
                         const failure = toolFailure(error, undefined, 'discovery');
                         const structuredContent = {...(failure.structuredContent as Record<string, unknown>), overviewPointer: OVERVIEW_POINTER};
                         return decorate({...failure, structuredContent, content: [{type: 'text' as const, text: JSON.stringify(structuredContent)}]});
                     }
                     finally {
                         try {
-                            await service.recordToolCall?.(current().principal, { rawOnly: true, id: randomUUID(), tool: 'kanvas_discover', operation: 'discovery', timestamp: new Date(started).toISOString(), status, durationMs: Date.now() - started, clientContext: { userAgent: current().request.get('user-agent')?.slice(0, 500), clientName: server.getClientVersion()?.name?.slice(0, 240), clientVersion: server.getClientVersion()?.version?.slice(0, 120), contextVerified: false } });
+                            await service.recordToolCall?.(current().principal, { rawOnly: true, id: randomUUID(), tool: 'kanvas_discover', operation: 'discovery', errorCode, timestamp: new Date(started).toISOString(), status, durationMs: Date.now() - started, clientContext: { userAgent: current().request.get('user-agent')?.slice(0, 500), clientName: server.getClientVersion()?.name?.slice(0, 240), clientVersion: server.getClientVersion()?.version?.slice(0, 120), contextVerified: false } });
                         }
-                        catch { /* Metadata failure never changes discovery. */ }
+                        catch { noteRecordingFailure('tool'); /* Never change discovery. */ }
                     }
                 })();
             }
@@ -305,9 +311,9 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                     } | undefined;
                     const sessionId = typeof raw.sessionId === 'string' ? raw.sessionId : typeof out?.sessionId === 'string' ? out.sessionId : typeof out?.session?.id === 'string' ? out.session.id : call.canonicalName === "kanvas.session.create" && typeof out?.id === 'string' ? out.id : undefined;
                     try {
-                        await service.recordToolCall?.(current().principal, { rawOnly: status === 'failed' && isReadOnlyOperation(call.canonicalName), displayId: typeof raw.displayId === 'string' ? raw.displayId : undefined, errorCode: error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' && /^[A-Z_]{1,80}$/.test(error.code) ? error.code : undefined, canonical: call.canonicalName, ...(status === 'completed' && out?.createdSession === true ? { createdSession: true } : {}), clientContext: { ...context?.inferred, contextVerified: false }, id: invocationId, tool: call.reference.tool, operation: call.reference.operation, sessionId, timestamp: new Date(started).toISOString(), status, durationMs: Date.now() - started });
+                        await service.recordToolCall?.(current().principal, { rawOnly: status === 'failed' && isReadOnlyOperation(call.canonicalName), displayId: typeof raw.displayId === 'string' ? raw.displayId : undefined, errorCode: status === 'failed' ? toolTelemetryCode(error) : undefined, canonical: call.canonicalName, ...(status === 'completed' && out?.createdSession === true ? { createdSession: true } : {}), clientContext: { ...context?.inferred, contextVerified: false }, id: invocationId, tool: call.reference.tool, operation: call.reference.operation, sessionId, timestamp: new Date(started).toISOString(), status, durationMs: Date.now() - started });
                     }
-                    catch { /* Instrumentation must never change the tool result. */ }
+                    catch { noteRecordingFailure('tool'); /* Never change the tool result. */ }
                 };
                 if (call.error) {
                     const raw = request.params.name === 'kanvas_call' ? (request.params.arguments?.arguments as Record<string, unknown> | undefined) ?? {} : request.params.arguments ?? {};
@@ -461,9 +467,9 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
         res.set('Cache-Control', 'no-store');
         res.set('X-Content-Type-Options', 'nosniff');
         if (closing)
-            return httpError(req, res, 503, 'KANVAS MCP is shutting down.');
+            return httpError(req, res, 503, 'KANVAS MCP is shutting down.', -32600, 'SERVICE_CLOSED');
         if (!validateHostHeader(req.get('host'), allowedHosts).ok || !validOrigin(req, allowedOrigins)) {
-            return httpError(req, res, 403, 'Origin or host is not allowed.');
+            return httpError(req, res, 403, 'Origin or host is not allowed.', -32600, 'CROSS_ORIGIN');
         }
         const origin = req.get('origin');
         if (origin) {
@@ -478,12 +484,15 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
             return;
         }
         let principal: Principal;
+        let authFailure = !req.get('authorization') ? 'AUTH_CHALLENGE' : 'INVALID_TOKEN';
         try {
             // Never accept browser cookies, a query credential, or an MCP session ID
             // as a publisher credential. Root verifies the bearer and its scopes.
             if (!/^Bearer\s+\S+$/i.test(req.get('authorization') ?? ''))
                 throw { status: 401 };
+            authFailure = 'AUTHORIZATION_ERROR';
             principal = await service.authorize(req);
+            authFailure = 'INVALID_TOKEN';
             if (!principal?.userId)
                 throw { status: 401 };
         }
@@ -491,10 +500,10 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
             const forbidden = safeError(error).code === 'FORBIDDEN';
             if (!forbidden)
                 res.set('WWW-Authenticate', challenge);
-            return httpError(req, res, forbidden ? 403 : 401, forbidden ? 'Publisher access denied.' : 'Publisher authorization required.');
+            return httpError(req, res, forbidden ? 403 : 401, forbidden ? 'Publisher access denied.' : 'Publisher authorization required.', -32600, error instanceof AppError ? error.code === 'UNAUTHORIZED' ? 'INVALID_TOKEN' : error.code : authFailure);
         }
         const limitError = mcpRequestLimit(req.body);
-        if (limitError) return httpError(req, res, 400, limitError, -32600);
+        if (limitError) return httpError(req, res, 400, limitError, -32600, 'MCP_REQUEST_BOUNDS');
         const authRequest = authorizationSnapshot(req);
         const context: RequestContext = {
             request: req, principal,
@@ -512,21 +521,21 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                         const identity = principalKey(principal);
                         const count = modernSubscriptions.get(identity) ?? 0;
                         if (count >= maxPerPrincipal)
-                            return httpError(req, res, 429, 'MCP subscription limit reached.');
+                            return httpError(req, res, 429, 'MCP subscription limit reached.', -32600, 'MCP_SUBSCRIPTION_LIMIT', 'mcp-subscription');
                         modernSubscriptions.set(identity, count + 1);
                         try {
                             const filter = req.body?.params?.notifications;
                             const uris: unknown = filter?.resourceSubscriptions;
                             if (Array.isArray(uris)) {
                                 if (uris.length > 64 || uris.some(uri => !validResourceUri(uri))) {
-                                    return httpError(req, res, 400, 'Invalid resource subscription filter.', -32602);
+                                    return httpError(req, res, 400, 'Invalid resource subscription filter.', -32602, 'MCP_INVALID_SUBSCRIPTION');
                                 }
                                 for (const uri of uris as string[]) {
                                     try {
                                         await service.readResource(uri, principal);
                                     }
                                     catch {
-                                        return httpError(req, res, 403, 'A requested resource is unavailable to this publisher.', -32602);
+                                        return httpError(req, res, 403, 'A requested resource is unavailable to this publisher.', -32602, 'MCP_RESOURCE_FORBIDDEN');
                                     }
                                     context.watchedUris.add(uri);
                                 }
@@ -551,7 +560,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                 if (sessionId) {
                     const entry = sessions.get(sessionId);
                     if (!entry || entry.closed || principalKey(entry.scope.principal) !== principalKey(principal)) {
-                        return httpError(req, res, 404, 'MCP session is unavailable. Reinitialize with the authorized identity.');
+                        return httpError(req, res, 404, 'MCP session is unavailable. Reinitialize with the authorized identity.', -32600, 'MCP_SESSION_UNAVAILABLE');
                     }
                     entry.lastSeen = Date.now();
                     Object.assign(entry.scope.principal, principal);
@@ -559,14 +568,14 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                     return await entry.transport.handleRequest(req, res, req.body);
                 }
                 if (req.method !== 'POST' || !isInitializeRequest(req.body)) {
-                    return httpError(req, res, 400, 'Initialize the legacy MCP connection first.');
+                    return httpError(req, res, 400, 'Initialize the legacy MCP connection first.', -32600, 'MCP_INITIALIZE_REQUIRED');
                 }
                 const identity = principalKey(principal);
                 const owned = [...sessions.values()].filter(entry => principalKey(entry.scope.principal) === identity).length;
                 const pending = [...initializing.values()].reduce((total, count) => total + count, 0);
                 const ownedPending = initializing.get(identity) ?? 0;
                 if (sessions.size + pending >= maxLegacySessions || owned + ownedPending >= maxPerPrincipal) {
-                    return httpError(req, res, 429, 'MCP connection limit reached.');
+                    return httpError(req, res, 429, 'MCP connection limit reached.', -32600, sessions.size + pending >= maxLegacySessions ? 'MCP_GLOBAL_CONNECTION_LIMIT' : 'MCP_PRINCIPAL_CONNECTION_LIMIT', sessions.size + pending >= maxLegacySessions ? 'mcp-global' : 'mcp-principal');
                 }
                 // Reserve before the first await: concurrent initialize requests must
                 // not race past the capacity check.
@@ -588,7 +597,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
             }
             catch {
                 if (!res.headersSent)
-                    httpError(req, res, 500, 'KANVAS MCP could not complete this request.', -32603);
+                    httpError(req, res, 500, 'KANVAS MCP could not complete this request.', -32603, 'MCP_TRANSPORT_ERROR');
                 else
                     res.destroy();
             }
@@ -598,7 +607,8 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
         if (res.headersSent)
             return next(error);
         const status = error && typeof error === 'object' && error.status === 413 ? 413 : 400;
-        httpError(req, res, status, status === 413 ? 'MCP request body exceeds the size limit.' : 'Malformed MCP request body.', status === 413 ? -32600 : -32700);
+        const reason = error instanceof AppError ? error.code : error?.type === 'entity.too.large' ? 'PAYLOAD_TOO_LARGE' : error?.type === 'entity.parse.failed' ? 'INVALID_JSON' : undefined;
+        httpError(req, res, status, status === 413 ? 'MCP request body exceeds the size limit.' : 'Malformed MCP request body.', status === 413 ? -32600 : -32700, reason);
     };
     app.use(path, parserError);
     return {

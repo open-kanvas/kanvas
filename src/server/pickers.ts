@@ -1,3 +1,4 @@
+import {markFailure} from './raw-events.js';
 import {z} from 'zod';
 import {readFile} from 'node:fs/promises';
 import {join,resolve,sep} from 'node:path';
@@ -277,7 +278,7 @@ export class Pickers{
  }
  mount(app:Express,browser:(req:Request)=>Promise<AuthPrincipal>,limit:(key:string)=>void){
   const send=(res:Response,entry:Entry|undefined)=>{
-   if(!entry){res.status(404).set('Cache-Control','no-store').json({error:{code:'NOT_FOUND',message:'This picker asset is unavailable.'}});return;}
+   if(!entry){markFailure('NOT_FOUND'); res.status(404).set('Cache-Control','no-store').json({error:{code:'NOT_FOUND',message:'This picker asset is unavailable.'}});return;}
    res.status(200).set({'Content-Type':entry.type,'Cache-Control':'private, max-age=86400','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; sandbox",'Cross-Origin-Resource-Policy':'same-origin'}).send(entry.body);
   };
   // Signed-in browsers only: this is a picker for people using Kanvas, not an open proxy.

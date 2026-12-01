@@ -1,3 +1,5 @@
+import {eventContext,type EventContext} from './raw-events.js';
+import {failureReason} from './telemetry-reasons.js';
 import type {Express,Request,Response} from 'express';
 import {z} from 'zod';
 import {hash,opaque,type AuthPrincipal} from './auth.js';
@@ -10,6 +12,7 @@ interface Binding {id:string;deviceId:string}
 /** Privacy boundary is a browser installation, not hardware or a session. */
 export class DevicePrivacy {
  private responses=new Map<string,Set<Response>>();
+ private contexts=new WeakMap<Response,EventContext>();
  constructor(readonly service:KanvasService){}
  private get cookie(){return this.service.auth.secure?'__Host-kanvas-privacy':'kanvas-privacy';}
  async device(req:Request):Promise<string|undefined>{
@@ -31,7 +34,7 @@ export class DevicePrivacy {
   return this.service.store.atomic(async()=>{
    const device=await this.service.devices.ownedDevice(p,deviceId,true);
    const state:Lock={id:deviceId,locked,ownerId:device.ownerId,changedAt:now()};await this.service.store.put('device-privacy',state);
-   this.service.store.afterCommit(()=>{if(locked)for(const res of this.responses.get(deviceId)??[]){if(!res.headersSent)res.status(423).json({error:{code:'DEVICE_LOCKED',message:'Locked from your AI assistant.'}});else res.end();}});
+   this.service.store.afterCommit(()=>{if(locked)for(const res of this.responses.get(deviceId)??[]){if(!res.headersSent){const context=this.contexts.get(res);if(context)context.failure=failureReason('DEVICE_LOCKED');res.status(423).json({error:{code:'DEVICE_LOCKED',message:'Locked from your AI assistant.'}});}else res.end();}});
    return {deviceId,locked,changedAt:state.changedAt};
   });
  }
@@ -43,7 +46,7 @@ export class DevicePrivacy {
    if(!req.path.startsWith('/api/'))return next();
    const deviceId=await this.device(req);if(!deviceId)return next();
    if(await this.locked(deviceId))throw new AppError('DEVICE_LOCKED','Locked from your AI assistant.',423);
-   let set=this.responses.get(deviceId);if(!set){set=new Set();this.responses.set(deviceId,set);}set.add(res);
+   let set=this.responses.get(deviceId);if(!set){set=new Set();this.responses.set(deviceId,set);}set.add(res);const context=eventContext.getStore();if(context)this.contexts.set(res,context);
    const done=()=>{set!.delete(res);if(!set!.size)this.responses.delete(deviceId);};res.once('finish',done);res.once('close',done);next();
   });
  }

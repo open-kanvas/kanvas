@@ -282,8 +282,8 @@ export const HELP_PAGES: Record<HelpTopic, {
             `House rules: ${AGENT_RULES.map((rule, i) => `(${i + 1}) ${rule}`).join(' ')} Example: ${AGENT_EXAMPLE}`,
             'The rhythm in three situations: a comparison appears while a decision is being discussed; a checklist stays up and gets ticked during a walkthrough; a diagram is drawn while something is being explained.',
             `For the person: ${HUMAN_INVITATION.line} Things to try saying: ${HUMAN_INVITATION.examples.map(x => `"${x}"`).join(', ')}.`,
-            'To put this on a screen, call kanvas.help.show with topic philosophy, or publish the welcome template. To speak it, use the first three steps.',
-        ], example: { version: 1, template: 'welcome', data: {} } },
+            'To show the philosophy, call kanvas.help.show with topic philosophy; page 0 starts with the statement and later pages continue it. The welcome template is a separate short invitation with things to try saying. To speak the philosophy, use the first three steps.',
+        ], example: { version: 1, template: 'markdown', data: { text: MISSION[0] } } },
     'design-philosophy': { title: 'Design philosophy for custom visuals', description: 'The default look and behaviour for html and custom templates: one visual beat, large and restrained, no web-page chrome, fits every screen. A default the person can always override.', steps: [
             ...DESIGN_PRINCIPLES.map((principle, i) => `${i + 1}. ${principle}`),
             DESIGN_NAVIGATION_RULE,

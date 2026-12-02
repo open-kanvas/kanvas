@@ -58,7 +58,9 @@ it('maintained help examples validate their inner views and retain truthful beha
   };visit(page.example);
  }
  const help=readFileSync('src/shared/help.ts','utf8');
- for(const stale of ['kanvas.display.observe','settings.update','expires after 14 days','up to 512 windows','Activity retention is 365 days','both current revisions remain required','Home and End choose first/last frame'])expect(help).not.toContain(stale);
+ for(const stale of ['kanvas.display.observe','expires after 14 days','up to 512 windows','Activity retention is 365 days','both current revisions remain required','Home and End choose first/last frame'])expect(help).not.toContain(stale);
+ // Reject the obsolete bare name without matching canonical kanvas.settings.update.
+ expect(help).not.toMatch(/(?<![a-z.])settings\.update\b/);
  expect(help).toContain('retained indefinitely');
  expect(help).toContain('0.25 to 86400');
  expect(readFileSync('src/shared/reading.ts','utf8')).not.toContain('one window, not saved');

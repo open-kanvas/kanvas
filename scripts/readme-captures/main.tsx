@@ -1,0 +1,10 @@
+import {createRoot} from 'react-dom/client';
+import {Renderer} from '../../src/client/renderers/Renderer';
+import {validateView} from '../../src/shared/view-schemas';
+import {fixtures} from './views';
+import '../../src/client/styles.css';
+import './surface.css';
+const key=new URLSearchParams(location.search).get('view')??'comparison';
+const view=validateView(key==='philosophy'?await (await fetch('/readme-philosophy.json')).json():fixtures[key]);
+document.getElementById('root')!.className='viewer-shell theme-'+(view.theme??'light');
+createRoot(document.getElementById('root')!).render(<Renderer view={view} onReady={()=>{document.documentElement.dataset.ready='true';}} onError={()=>{document.documentElement.dataset.failed='true';}}/>);

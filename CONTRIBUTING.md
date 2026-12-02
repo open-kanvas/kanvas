@@ -1,5 +1,9 @@
 # Contributing
 
+## The north star
+
+The [vision](src/shared/vision.ts) is Øystein’s authoritative **working draft**: where Kanvas is heading, not a description of today’s product. “The best interface is no interface at all. Until we get there, there is Kanvas.” Use it as the north star alongside the existing philosophy as the yardstick below. Keep the five levels and their repeated sentence intact; unresolved wording questions require the owner’s decision.
+
 ## The yardstick: ask this before accepting any change
 
 Kanvas is your agent's screen: a light visual surface with no intelligence inside. The [full philosophy statement](src/shared/philosophy.ts) is the measure for every change, including feedback items. Before accepting one, ask:

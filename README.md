@@ -1,17 +1,43 @@
 # Kanvas
 
+## Vision · working draft
+
+1. Frictionless
+2. Frictionless interface
+3. Frictionless interface for AI
+4. The best interface is no interface at all. Until we get there, there is Kanvas.
+5. Nothing should stand between you and what you want to get done. The best interface is no interface at all. Just the right thing, at just the right moment. Always reducing the distance between intention and result. Minimal interface. Frictionless.
+
+[The authoritative vision](src/shared/vision.ts) is our north star, not a claim that today’s product has reached it. The philosophy below describes Kanvas today.
+
 Kanvas is your agent's screen: a visual surface for you and your AI agents, in any browser, at any size. There is no intelligence inside Kanvas; the agent decides what to show, and Kanvas renders it and reports back.
 
 You talk or type to your agent, and the relevant thing appears on the screen: a chart, a checklist, a map, a code snippet, a plan, an email draft, a calendar. You react, it changes. The goal is the shortest time to clarity, like working through a problem with a colleague at a whiteboard.
 
+## Get started · hosted Kanvas
+
+[Hosted Kanvas](https://kanvas.host) is free to try.
+
+1. **Connect your agent.** Add `https://kanvas.host/mcp` as a remote **HTTP MCP connector** in your agent’s connector settings. Follow its OAuth sign-in and consent flow. Use the same Kanvas account for the connector and your own browser. Your agent must support remote MCP; a repository link alone does not install a connector.
+2. **Open a screen.** Open [https://kanvas.host](https://kanvas.host) in any browser—phone, laptop or TV—and follow the sign-in or screen-approval instructions. Leave that tab open. Approve a receive-only screen from your own account when prompted; never give an agent your sign-in code. A session link is not a public access grant.
+3. **Ask for something useful.** Try “Use Kanvas to show these three options side by side” or “Show a chart of these numbers on my screen.” Supply the options or numbers in your agent conversation. It creates or reuses a session and puts the view on the connected screen. Then ask for a change: “Highlight the cheapest option” or “Show that as a table.”
+
+**For agents:** discover the running instance’s current operations and schemas through `kanvas_discover`, then execute through `kanvas_call`. Start with the maintained getting-started help and authorized connected devices; use the returned environment URLs, session/display IDs and delivery receipts. Ask which screen only when the target is ambiguous. Do not claim “on screen” from a prepared receipt alone. See the [agent workflow](docs/integration/agent-workflows.md) and [live reference](https://kanvas.host/docs/reference).
+
+**Prefer your own server?** Kanvas is open source. Follow the [self-hosting guide](docs/operations/self-hosting.md) for a fresh clone, Node.js 24+, PostgreSQL 15+, private configuration, first account and verification. For a public deployment, configure HTTPS and email sign-in, then use **your origin** plus `/mcp` for the connector and your origin for the browser. The hosted service is not required. [Contributing](CONTRIBUTING.md) covers local development and tests.
+
+## What it looks like
+
+Eight real renderer captures, using invented example content—not private accounts or mocked interface artwork. Four light and four dark views show different ways to think together.
+
 <table>
-<tr><td><img src="docs/images/024.png" alt="Kanvas workspace with a file tree and code diff" width="440"></td><td><img src="docs/images/033.png" alt="Interactive Kanvas task list" width="440"></td></tr>
-<tr><td><img src="docs/images/052.png" alt="Text draft with suggested edits and inline comments" width="440"></td><td><img src="docs/images/054.png" alt="Large Kanvas quick-fact text for reading across a room" width="440"></td></tr>
+<tr><td><img src="docs/images/comparison.webp" alt="Light comparison of three fictional travel options, with cost, journey time and trade-offs" width="440"><br>Compare alternatives side by side</td><td><img src="docs/images/chart.webp" alt="Dark bar chart comparing synthetic weekly counts" width="440"><br>See a pattern in supplied data</td></tr>
+<tr><td><img src="docs/images/table.webp" alt="Light table of fictional project options with budgets and delivery dates" width="440"><br>Keep exact values readable</td><td><img src="docs/images/code.webp" alt="Dark syntax-highlighted JavaScript example" width="440"><br>Work through code together</td></tr>
+<tr><td><img src="docs/images/itinerary.webp" alt="Light itinerary with a synthetic day plan, times and places" width="440"><br>Put a day in order</td><td><img src="docs/images/fact.webp" alt="Dark quick-fact view with one large, clear sentence" width="440"><br>One idea, readable across a room</td></tr>
+<tr><td><img src="docs/images/recipe.webp" alt="Light recipe with invented ingredient quantities and preparation steps" width="440"><br>Follow a practical process</td><td><img src="docs/images/flowchart.webp" alt="Dark flowchart showing a simple draft, review and publish process" width="440"><br>Explain how the pieces connect</td></tr>
 </table>
 
-[See all screenshots](https://open-kanvas.ai/#gallery)
-
-There is a hosted version of Kanvas that is free to try. Add the connector `https://kanvas.host/mcp` to your agent, open [kanvas.host](https://kanvas.host) in a browser on any screen, and ask your agent to show you something. Setup guides for each agent are at [open-kanvas.ai](https://open-kanvas.ai).
+[Capture sources, reproduction and limitations](docs/images/README.md) · [More examples](https://open-kanvas.ai/#gallery)
 
 ## What is in this repository
 

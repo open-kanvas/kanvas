@@ -1,3 +1,4 @@
+import {MISSION} from '../../src/shared/philosophy';
 import { z } from 'zod';
 import { createInterpreter } from '../../src/server/rendering/interpreter.js';
 import { input } from '../rendering/helpers.js';
@@ -46,4 +47,11 @@ describe('composed Markdown and plain-text source boundaries',()=>{
     expect(JSON.stringify(error.issues)).not.toMatch(/private-field-secret|private-value-secret|Exact source/);
     expect(error.issues.some(issue=>issue.path.includes('<record-key>'))).toBe(true);
   });
+});
+
+it('shows the philosophy statement first and preserves its complete wording across bounded pages',()=>{
+ const first=visualHelp({topic:'philosophy'});expect(first.view.template).toBe('markdown');expect(first.view.data.text).toContain(MISSION[0]);
+ let text='';for(let page=0;page<first.pageCount;page++){const result=visualHelp({topic:'philosophy',page});expect(result.view.template).not.toBe('welcome');expect(validateView(result.view)).toBeTruthy();expect(String(result.view.data.text).length).toBeLessThanOrEqual(650);text+=String(result.view.data.text).split('\n\n---')[0]+' ';}
+ const normal=(value:string)=>value.replace(/\s+/g,' ').trim();for(const paragraph of MISSION)expect(normal(text)).toContain(normal(paragraph));
+ expect(()=>visualHelp({topic:'philosophy',page:first.pageCount})).toThrow();
 });

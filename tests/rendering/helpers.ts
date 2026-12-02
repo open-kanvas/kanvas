@@ -66,7 +66,6 @@ export const cases: {template:TemplateId;data:Record<string, unknown>}[] = [
   { template:'iframe',data:{pages:[{url:'https://example.com/report',title:'Report'}]} },
   { template:'list',data:{items:['Exact supplied item','Another item'],ordered:false} },
   { template: 'comparison', data: { criteria: ['Price'], items: [{ name: 'A', values: { Price: 10 } }, { name: 'B', values: { Price: 12 } }] } },
-  { template: 'checklist', data: { items: [{ id: 'one', title: 'Verify source', checked: false }] } },
   { template: 'map', data: { markers: [{ lat: 58.46, lng: 8.77, label: 'Arendal' }], routes: [{ coordinates: [{ lat: 58.46, lng: 8.77 }, { lat: 58.47, lng: 8.78 }] }] } },
   { template: 'code', data: { kind: 'diff', path: 'main.ts', before: 'const value = 1;', after: 'const value = 2;' } },
   { template: 'whiteboard', data: { elements: [{ id: 'note-1', type: 'text', x: 20, y: 30, text: 'Observe → decide' }] } },

@@ -15,8 +15,8 @@ test('visual pickers and display defaults work on desktop, phone and TV viewport
  const luminance=(rgb:string)=>{const c=rgb.match(/[\d.]+/g)!.slice(0,3).map(Number).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return c[0]*.2126+c[1]*.7152+c[2]*.0722;};
  for(const tile of ink){const a=luminance(tile.color),b=luminance(tile.bg);expect((Math.max(a,b)+.05)/(Math.min(a,b)+.05)).toBeGreaterThanOrEqual(4.5);expect(tile.height).toBeGreaterThanOrEqual(85);}
  await form.getByRole('button',{name:'Forest',exact:true}).click();await expect.poll(async()=>(await sessionDetail(page,s)).session.config.accent).toBe(STYLE_PRESETS.find(x=>x.id==='forest')!.accent);await expect(form.getByRole('button',{name:'Forest',exact:true})).toHaveAttribute('aria-pressed','true');
- await checkLayout();await viewer.screenshot({path:info.outputPath('color.png')});
- await settings('accent');await expect(form.locator('.visual-color button')).toHaveCount(17);expect((await form.locator('input[type=color]').boundingBox())!.height).toBeGreaterThanOrEqual(70);
+ await checkLayout();await viewer.screenshot({path:info.outputPath('color.png')});await form.getByRole('button',{name:'Custom',exact:true}).scrollIntoViewIfNeeded();await expect(form.getByRole('button',{name:'Custom',exact:true})).toBeInViewport();await viewer.screenshot({path:info.outputPath('color-lower.png')});
+ await settings('accent');await expect(form.locator('.visual-color button')).toHaveCount(17);expect((await form.locator('input[type=color]').boundingBox())!.height).toBeGreaterThanOrEqual(70);await form.locator('input[type=color]').scrollIntoViewIfNeeded();await expect(form.locator('input[type=color]')).toBeInViewport();await viewer.screenshot({path:info.outputPath('custom-color.png')});
  await set({accent:'#123456'});await expect(form.getByRole('button',{name:'Custom',exact:true})).toHaveAttribute('aria-pressed','true');
  await settings('theme');await expect(form.locator('.visual-theme button')).toHaveCount(3);
  await viewer.emulateMedia({colorScheme:'light'});await expect(form.locator('[data-option=system]')).toHaveCSS('background-color','rgb(250, 250, 250)');

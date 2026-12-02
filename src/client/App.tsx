@@ -55,7 +55,7 @@ function Router({ emailToken }: { emailToken?: string }) {
   if(auth.viewOnly&&auth.sessionId&&!auth.displayId){window.location.replace(`/session/${encodeURIComponent(auth.sessionId)}`);return <main className="app-loading">Opening approved session…</main>;}
   if(window.location.pathname==='/console')return <Workspace/>;
   if(window.location.pathname==='/')return <Overview/>;
-  if(window.location.pathname==='/start')return <LiveEntry/>;
+  if(['/start','/home'].includes(window.location.pathname)){window.location.replace('/');return <Overview/>;}
   if (window.location.pathname !== '/') return <main className="app-loading"><Wordmark /><h1>This page is not here.</h1><a href="/">Return to your workspace</a></main>;
   return <Workspace />;
 }

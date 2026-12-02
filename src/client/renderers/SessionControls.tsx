@@ -1,6 +1,6 @@
 import { VisibleOptions } from '../VisibleOptions';
 import { FormattedTime } from './Regional';
-import { AccountOverview } from './AccountOverview';
+import {useNavigation} from './Navigation';
 import { ReadingSettings } from '../ReadingSettings';
 import { RegionalSettings } from '../RegionalSettings';
 import { useMediaResource } from './readiness';
@@ -23,22 +23,25 @@ export function RetainedPreview({card,props,maxHeight,previewPath}:{card:Card;pr
   const height=Math.max(90,Math.min(maxHeight,width*sourceHeight/sourceWidth)),scale=Math.min(width/sourceWidth,height/sourceHeight);
   return <div ref={frame} className="retained-preview" style={{height}} aria-hidden="true" inert>{result?.view?<div style={{width:sourceWidth,height:sourceHeight,left:(width-sourceWidth*scale)/2,top:(height-sourceHeight*scale)/2,transform:`scale(${scale})`}}><Renderer view={result.view} config={result.config} preview editable={false} actionable={false}/></div>:<p>{card.preview}</p>}</div>;
 }
-export function SessionOverview(props:RendererProps){return props.view.data.scope==='account'?<AccountOverview {...props}/>:<RetainedOverview {...props}/>;}
+export function SessionOverview(props:RendererProps){return <RetainedOverview {...props}/>;}
 function RetainedOverview(props:RendererProps){
-  const [cards,setCards]=useState<Card[]>([]),[page,setPage]=useState(0),[loaded,setLoaded]=useState(false),[showMetadata,setShowMetadata]=useState(props.view.data.showMetadata!==false);
-  const auth=useAuth(),task=useTask(),media=useMediaResource(props.preview?'ready':'pending');
+  const [cards,setCards]=useState<Card[]>([]),[page,setPage]=useState(0),[loaded,setLoaded]=useState(false),[showMetadata,setShowMetadata]=useState(props.view.data.showMetadata===true);
+  const navigation=useNavigation(),task=useTask(),media=useMediaResource(props.preview?'ready':'pending');
   const load=async()=>{if(!props.sessionId||!props.displayId)return;const result=await api<{cards:Card[]}>(`${displayPath(props.sessionId,props.displayId)}/overview`);setCards(result.cards);setLoaded(true);};
-  useEffect(()=>setShowMetadata(props.view.data.showMetadata!==false),[props.revision,props.view.data.showMetadata]);
+  useEffect(()=>setShowMetadata(props.view.data.showMetadata===true),[props.revision,props.view.data.showMetadata]);
   useEffect(()=>{if(props.preview)return;void task.run(async()=>{try{await load();}catch(error){media.fail();throw error;}});const timer=setInterval(()=>void load().catch(()=>{}),8000);return()=>clearInterval(timer);},[props.sessionId,props.displayId,props.revision,props.preview]);
   useEffect(()=>{if(loaded)media.ready();},[loaded,media.ready]);
-  const ordered=props.view.data.order==='newest'?[...cards].reverse():cards;
-  const pageCount=Math.max(1,Math.ceil(ordered.length/48)),pageIndex=Math.min(page,pageCount-1),visibleCards=ordered.slice(pageIndex*48,(pageIndex+1)*48),groups=[...new Set(visibleCards.map(c=>c.displayId))];
+  const chronological=props.view.data.order==='newest'?[...cards].reverse():cards;
+  const displayOrder=[...new Set(cards.map(c=>c.displayId))];
+  const ordered=displayOrder.flatMap(id=>chronological.filter(c=>c.displayId===id));
+  const pageCount=Math.max(1,Math.ceil(ordered.length/48)),pageIndex=Math.min(navigation?.state.page??page,pageCount-1),visibleCards=ordered.slice(pageIndex*48,(pageIndex+1)*48),groups=[...new Set(visibleCards.map(c=>c.displayId))];
+  const changePage=(next:number)=>navigation?navigation.send({action:'page',page:next+1}):setPage(next);
   const grid=props.view.data.layout!=='list',previews=props.view.data.showPreviews!==false;
   return <div className="overview-content"><ErrorNotice message={task.error}/>{!cards.length&&<p>{props.preview?'Retained views appear here in an active session.':'No retained views yet.'}</p>}<div data-navigation-scroll>{groups.map(displayId=><section key={displayId} className="retained-overview-group"><h2>{visibleCards.find(c=>c.displayId===displayId)?.displayName}</h2><div data-density={cards.length>24?'dense':cards.length>12?'medium':cards.length>4?'normal':'few'} className={grid?'retained-overview-grid':'overview-list'}>{visibleCards.filter(c=>c.displayId===displayId).map(card=><article key={`${card.displayId}:${card.revision}`} className={card.current?'current':''}>
     {previews&&<RetainedPreview card={card} props={props} maxHeight={grid?(cards.length>24?100:cards.length>12?140:240):140}/>}
-    <div className="overview-card-caption"><h3><span aria-label="View number">{ordered.indexOf(card)+1}.</span> {card.title??`View ${card.revision}`}</h3>{showMetadata&&<><span>{card.displayName} · {card.template}{card.current?' · current':''}</span><time>{<FormattedTime value={card.createdAt}/>}</time></>}</div>
+    <div className="overview-card-caption"><h3><span aria-label="View number">{ordered.indexOf(card)+1}.</span> {card.title??`View ${card.revision}`}</h3>{showMetadata&&<><span>{card.template}{card.current?' · current':''}</span><time>{<FormattedTime value={card.createdAt}/>}</time></>}</div>
     <button className="overview-open" aria-label={`Show ${card.title??`view ${card.revision}`} on ${card.displayName}`} disabled={!props.editable||task.busy} onClick={()=>void task.run(async()=>{await api(`${sessionPath(props.sessionId!)}/navigate`,{method:'POST',body:{displayIds:[card.displayId],requestId:requestId(),expectedRevisions:{[card.displayId]:card.displayRevision},revision:card.revision}});await props.onRefresh?.();await load();})}><span className="sr-only">Show this view →</span></button>
-  </article>)}</div></section>)}</div>{pageCount>1&&<nav aria-label="Overview pages"><button disabled={pageIndex===0} onClick={()=>setPage(pageIndex-1)}>Previous</button><span>Page {pageIndex+1} of {pageCount}</span><button disabled={pageIndex+1===pageCount} onClick={()=>setPage(pageIndex+1)}>Next</button></nav>}{!props.preview&&!auth.viewOnly&&<footer className="overview-account-actions"><a href="/">Home</a><button onClick={()=>void task.run(()=>auth.logout())}>Sign out of this browser</button></footer>}</div>;
+  </article>)}</div></section>)}</div>{pageCount>1&&<nav aria-label="Overview pages"><button disabled={pageIndex===0||navigation?.canNavigate===false} onClick={()=>changePage(pageIndex-1)}>Previous</button><span>Page {pageIndex+1} of {pageCount}</span><button disabled={pageIndex+1===pageCount||navigation?.canNavigate===false} onClick={()=>changePage(pageIndex+1)}>Next</button></nav>}</div>;
 
 }
 const SETTINGS_LABELS:Record<string,string>={style:'Style',theme:'Theme',accent:'Accent color',textSize:'Text size',readingFontSize:'Reading font size',readingWpm:'Reading speed',readingZoom:'Reading zoom',dateFormat:'Date format',timeFormat:'Time format',timeZone:'Time zone',numberLocale:'Number locale',unitSystem:'Weather units'};

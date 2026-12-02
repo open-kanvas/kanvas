@@ -21,7 +21,7 @@ async function owner(service:KanvasService,p:AuthPrincipal){await service.fullAc
 export async function screenRead(service:KanvasService,p:AuthPrincipal,raw:unknown){await owner(service,p);rate('lookup:'+p.userId,20);return publicRequest(await find(service,screenReadSchema.parse(raw).code));}
 export async function screenDecide(service:KanvasService,p:AuthPrincipal,raw:unknown){await owner(service,p);await service.auth.requireFresh(p);const a=screenDecideSchema.parse(raw);rate('decide:'+p.userId,20);return service.store.atomic(async()=>service.store.transaction(async()=>{
  const e=await find(service,a.code);if(e.status!=='pending')throw new AppError('CONFLICT','This screen has already been decided.',409);if(e.label!==a.label)throw new AppError('INVALID_ARGUMENT','Confirm the exact label displayed on the intended screen.');
- e.status=a.approve?'approved':'denied';if(a.approve){const home=await service.devices.provision(p);e.ownerId=p.userId;e.sessionId=home.sessionId;e.name=a.name??`${e.context.device} screen`;const display=await service.createDisplay(p,home.sessionId,{name:e.name,width:1920,height:1080});e.displayId=display.id;}
+ e.status=a.approve?'approved':'denied';if(a.approve){const home=await service.createSession(p,a.name??'Connected screen');e.ownerId=p.userId;e.sessionId=home.id;e.name=a.name??`${e.context.device} screen`;const display=await service.createDisplay(p,home.id,{name:e.name,width:1920,height:1080});e.displayId=display.id;}
  await service.store.put('screen-enrollment',e);return publicRequest(e);
 }));}
 export function mountScreenEnrollment(app:Express,service:KanvasService,browser:(req:Request)=>Promise<AuthPrincipal>){

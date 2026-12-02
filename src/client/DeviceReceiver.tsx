@@ -55,6 +55,6 @@ export function DeviceReceiver({children,suspended=false}:{children:ReactNode;su
 }
 export function LiveEntry(){
   const {device,error}=useDevice(),[failure,setFailure]=useState<string>();
-  useEffect(()=>{if(!device)return;let alive=true;void api<{sessionId:string;displayId:string}>('/api/entry/open',{method:'POST',body:{deviceId:device.id}}).then(t=>{if(alive)location.replace(viewerPath(t.sessionId,t.displayId));}).catch(e=>{if(alive)setFailure(errorMessage(e));});return()=>{alive=false;};},[device?.id]);
+  useEffect(()=>{if(!device)return;let alive=true;void api<{sessionId?:string;displayId?:string;viewerUrl?:string}>('/api/entry/open',{method:'POST',body:{deviceId:device.id}}).then(t=>{if(alive)location.replace(t.viewerUrl??viewerPath(t.sessionId!,t.displayId!));}).catch(e=>{if(alive)setFailure(errorMessage(e));});return()=>{alive=false;};},[device?.id]);
   return <main className="app-loading"><Wordmark/><h1>Opening KANVAS</h1>{failure||error?<><p role="alert">{failure??error}</p><p>Support reference: {supportReference}</p><button className="button" onClick={()=>location.reload()}>Try again</button></>:<><span className="spinner"/><p>Connecting this screen…</p></>}</main>;
 }

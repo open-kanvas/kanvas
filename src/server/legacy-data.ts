@@ -5,6 +5,7 @@ const retiredSettings = ['density', 'mode', 'modeExplicit', 'model', 'language',
 const object = (value: unknown): value is Record<string, any> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 export function normalizeLegacyView(value: unknown): unknown {
   if (!object(value)) return value;
+  if (value.template === 'overview' && object(value.data) && value.data.scope === 'account') return {version:1,template:'fact',title:'Home has moved',data:{text:'Home is now the sessions overview at /. Your retained content is unchanged.'}} satisfies ViewSpec;
   if (value.template === 'settings' && object(value.data) && value.data.dimension === 'density') return {...value, data:{...value.data, dimension:'all'}};
   if (value.template === 'game') return { version: 1, template: 'fact', data: { text: 'This retired view is no longer available.' } } satisfies ViewSpec;
   if (value.template === 'presentation' && object(value.data) && Array.isArray(value.data.slides)) return { ...value, data: { ...value.data, slides: value.data.slides.map(normalizeLegacyView) } };

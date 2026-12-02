@@ -1,0 +1,2 @@
+.picture-in-picture-layer{position:absolute;inset:0;pointer-events:none;z-index:20;overflow:hidden}.picture-in-picture{position:absolute;overflow:hidden;border:1px solid var(--line,#888);border-radius:8px;box-shadow:0 6px 30px #0007;background:var(--bg,#111)}.picture-in-picture-surface{position:absolute;inset:0;transform-origin:0 0;pointer-events:none}
+@media print{.picture-in-picture-layer{display:none}}

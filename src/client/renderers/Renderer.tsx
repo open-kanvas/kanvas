@@ -1,3 +1,5 @@
+import {createContext,useContext} from 'react';
+export const MiniatureContext=createContext(false);
 import {MarkdownRenderer} from './Markdown';
 import {QrRenderer} from './Qr';
 import {Instrument} from './Instrument';
@@ -145,6 +147,11 @@ class RenderBoundary extends Component<{ children: ReactNode; identity: unknown;
   render() { return this.state.failed ? <div className="content-empty" role="alert"><Icon name="refresh" size={30} /><p>This view could not be displayed.</p><span>The submitted content is saved; try another view.</span></div> : this.props.children; }
 }
 export function Renderer(props: RendererProps) {
+  const miniature=useContext(MiniatureContext);
+  if(miniature&&['video','website','iframe','web'].includes(props.view.template))return <div className="overview-static-preview"><strong>{props.view.title||props.view.template}</strong><span>Open display to view</span></div>;
+  return <RenderedView {...props}/>;
+}
+function RenderedView(props:RendererProps){
   const receiver=useDevice();
   const { view, config, preview } = props;
   const surface = liveSurfaceOptions(view, props.containerView);

@@ -13,7 +13,7 @@ interface Grid { tiles: Tile[]; config: SessionConfig; total: number }
 const viewLabel = (tile: Tile) => tile.title || (tile.template ? (templateNames as Record<string, string>)[tile.template] ?? tile.template : 'Nothing shown');
 
 /** Scaled, non-interactive miniature of one display's current view. */
-function Miniature({ tile, config }: { tile: Tile; config: SessionConfig }) {
+export function Miniature({ tile, config }: { tile: Tile; config: SessionConfig }) {
   const frame = useRef<HTMLDivElement>(null), [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
     const element = frame.current; if (!element) return;

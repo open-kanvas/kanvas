@@ -269,6 +269,7 @@ export async function createApp(options: AppOptions = {}) {
     const closePublic = (await mountPublicSessions(app, service, browser));
     mountSessionBrowsing(app, service, browser);
     app.get('/api/sessions/:id/displays/:displayId/tool-log', async (req, res) => send(res, (await service.toolLog.forDisplay((await browser(req)), String(req.params.id), String(req.params.displayId)))));
+    app.get('/api/sessions/:id/displays/:displayId/picture-in-picture/monitor-stream', async (req, res) => send(res, (await service.monitorStreams.forPicture((await browser(req)), String(req.params.id), String(req.params.displayId), req.query, listener => res.on('close', listener)))));
     app.get('/api/sessions/:id/displays/:displayId/monitor-stream', async (req, res) => send(res, (await service.monitorStreams.forDisplay((await browser(req)), String(req.params.id), String(req.params.displayId), req.query, listener => res.on('close', listener)))));
     app.post('/api/sessions/:id/displays/:displayId/autoplay', operation("kanvas.autoplay.control", displayArgs));
     app.get('/api/sessions/:id/displays/:displayId/autoplay', operation("kanvas.autoplay.read", displayArgs));
@@ -283,7 +284,7 @@ export async function createApp(options: AppOptions = {}) {
     mountWebsitePreview(app, new WebsitePreview(service, options.websitePreviewOptions), browser);
     mountPublicDocs(app, service.publicUrl, profile, options.docsUrl);
     mountLegal(app);
-    mountEmailSignin(app, auth, publicUrl, options.signinMailer, async (userId) => { (await service.devices.provision({ userId })); (await service.accounts.audit('account.registered', { actorId: userId, subjectId: userId })); }, async (userId) => (await service.accounts.audit('account.signed-in', { actorId: userId, subjectId: userId })));
+    mountEmailSignin(app, auth, publicUrl, options.signinMailer, async (userId) => { (await service.accounts.audit('account.registered', { actorId: userId, subjectId: userId })); }, async (userId) => (await service.accounts.audit('account.signed-in', { actorId: userId, subjectId: userId })));
     app.get('/api/start', async (req, res) => send(res, (await service.startPage((await account(req)), z.coerce.number().int().min(0).max(10000).parse(req.query.offset ?? 0)))));
     app.post('/api/sessions/:id/rename', operation("kanvas.session.rename", sessionArgs));
     app.post('/api/sessions/:id/displays/:displayId/chat', operation("kanvas.chat.append", displayArgs));
@@ -317,8 +318,6 @@ export async function createApp(options: AppOptions = {}) {
             if (options.signinMailer)
                 throw new AppError('EMAIL_VERIFICATION_REQUIRED', 'Use the email sign-in flow to verify your address to sign in. Password authentication is disabled.', 403);
             const body = bodyObject(req), user = await auth[action](body);
-            if (action === 'register')
-                (await service.devices.provision({ userId: user.id }));
             (await service.accounts.audit(action === 'register' ? 'account.registered' : 'account.signed-in', { actorId: user.id, subjectId: user.id }));
             // Rotate any existing cookie to prevent retaining authority under an earlier account.
             (await auth.logout(req, res, 'replaced'));

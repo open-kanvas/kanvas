@@ -10,7 +10,7 @@ const catalogOnly = ['kanvas.help', 'kanvas.guide', 'kanvas.template.get'];
 const definitionPaths = [
   ...readdirSync('src/server/mcp/operation-domains').filter(name => name.endsWith('.ts')).map(name => join('src/server/mcp/operation-domains', name)),
   ...readdirSync('src/server/mcp').filter(name => name.endsWith('-tools.ts')).map(name => join('src/server/mcp', name)),
-  ...['venue', 'custom-templates', 'media-library', 'browser-auth', 'invite-email', 'agent-guidance', 'suggested-guidance', 'frontend-diagnostics', 'flashcards', 'checklists', 'task-lists', 'agents', 'friction', 'monitor-streams', 'message-board', 'pickers'].map(name => 'src/server/' + name + '.ts'),
+  ...['venue', 'custom-templates', 'media-library', 'browser-auth', 'invite-email', 'agent-guidance', 'suggested-guidance', 'frontend-diagnostics', 'flashcards', 'checklists', 'checklists', 'agents', 'friction', 'monitor-streams', 'message-board', 'pickers'].map(name => 'src/server/' + name + '.ts'),
 ];
 
 function authoredDefinitions() {

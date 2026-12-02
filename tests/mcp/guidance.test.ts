@@ -106,16 +106,16 @@ describe("guidance coverage 3", () => {
             const third = await use('kanvas.session.state', { sessionId: session.id });
             expect(third.body.orientation).toEqual({ guide: third.body.orientation.guide, help: 'kanvas.help.getting-started.steps' });
             expect(JSON.stringify(third.body).length).toBeLessThan(firstBytes);
-            const published = await use('kanvas.publish', { requestId: 'contract-task-list', sessionId: session.id, displayIds: [display.id], view: { version: 1, template: 'task-list', data: { items: [{ title: 'One' }, { title: 'Two' }] } } });
+            const published = await use('kanvas.publish', { requestId: 'contract-checklist', sessionId: session.id, displayIds: [display.id], view: { version: 1, template: 'checklist', data: { items: [{ title: 'One' }, { title: 'Two' }] } } });
             expect(published.error).toBe(false);
             expect(published.body.rhythm).toBeUndefined(); // SSE connection alone is not a browser paint acknowledgment.
             expect((await use('kanvas.publish', { requestId: 'contract-fact', sessionId: session.id, displayIds: [display.id], view: { version: 1, template: 'fact', data: { text: 'Second' } } })).body.rhythm).toBeUndefined();
-            const lists = await use('kanvas.tasklist.read', { sessionId: session.id });
-            const taskListId = lists.body.data.taskLists[0].id;
+            const lists = await use('kanvas.checklist.read', { sessionId: session.id });
+            const checklistId = lists.body.data.checklists[0].id;
             const calls: Record<string, Record<string, unknown>> = {
-                "kanvas.tasklist.read": { sessionId: session.id, taskListId, item: 1 },
-                "kanvas.tasklist.update": { sessionId: session.id, taskListId, requestId: 'contract-check', check: [1] },
-                "kanvas.tasklist.show": { sessionId: session.id, taskListId, displayId: display.id, requestId: 'contract-show' },
+                "kanvas.checklist.read": { sessionId: session.id, checklistId, item: 1 },
+                "kanvas.checklist.update": { sessionId: session.id, checklistId, requestId: 'contract-check', check: [1] },
+                "kanvas.checklist.show": { sessionId: session.id, checklistId, displayId: display.id, requestId: 'contract-show' },
                 "kanvas.agents.read": {},
                 "kanvas.fonts.list": { category: 'mono' },
                 "kanvas.monitor.stream.create": { sessionId: session.id, name: 'Contract', requestId: 'contract-stream' },

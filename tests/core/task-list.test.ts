@@ -10,7 +10,7 @@ import type { Harness } from './harness.js';
 import type { Browser } from './harness.js';
 import { validateView } from '../../src/shared/view-schemas.js';
 import { samples } from '../../src/shared/template-examples.js';
-import { projectTasks } from '../../src/shared/task-list.js';
+import { projectTasks } from '../../src/shared/checklist.js';
 import { STREAM_BURST } from '../../src/server/monitor-streams.js';
 import { STREAM_EVENT_BYTES } from '../../src/server/monitor-streams.js';
 import { STREAM_MAX_EVENTS } from '../../src/server/monitor-streams.js';
@@ -88,8 +88,8 @@ import { parseIconId } from '../../src/shared/pickers.js';
 import { isPickerIconUrl } from '../../src/shared/pickers.js';
 import { iconPickerDataSchema } from '../../src/shared/pickers.js';
 import { fontPickerDataSchema } from '../../src/shared/pickers.js';
-import { taskCustomColumns } from '../../src/shared/task-list.js';
-import { isBuiltinTaskColumn } from '../../src/shared/task-list.js';
+import { taskCustomColumns } from '../../src/shared/checklist.js';
+import { isBuiltinTaskColumn } from '../../src/shared/checklist.js';
 import { navigate } from '../../src/shared/navigation.js';
 import { initialNavigation } from '../../src/shared/navigation.js';
 import { textScale } from '../../src/shared/reading.js';
@@ -101,8 +101,8 @@ import { TEMPLATE_DISPLAY_GUIDANCE } from '../../src/shared/display-guidance.js'
 import { TEMPLATE_IDS } from '../../src/shared/types.js';
 import type { ViewSpec } from '../../src/shared/types.js';
 
-describe("task list coverage 1", () => {
-    describe('e2ba79e1 task list: saved state, narrow operations, stable numbers', () => {
+describe("checklist coverage 1", () => {
+    describe('e2ba79e1 checklist: saved state, narrow operations, stable numbers', () => {
         let h!: Harness, o: Browser, s: string, d: string, p: {
             userId: string;
         }, listId: string;
@@ -113,13 +113,13 @@ describe("task list coverage 1", () => {
             s = (await o.session()).id;
             d = (await o.display(s)).id;
             p = { userId: o.user!.id };
-            const published = await o.submit(s, [d], { version: 1, template: 'task-list', title: 'Release', data: { statusPalette: 'testing', columns: [{ key: 'owner', label: 'Owner' }], items: [{ title: 'Sign in', status: 'passed', tags: ['auth'], detail, source: 'Release email, section 1' }, { title: 'Tick one item', status: 'testing', tags: ['checklist'], fields: { owner: 'Ada' } }, { title: 'Dismiss a toast', status: 'untested', tags: ['toast'] }, { title: 'Reopen the app', status: 'untested', tags: ['auth'] }] } } as never);
+            const published = await o.submit(s, [d], { version: 1, template: 'checklist', title: 'Release', data: { statusPalette: 'testing', columns: [{ key: 'owner', label: 'Owner' }], items: [{ title: 'Sign in', status: 'passed', tags: ['auth'], detail, source: 'Release email, section 1' }, { title: 'Tick one item', status: 'testing', tags: ['checklist'], fields: { owner: 'Ada' } }, { title: 'Dismiss a toast', status: 'untested', tags: ['toast'] }, { title: 'Reopen the app', status: 'untested', tags: ['auth'] }] } } as never);
             expect(published.update.status).toBe('prepared');
-            listId = String(published.detail.displays[0].view!.data.taskListId);
+            listId = String(published.detail.displays[0].view!.data.checklistId);
         });
         afterEach(async () => { await h?.close(); });
         const call = (name: string, args: Record<string, unknown> = {}) => h.runtime.service.execute(name, args, p) as Promise<any>;
-        const update = (args: Record<string, unknown>) => call("kanvas.tasklist.update", { sessionId: s, taskListId: listId, requestId: randomUUID(), ...args });
+        const update = (args: Record<string, unknown>) => call("kanvas.checklist.update", { sessionId: s, checklistId: listId, requestId: randomUUID(), ...args });
         const shown = async () => (await o.detail(s)).displays.find(x => x.id === d)!.view!.data as {
             items: {
                 id: string;
@@ -140,14 +140,14 @@ describe("task list coverage 1", () => {
             expect(marked.highlight).toEqual({ id: 't1', number: 1 });
             expect((await shown()).items[0].detail).toBe(detail);
             // The agent reads one item back in full instead of re-fetching the source.
-            const one = await call("kanvas.tasklist.read", { sessionId: s, taskListId: listId, item: 1 });
+            const one = await call("kanvas.checklist.read", { sessionId: s, checklistId: listId, item: 1 });
             expect(one.item).toMatchObject({ number: 1, title: 'Sign in', detail, source: 'Release email, section 1' });
-            expect((await call("kanvas.tasklist.read", { sessionId: s, taskListId: listId, item: 't2' })).item.fields).toEqual({ owner: 'Ada' });
+            expect((await call("kanvas.checklist.read", { sessionId: s, checklistId: listId, item: 't2' })).item.fields).toEqual({ owner: 'Ada' });
         });
         it('single-item operations touch only what they name and report it; nothing is deleted by omission', async () => {
             const result = await update({ expectedRevision: 0, check: [2], items: [{ item: 3, status: 'passed', tags: ['toast', 'done'] }], add: [{ title: 'New finding', status: 'untested' }] });
             expect(result).toMatchObject({ revision: 1, changes: { added: [5], changed: [3], checked: [2], removed: [], unchecked: [] }, counts: { total: 5, open: 4, done: 1 } });
-            const rows = (await call("kanvas.tasklist.read", { sessionId: s, taskListId: listId })).items;
+            const rows = (await call("kanvas.checklist.read", { sessionId: s, checklistId: listId })).items;
             expect(rows.map((r: {
                 number: number;
             }) => r.number)).toEqual([1, 2, 3, 4, 5]);
@@ -175,34 +175,34 @@ describe("task list coverage 1", () => {
                 stale = error;
             }
             expect(safeError(stale)).toMatchObject({ code: 'REVISION_CONFLICT', currentRevision: 3 });
-            const same = { sessionId: s, taskListId: listId, requestId: 'retry-1', check: [1] };
-            const first = await call("kanvas.tasklist.update", same);
-            expect((await call("kanvas.tasklist.update", same)).revision).toBe(first.revision);
+            const same = { sessionId: s, checklistId: listId, requestId: 'retry-1', check: [1] };
+            const first = await call("kanvas.checklist.update", same);
+            expect((await call("kanvas.checklist.update", same)).revision).toBe(first.revision);
         });
         it('sort and filter run on stored data, deterministically, on the server and for the display', async () => {
             await update({ filter: { status: ['UNTESTED'] }, sort: { by: 'title', direction: 'desc' } });
-            const filtered = await call("kanvas.tasklist.read", { sessionId: s, taskListId: listId });
+            const filtered = await call("kanvas.checklist.read", { sessionId: s, checklistId: listId });
             expect(filtered.items.map((r: {
                 title: string;
             }) => r.title)).toEqual(['Reopen the app', 'Dismiss a toast']);
             expect(filtered.counts).toMatchObject({ total: 4, matching: 2, hiddenByFilter: 2 });
             const view = await shown();
             expect(projectTasks(view.items as never, view as never).items.map(item => item.title)).toEqual(['Reopen the app', 'Dismiss a toast']);
-            expect((await call("kanvas.tasklist.read", { sessionId: s, taskListId: listId, tags: ['auth'], sort: { by: 'number', direction: 'asc' } })).items.map((r: {
+            expect((await call("kanvas.checklist.read", { sessionId: s, checklistId: listId, tags: ['auth'], sort: { by: 'number', direction: 'asc' } })).items.map((r: {
                 number: number;
             }) => r.number)).toEqual([1, 4]);
             await update({ filter: null, sort: null });
-            expect((await call("kanvas.tasklist.read", { sessionId: s, taskListId: listId })).items).toHaveLength(4);
+            expect((await call("kanvas.checklist.read", { sessionId: s, checklistId: listId })).items).toHaveLength(4);
             expect(projectTasks([{ title: 'b', checked: true, number: 1 }, { title: 'a', checked: false, number: 2 }] as never, { doneLast: true }).items.map(item => item.number)).toEqual([2, 1]);
         });
         it('own columns filter like status and tags: column=value, alternatives within a column, every column must match; own status colours are validated', async () => {
             await update({ items: [{ item: 3, fields: { owner: 'Bo' } }, { item: 4, fields: { owner: 'ada' } }] });
             await update({ filter: { fields: ['owner=ADA'] } });
-            expect((await call("kanvas.tasklist.read", { sessionId: s, taskListId: listId })).items.map((r: {
+            expect((await call("kanvas.checklist.read", { sessionId: s, checklistId: listId })).items.map((r: {
                 number: number;
             }) => r.number)).toEqual([2, 4]);
             await update({ filter: { fields: ['owner=Ada', 'owner = Bo'], status: ['untested'] } });
-            const filtered = await call("kanvas.tasklist.read", { sessionId: s, taskListId: listId });
+            const filtered = await call("kanvas.checklist.read", { sessionId: s, checklistId: listId });
             expect(filtered.items.map((r: {
                 number: number;
             }) => r.number)).toEqual([3, 4]);
@@ -223,8 +223,8 @@ describe("task list coverage 1", () => {
             }
             expect(bad).toBeTruthy();
             await update({ filter: null });
-            expect((await call("kanvas.tasklist.read", { sessionId: s, taskListId: listId })).items).toHaveLength(4);
-            const list = (colors: Record<string, string>) => validateView({ template: 'task-list', data: { colors, items: [{ title: 'One', status: 'waiting' }] } } as never);
+            expect((await call("kanvas.checklist.read", { sessionId: s, checklistId: listId })).items).toHaveLength(4);
+            const list = (colors: Record<string, string>) => validateView({ template: 'checklist', data: { colors, items: [{ title: 'One', status: 'waiting' }] } } as never);
             expect((list({ waiting: '#d9a441', Shipped: '#4caf7d' }).data as {
                 colors: unknown;
             }).colors).toEqual({ waiting: '#d9a441', Shipped: '#4caf7d' });
@@ -234,9 +234,9 @@ describe("task list coverage 1", () => {
         it('survives clearing the display, re-shows on another display, and stays inside its session', async () => {
             await o.submit(s, [d], { version: 1, template: 'fact', data: { text: 'Something else' } } as never);
             const second = (await o.display(s, 'Second')).id;
-            const result = await call("kanvas.tasklist.show", { sessionId: s, taskListId: listId, displayId: second, requestId: randomUUID() });
+            const result = await call("kanvas.checklist.show", { sessionId: s, checklistId: listId, displayId: second, requestId: randomUUID() });
             expect(result.status).toBe('prepared');
-            expect((await o.detail(s)).displays.find(x => x.id === second)!.view!.data.taskListId).toBe(listId);
+            expect((await o.detail(s)).displays.find(x => x.id === second)!.view!.data.checklistId).toBe(listId);
             await update({ check: [1] });
             expect(((await o.detail(s)).displays.find(x => x.id === second)!.view!.data.items as {
                 number: number;
@@ -244,21 +244,21 @@ describe("task list coverage 1", () => {
             }[]).find(item => item.number === 1)!.checked).toBe(true);
             expect((await o.detail(s)).displays.find(x => x.id === d)!.view!.template).toBe('fact');
             const other = await h.account(), otherSession = (await other.session()).id;
-            await expect(h.runtime.service.execute("kanvas.tasklist.read", { sessionId: otherSession, taskListId: listId }, { userId: other.user!.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
-            await expect(h.runtime.service.execute("kanvas.tasklist.read", { sessionId: s, taskListId: listId }, { userId: other.user!.id })).rejects.toBeTruthy();
-            expect((await call("kanvas.tasklist.read", { sessionId: s })).taskLists).toEqual([expect.objectContaining({ id: listId, items: 4, done: 1 })]);
+            await expect(h.runtime.service.execute("kanvas.checklist.read", { sessionId: otherSession, checklistId: listId }, { userId: other.user!.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+            await expect(h.runtime.service.execute("kanvas.checklist.read", { sessionId: s, checklistId: listId }, { userId: other.user!.id })).rejects.toBeTruthy();
+            expect((await call("kanvas.checklist.read", { sessionId: s })).checklists).toEqual([expect.objectContaining({ id: listId, items: 4, done: 1 })]);
         });
     });
 });
 
-describe("task list coverage 2", () => {
+describe("checklist coverage 2", () => {
 
 const displayGuidance=(template:string)=>(TEMPLATE_DISPLAY_GUIDANCE as Record<string,unknown>)[template];
 
 const pane=(id:string,text=id)=>({id,view:{version:1,template:'fact',data:{text}}});
 const split=(data:Record<string,unknown>)=>({version:1,template:'split-screen',data});
 
-describe("task list contracts",()=>{
+describe("checklist contracts",()=>{
  it('08d22167 / 1c0ebe3f: tasks keep their written order and built-in columns are not extra columns',()=>{
   const items=[{title:'One',checked:true,number:1},{title:'Two',checked:false,number:2},{title:'Three',checked:true,number:3},{title:'Four',checked:false,number:4,fields:{owner:'Ada'}}];
   expect(projectTasks(items).items.map(i=>i.number)).toEqual([1,2,3,4]);
@@ -269,6 +269,6 @@ describe("task list contracts",()=>{
   // An own column nobody has filled takes no room on screen.
   expect(taskCustomColumns(columns,items).map(c=>c.key)).toEqual(['owner']);
   expect(isBuiltinTaskColumn(' Title ')).toBe(true);expect(isBuiltinTaskColumn('owner')).toBe(false);
-  expect(displayGuidance('task-list')).toBeTruthy();expect(JSON.stringify(displayGuidance('task-list'))).not.toMatch(/suggested starting point/);
+  expect(displayGuidance('checklist')).toBeTruthy();expect(JSON.stringify(displayGuidance('checklist'))).not.toMatch(/suggested starting point/);
  });});
 });

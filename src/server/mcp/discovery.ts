@@ -246,7 +246,7 @@ export function helpCatalog(): readonly CatalogItem[] {
         ],
         examples: [
             { tool: 'kanvas_discover', arguments: { catalog: 'operations', action: 'resolve', query: 'scroll to the bottom', sessionId: 'AUTHORIZED_SESSION_ID', displayId: 'AUTHORIZED_DISPLAY_ID' } },
-            { tool: 'kanvas_call', arguments: { operationId: 'kanvas.discover', arguments: { catalog: 'operations', action: 'get', id: 'kanvas.tasklist.update' } } },
+            { tool: 'kanvas_call', arguments: { operationId: 'kanvas.discover', arguments: { catalog: 'operations', action: 'get', id: 'kanvas.checklist.update' } } },
             { tool: 'kanvas_discover', arguments: { catalog: 'operations', action: 'list' } },
             { tool: 'kanvas_discover', arguments: { catalog: 'operations', action: 'search', query: 'restore a saved checklist on another monitor' } },
             { tool: 'kanvas_discover', arguments: { catalog: 'operations', action: 'get', id: 'kanvas.checklist.show' } },

@@ -30,7 +30,6 @@ import {inviteEmailTools} from '../invite-email.js';
 import {guidanceTools} from '../agent-guidance.js';
 import {diagnosticTools} from '../frontend-diagnostics.js';
 import {flashcardTools} from '../flashcards.js';
-import {checklistTools} from '../checklists.js';
 
 import {randomUUID} from 'node:crypto';
 
@@ -43,7 +42,7 @@ import {homeTools} from './home-tools.js';
 
 import {invitationTools} from './invitation-tools.js';
 import {z} from 'zod';
-import {taskListTools} from '../task-lists.js';
+import {checklistTools} from '../checklists.js';
 import {agentTools} from '../agents.js';
 import {frictionTools} from '../friction.js';
 import {monitorStreamTools} from '../monitor-streams.js';
@@ -95,7 +94,6 @@ const definitions: readonly Definition[] = [
   ...diagnosticTools,
   ...flashcardTools,
   ...checklistTools,
-  ...taskListTools,
   ...agentTools,
   ...frictionTools,
   ...monitorStreamTools,

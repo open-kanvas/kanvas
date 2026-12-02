@@ -22,8 +22,8 @@ export const publishOperations: readonly Definition[] = [
         searchAliases: ["kanvas.display.edit"]
     },
 {
-        name: "kanvas.view.patch", summary: "Apply narrow validated content changes when editing selected fields or checklist items without regenerating the whole view.",
-        description: 'Patch current content without regeneration or resetting compatible poll/form/QA participation. Supply current expectedRevision and a stable requestId. Operations: set/remove/appendText at /data/...; checklist uses {op:"checklist",action:"add|remove|update|move",itemId,value?:{text,detail,checked},beforeId?}. checked sets one item; detail:null clears; add/move append unless beforeId. The final view is validated; no source-binding, server-counter, identity or permission changes. Read current state after a conflict. Waits briefly for genuine browser acknowledgement and returns per-display delivery outcomes. Applied delivery confirms that revision; inspect later only when unconfirmed. Top-level status is the historical update lifecycle, while delivery reports the current per-display observation.',
+        name: "kanvas.view.patch", summary: "Apply narrow validated content changes when editing selected fields without regenerating the whole view.",
+        description: 'Patch current content without regeneration or resetting compatible poll/form/QA participation. Supply current expectedRevision and a stable requestId. Operations: set/remove/appendText at /data/... and the documented template-specific actions. Saved checklists use kanvas.checklist.update, never view.patch. The final view is validated; no source-binding, server-counter, identity or permission changes. Read current state after a conflict. Waits briefly for genuine browser acknowledgement and returns per-display delivery outcomes. Applied delivery confirms that revision; inspect later only when unconfirmed. Top-level status is the historical update lifecycle, while delivery reports the current per-display observation.',
         schema: viewPatchSchema, idempotent: true,
         domain: "publish",
         requiredScope: "publish",

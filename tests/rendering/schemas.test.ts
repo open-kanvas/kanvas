@@ -9,7 +9,7 @@ describe('accepted template contracts', () => {
     for (const sample of cases) { expect(validateView(view(sample.template, sample.data)).template).toBe(sample.template); expect(() => validateView({ ...view(sample.template, sample.data), source })).toThrow(); }
   });
   it('sets safe interaction and playback defaults', () => {
-    expect((validateView(view('checklist', { items: [{ id: 'one', text: 'Verify' }] })).data.items as any[])[0].checked).toBe(false);
+    expect((validateView(view('checklist', { items: [{ id: 'one', title: 'Verify' }] })).data.items as any[])[0].checked).toBe(false);
     expect(validateView(view('video', { url: 'https://example.com/clip.mp4' })).data).toMatchObject({ start: 0, muted: false, loop: false });
     expect(validateView(view('web', { url: 'https://example.com/' })).data.embed).toBe(false);
   });

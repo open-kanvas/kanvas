@@ -241,7 +241,7 @@ describe("guidance coverage 6", () => {
     let h!: Harness;
     afterEach(async () => { await h?.close(); });
     async function principal(a: Browser) { const session = await h.runtime.auth.issueBrowser(a.user!.id, { cookie: () => { } } as unknown as Response); return { userId: a.user!.id, browserId: session.id }; }
-    const view = { version: 1 as const, template: 'checklist' as const, title: 'Release tasks', data: { items: [{ id: 'a', text: 'Review', checked: false }, { id: 'b', text: 'Test', checked: false }] } };
+    const view = { version: 1 as const, template: 'checklist' as const, title: 'Release tasks', data: { items: [{ id: 'a', title: 'Review', checked: false }, { id: 'b', title: 'Test', checked: false }] } };
     describe("guidance contracts", () => {
         it('settings publication returns live change guidance immediately', async () => {
             h = await startHarness();

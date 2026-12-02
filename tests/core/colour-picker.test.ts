@@ -10,7 +10,7 @@ import type { Harness } from './harness.js';
 import type { Browser } from './harness.js';
 import { validateView } from '../../src/shared/view-schemas.js';
 import { samples } from '../../src/shared/template-examples.js';
-import { projectTasks } from '../../src/shared/task-list.js';
+import { projectTasks } from '../../src/shared/checklist.js';
 import { STREAM_BURST } from '../../src/server/monitor-streams.js';
 import { STREAM_EVENT_BYTES } from '../../src/server/monitor-streams.js';
 import { STREAM_MAX_EVENTS } from '../../src/server/monitor-streams.js';

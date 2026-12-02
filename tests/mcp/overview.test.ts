@@ -36,10 +36,10 @@ describe('conversation overview',()=>{
  });
  it('honors explicit example omission without mutating cached full contracts',()=>{
   const context={principal:{userId:'owner'}};
-  const request={catalog:'operations',action:'get',id:'kanvas.tasklist.update'};
+  const request={catalog:'operations',action:'get',id:'kanvas.checklist.update'};
   expect(data(discoveryResult('kanvas_discover',{...request,examples:false},context)).entry.examples).toBeUndefined();
   expect(data(discoveryResult('kanvas_discover',{...request,examples:true},context)).entry.examples.length).toBeGreaterThan(0);
-  const search=data(discoveryResult('kanvas_discover',{catalog:'operations',action:'search',query:'tasklist',examples:false},context));
+  const search=data(discoveryResult('kanvas_discover',{catalog:'operations',action:'search',query:'checklist',examples:false},context));
   expect(search.results.every((row:any)=>!Object.hasOwn(row,'example'))).toBe(true);
  });
  it('finds the primary publish operation for everyday display wording',()=>{
@@ -58,7 +58,7 @@ describe('conversation overview',()=>{
   const h=await harness();servers.push(h);const {client}=await h[era](h.service.issue('owner'));
   const schema=(await client.listTools()).tools.find(x=>x.name==='kanvas_discover')!.inputSchema;
   const validate=new Ajv({strict:false}).compile(schema);
-  const examples=[{}, {action:'overview'}, {catalog:'operations',action:'get',id:'kanvas.tasklist.update',examples:true}];
+  const examples=[{}, {action:'overview'}, {catalog:'operations',action:'get',id:'kanvas.checklist.update',examples:true}];
   for(const args of examples){
    expect(validate(args),JSON.stringify(validate.errors)).toBe(true);
    const direct=await client.callTool({name:'kanvas_discover',arguments:args});
@@ -67,7 +67,7 @@ describe('conversation overview',()=>{
    expect(JSON.stringify(direct)).not.toContain('firstContact');
    if(args.action==='get')expect(JSON.stringify(direct)).toContain(OVERVIEW_POINTER);
   }
-  for(const args of [{catalog:'tools',action:'list'},{catalog:'operations',action:'get',id:'kanvas.tasklist.update',unexpected:true}])expect((await client.callTool({name:'kanvas_discover',arguments:args})).isError).toBe(true);
+  for(const args of [{catalog:'tools',action:'list'},{catalog:'operations',action:'get',id:'kanvas.checklist.update',unexpected:true}])expect((await client.callTool({name:'kanvas_discover',arguments:args})).isError).toBe(true);
   expect(h.service.calls).toHaveLength(0);
  });
 });

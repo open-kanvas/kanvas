@@ -1,28 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { checklistColumns, type ChecklistMeasurements } from '../../src/client/renderers/checklist-layout';
 
-const items = Array.from({ length: 40 }, (_, i) => ({ text: `Item ${i + 1}` }));
-const measured: ChecklistMeasurements = { width: 1250, labelWidths: items.map(() => 110), fontSize: 30, checkboxWidth: 37, itemGap: 30, columnGap: 28, minimumColumnWidth: 192 };
-describe('content-aware checklist layout', () => {
-  it('packs forty short labels into at least four columns without squeezing their contents', () => {
-    const columns = checklistColumns(items, measured);
-    expect(columns).toBeGreaterThanOrEqual(4);
-    expect((measured.width - (columns - 1) * measured.columnGap) / columns).toBeGreaterThanOrEqual(110 + 37 + 30);
-  });
-  it('keeps phones single-column but lets prose and details use readable desktop columns', () => {
-    expect(checklistColumns(items, { ...measured, width: 390 })).toBe(1);
-    expect(checklistColumns(items, { ...measured, labelWidths: items.map((_, i) => i === 39 ? 550 : 110) })).toBe(1);
-    expect(checklistColumns(items.map((item, i) => i === 39 ? { ...item, detail: 'Keep this supplied detail.' } : item), measured)).toBe(2);
-    expect(checklistColumns([{ text: 'First\nSecond' }, ...items.slice(1)], measured)).toBe(2);
-  });
-  it('uses measured glyph widths and allows one column for larger font settings', () => {
-    expect(checklistColumns(items, { ...measured, labelWidths: items.map(() => 390) })).toBe(2);
-    expect(checklistColumns(items, { ...measured, width: 500, labelWidths: items.map(() => 300), fontSize: 60 })).toBe(1);
-  });
-  it('handles empty/single lists and unavailable measurements conservatively', () => {
-    expect(checklistColumns([], measured)).toBe(1);
-    expect(checklistColumns(items.slice(0, 1), measured)).toBe(1);
-    expect(checklistColumns(items, { ...measured, labelWidths: [] })).toBe(1);
-    expect(checklistColumns(items, { ...measured, labelWidths: items.map(() => NaN) })).toBe(1);
-  });
+import {describe,expect,it} from 'vitest';
+import {checklistDataSchema,taskCustomColumns,projectTasks} from '../../src/shared/checklist';
+// The former multi-column list is retired; these four cases cover its replacement's layout contract.
+describe('unified checklist column and order contract',()=>{
+ it('keeps forty written rows stable regardless of checked state',()=>{const items=Array.from({length:40},(_,i)=>({id:String(i),title:'Item '+i,checked:i%2===0}));expect(projectTasks(items).items).toEqual(items);});
+ it('hides custom columns with no values without deleting their definitions',()=>{const data=checklistDataSchema.parse({columns:[{key:'owner',label:'Owner'},{key:'empty',label:'Empty'}],items:[{title:'A',fields:{owner:'Anna'}}]});expect(taskCustomColumns(data.columns,data.items).map(x=>x.key)).toEqual(['owner']);expect(data.columns).toHaveLength(2);});
+ it('retains complete titles and details at supported limits',()=>{const data=checklistDataSchema.parse({items:[{title:'W'.repeat(300),summary:'s'.repeat(500),detail:'d'.repeat(8000)}]});expect(data.items[0].title).toHaveLength(300);expect(data.items[0].detail).toHaveLength(8000);expect(()=>checklistDataSchema.parse({items:[{title:'x'.repeat(301)}]})).toThrow();});
+ it('accepts empty and 200 item lists, rejects 201, and defaults checkbox state to false',()=>{expect(checklistDataSchema.parse({items:[]}).items).toEqual([]);const items=Array.from({length:200},(_,i)=>({title:'Item '+i}));expect(checklistDataSchema.parse({items}).items.every(i=>i.checked===false)).toBe(true);expect(()=>checklistDataSchema.parse({items:[...items,{title:'extra'}]})).toThrow();});
 });

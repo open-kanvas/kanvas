@@ -9,7 +9,7 @@ export function input(overrides: Partial<InterpretationInput> = {}): Interpretat
 export const source = { title: 'Source ledger', url: 'https://example.com/source', locator: 'Table 2', timestamp: '2026-09-08T12:00:00Z' };
 export const cases: {template:TemplateId;data:Record<string, unknown>}[] = [
   // Supplied examples for templates with explicit source contracts; completeness/provenance guards remain exhaustive.
-  ...(['markdown','split-screen','database-schema','scene3d','venn','math','instrument','live-captions','task-list','colour','icon-picker','font-picker','tool-call-details','agents','welcome','monitor-stream','message-board'] as const).map(template=>({template,data:samples[template].data})),
+  ...(['markdown','split-screen','database-schema','scene3d','venn','math','instrument','live-captions','checklist','colour','icon-picker','font-picker','tool-call-details','agents','welcome','monitor-stream','message-board'] as const).map(template=>({template,data:samples[template].data})),
   {template:'qr',data:{content:'https://example.com/exact?value=hello',title:'Scan here',text:'Original supporting text'}},
   {template:'molecule',data:{libraryId:'ethanol-v1'}},
   {template:'signage',data:{items:[{id:'information',type:'information'}]}},
@@ -66,7 +66,7 @@ export const cases: {template:TemplateId;data:Record<string, unknown>}[] = [
   { template:'iframe',data:{pages:[{url:'https://example.com/report',title:'Report'}]} },
   { template:'list',data:{items:['Exact supplied item','Another item'],ordered:false} },
   { template: 'comparison', data: { criteria: ['Price'], items: [{ name: 'A', values: { Price: 10 } }, { name: 'B', values: { Price: 12 } }] } },
-  { template: 'checklist', data: { items: [{ id: 'one', text: 'Verify source', checked: false }] } },
+  { template: 'checklist', data: { items: [{ id: 'one', title: 'Verify source', checked: false }] } },
   { template: 'map', data: { markers: [{ lat: 58.46, lng: 8.77, label: 'Arendal' }], routes: [{ coordinates: [{ lat: 58.46, lng: 8.77 }, { lat: 58.47, lng: 8.78 }] }] } },
   { template: 'code', data: { kind: 'diff', path: 'main.ts', before: 'const value = 1;', after: 'const value = 2;' } },
   { template: 'whiteboard', data: { elements: [{ id: 'note-1', type: 'text', x: 20, y: 30, text: 'Observe → decide' }] } },

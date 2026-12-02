@@ -126,11 +126,11 @@ describe('two-tool authenticated HTTP contract', () => {
         };
         const client = await connect(['read', 'publish']);
         expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(DISCOVERY_TOOL_NAMES);
-        await owner.submit(session.id, [display.id], { version: 1, template: 'checklist', data: { items: [{ id: 'a', text: 'Read exact source', checked: false }] } });
+        await owner.submit(session.id, [display.id], { version: 1, template: 'checklist', data: { items: [{ id: 'a', title: 'Read exact source', checked: false }] } });
         const found = data(await use(client, 'kanvas.checklist.read', { sessionId: session.id }));
         const checklistId = found.checklists[0].id;
         const read = data(await use(client, 'kanvas.checklist.read', { sessionId: session.id, checklistId }));
-        const edited = data(await use(client, 'kanvas.checklist.update', { sessionId: session.id, checklistId, expectedRevision: read.revision, requestId: 'edit', items: [{ id: 'a', text: 'Read exact source', checked: true }] }));
+        const edited = data(await use(client, 'kanvas.checklist.update', { sessionId: session.id, checklistId, expectedRevision: read.revision, requestId: 'edit', items: [{ item: 'a', title: 'Read exact source', checked: true }] }));
         expect(edited.revision).toBe(read.revision + 1);
         data(await use(client, 'kanvas.checklist.show', { sessionId: session.id, checklistId, displayId: second.id, expectedRevision: 0, requestId: 'show' }));
         const current = data(await use(client, 'kanvas.display.current', { sessionId: session.id, displayId: second.id }));
@@ -139,7 +139,7 @@ describe('two-tool authenticated HTTP contract', () => {
         const readOnly = await connect(['read'], [session.id]);
         data(await use(readOnly, 'kanvas.session.state', { sessionId: session.id }));
         expect((await use(readOnly, 'kanvas.session.state', { sessionId: outside.id })).isError).toBe(true);
-        expect((await use(readOnly, 'kanvas.checklist.update', { sessionId: session.id, checklistId, expectedRevision: edited.revision, requestId: 'forbidden', items: [{ id: 'a', text: 'Unauthorized change', checked: false }] })).isError).toBe(true);
+        expect((await use(readOnly, 'kanvas.checklist.update', { sessionId: session.id, checklistId, expectedRevision: edited.revision, requestId: 'forbidden', items: [{ item: 'a', title: 'Unauthorized change', checked: false }] })).isError).toBe(true);
         const scoped = await connect(['read', 'publish'], [session.id]);
         expect((await use(scoped, 'kanvas.session.create', { name: 'Must not escape scope' })).isError).toBe(true);
         expect((await use(scoped, 'kanvas.account.details')).isError).toBe(true);

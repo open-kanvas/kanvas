@@ -15,7 +15,7 @@ test('standard CommonMark/GFM renders with native reading/theme sizing while pla
     await expect(article.locator('h1')).toHaveText('Reading');await expect(article.locator('strong')).toHaveText('Bold');await expect(article.locator('em')).toHaveText('italic');await expect(article.locator('del')).toHaveText('obsolete');
     await expect(article.locator('code').first()).toHaveText('kanvas.board.read');await expect(article.locator('pre code.language-typescript')).toContainText('const total = 42;');
     expect(await article.locator('pre .hljs-keyword').count()).toBeGreaterThan(0);
-    await expect(article.locator('ul > li').first()).toHaveCSS('list-style-type','disc');await expect(article.locator('.task-list-item').first()).toHaveCSS('list-style-type','none');
+    await expect(article.locator('ul > li').first()).toHaveCSS('list-style-type','disc');await expect(article.locator('.checklist-item').first()).toHaveCSS('list-style-type','none');
     await expect(article.locator('blockquote')).toContainText('A quoted observation.');await expect(article.locator('hr')).toHaveCount(1);await expect(article.locator('ol > li')).toHaveCount(2);
     await expect(article.locator('table')).toContainText('Alpha');await expect(article.locator('tbody td').nth(1)).toHaveCSS('text-align','right');await expect(article.locator('input[type=checkbox]')).toHaveCount(2);await expect(article.locator('input[type=checkbox]').first()).toBeChecked();await expect(article.locator('input[type=checkbox]').first()).toBeDisabled();
     await expect(article.getByRole('link',{name:'Documentation'})).toHaveAttribute('href','https://example.com/docs');

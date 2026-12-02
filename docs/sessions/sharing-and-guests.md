@@ -29,7 +29,7 @@ guest identity: use a separate private browser window or explicitly sign out.
 All admitted browsers follow the same display and receive live updates.
 View-only guests cannot submit answers or use contextual actions. Explicitly
 interactive guests can submit the currently displayed forms, polls, audience
-questions, checklist changes and contextual actions. The presenter receives
+questions and contextual actions. Checklist changes are agent-mediated named updates, not guest checkbox responses. The presenter receives
 their responses; checklist changes affect the shared display.
 
 Each approved browser has a server-derived participant identity, distinct from

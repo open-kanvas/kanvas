@@ -78,14 +78,12 @@ test('transcription and translation preserve source text, speaker labels and tim
   await viewer.screenshot({ path: testInfo.outputPath('source-and-translation.png') });
 });
 
-test('checklist clicks persist intrinsic events and forms submit real typed field responses', async ({ page }, testInfo) => {
+test('named checklist updates persist without intrinsic events and forms submit real typed field responses', async ({ page }, testInfo) => {
   const { sessionId, display } = await workspace(page, 'Intrinsic audience responses'), viewer = await openViewer(page, sessionId, display.id);
-  await publish(page, viewer, sessionId, display.id, 'checklist', { items: [{ id: 'a', text: 'First task', checked: false }, { id: 'b', text: 'Second task', checked: false }] });
-  await viewer.getByRole('checkbox', { name: 'First task', exact: true }).click();
-  await expect(viewer.getByRole('checkbox', { name: 'First task', exact: true })).toHaveAttribute('aria-checked', 'true');
-  let detail = await sessionDetail(page, sessionId);
-  expect(detail.interactions.find(item => item.actionId === 'checklist.toggle')?.value).toEqual({ itemId: 'a', checked: true });
-  expect((detail.displays.find(item => item.id === display.id)!.view!.data.items as Array<{ id: string; checked: boolean }>)[0].checked).toBe(true);
+  await publish(page, viewer, sessionId, display.id, 'checklist', { items: [{ id: 'a', title: 'First task', checked: false }, { id: 'b', title: 'Second task', checked: false }] });
+  let detail=await sessionDetail(page,sessionId);const checklistId=detail.displays.find(item=>item.id===display.id)!.view!.data.checklistId;
+  expect((await sessionApi(page,'/api/sessions/'+sessionId+'/checklists/'+checklistId,'PATCH',{requestId:randomUUID(),check:['a']})).status).toBe(200);
+  await expect(viewer.locator('.viewer-candidate [data-task-id="a"]')).toHaveClass(/is-done/);detail=await sessionDetail(page,sessionId);expect(detail.interactions).toHaveLength(0);
   await publish(page, viewer, sessionId, display.id, 'form', { fields: [
     { id: 'name', type: 'text', label: 'Your response name', required: true, maxLength: 100 },
     { id: 'choice', type: 'choice', label: 'Format', required: true, options: [{ id: 'a', label: 'Discussion' }, { id: 'b', label: 'Workshop' }] },
@@ -161,7 +159,7 @@ test('prepared deck cues keep native navigation and intrinsic controls on the ac
   const { sessionId, display } = await workspace(page, 'Prepared presentation controls');
   const slides: ViewSpec[] = [
     { version: 1, template: 'fact', data: { text: 'First prepared slide' } },
-    { version: 1, template: 'checklist', data: { items: [{ id: 'ready', text: 'The audience is ready', checked: false }] } },
+    { version: 1, template: 'checklist', data: { items: [{ id: 'ready', title: 'The audience is ready', checked: false }] } },
     { version: 1, template: 'whiteboard', data: { elements: [{ id: 'note', type: 'rect', x: 200, y: 150, width: 250, height: 150, text: 'Final idea', fill: '#ffff00', color: '#ffff00' }] } },
   ];
   const created = await sessionApi<{ id: string }>(page, `/api/sessions/${sessionId}/presentations`, 'POST', { name: 'Prepared navigation', slides });
@@ -174,17 +172,17 @@ test('prepared deck cues keep native navigation and intrinsic controls on the ac
   await expect(viewer.getByText('First prepared slide', { exact: true })).toBeVisible();
   await expect(viewer.getByRole('button', { name: 'Previous slide', exact: true })).toBeDisabled();
   await viewer.getByRole('button', { name: 'Next slide', exact: true }).click();
-  await viewer.getByRole('checkbox', { name: 'The audience is ready', exact: true }).click();
-  await expect(viewer.getByRole('checkbox', { name: 'The audience is ready', exact: true })).toHaveAttribute('aria-checked', 'true');
+  await expect(viewer.locator('.viewer-candidate [data-task-id="ready"]')).toBeVisible();
+  await expect(viewer.locator('.viewer-candidate [data-task-id="ready"]')).not.toHaveClass(/is-done/);
   await viewer.getByRole('button', { name: 'Next slide', exact: true }).click();
   await expect(viewer.locator('.viewer-candidate .board-shape-text')).toHaveText('Final idea');
   await waitForDisplay(page, sessionId, display.id, item => item.appliedRevision === item.revision && item.view?.data.index === 2);
   await expect(viewer.getByRole('button', { name: 'Next slide', exact: true })).toBeDisabled();
   await viewer.getByRole('button', { name: 'Previous slide', exact: true }).click();
-  await expect(viewer.getByRole('checkbox', { name: 'The audience is ready', exact: true })).toHaveAttribute('aria-checked', 'true');
+  await expect(viewer.locator('.viewer-candidate [data-task-id="ready"]')).not.toHaveClass(/is-done/);
   const detail = await sessionDetail(page, sessionId);
   expect(detail.interactions.filter(item => item.actionId === 'presentation.navigate')).toHaveLength(3);
-  expect(detail.interactions.find(item => item.actionId === 'checklist.toggle')?.value).toEqual({ itemId: 'ready', checked: true });
+  expect(detail.interactions.some(item=>item.actionId==='checklist.toggle')).toBe(false);
 });
 
 test('schedule dates use the supplied zone and countdown ignores the receiving device wall clock', async ({ page }, testInfo) => {

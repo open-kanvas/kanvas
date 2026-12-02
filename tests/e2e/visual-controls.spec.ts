@@ -32,14 +32,14 @@ test('gallery captions are centred with images and the full 256-image 16-column 
 });
 test('task references hide numbers independently and subtasks expand and collapse with detail',async({page,baseURL},info)=>{
  const {s,d,viewer}=await setup(page);
- await show(page,viewer,s,d.id,{version:1,template:'task-list',data:{showNumber:false,showReference:true,items:[{title:'Charts',reference:'JIRA-42',detail:'Parent detail',subtasks:[{title:'Bars',checked:true},{id:'lines',title:'Lines',checked:false,status:'doing',description:'Exact observations'}]},{title:'Other',subtasks:[{title:'Other child',checked:false}]}]}});
- const root=viewer.locator('.viewer-candidate .task-list');await expect(root.locator('.task-number')).toHaveCount(0);await expect(root.getByText('JIRA-42')).toBeVisible();await expect(root.getByText('Bars',{exact:true})).toHaveCount(0);
+ await show(page,viewer,s,d.id,{version:1,template:'checklist',data:{showNumber:false,showReference:true,items:[{title:'Charts',reference:'JIRA-42',detail:'Parent detail',subtasks:[{title:'Bars',checked:true},{id:'lines',title:'Lines',checked:false,status:'doing',description:'Exact observations'}]},{title:'Other',subtasks:[{title:'Other child',checked:false}]}]}});
+ const root=viewer.locator('.viewer-candidate .checklist');await expect(root.locator('.task-number')).toHaveCount(0);await expect(root.getByText('JIRA-42')).toBeVisible();await expect(root.getByText('Bars',{exact:true})).toHaveCount(0);
  await root.getByRole('button',{name:'Charts'}).click();await expect(root.getByText('Bars',{exact:true})).toBeVisible();await expect(root.getByText('Other child')).toHaveCount(0);
  await expect(root.getByText('Parent detail')).toBeVisible();await viewer.screenshot({path:info.outputPath('subtasks-expanded.png'),animations:'disabled'});
- const detail=await sessionDetail(page,s),taskListId=detail.displays.find(x=>x.id===d.id)!.view!.data.taskListId;
+ const detail=await sessionDetail(page,s),checklistId=detail.displays.find(x=>x.id===d.id)!.view!.data.checklistId;
  const token=(await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Subtask delta fixture',scopes:['read','publish']})).data!.token;
  const client=new Client({name:'subtask-delta',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL),{requestInit:{headers:{Authorization:'Bearer '+token}}}));
- try{const result=await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.tasklist.update',arguments:{sessionId:s,taskListId,requestId:'update-open-detail',subtasks:[{item:1,items:[{id:'lines',description:'Updated while open'}],check:['lines']}]}}});expect(result.isError).not.toBe(true);await expect(root.getByText('Updated while open')).toBeVisible();await expect(root.locator('[data-subtask-id=lines] [aria-label=Done]')).toBeVisible();}finally{await client.close();}
+ try{const result=await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.checklist.update',arguments:{sessionId:s,checklistId,requestId:'update-open-detail',subtasks:[{item:1,items:[{item:'lines',description:'Updated while open'}],check:['lines']}]}}});expect(result.isError).not.toBe(true);await expect(root.getByText('Updated while open')).toBeVisible();await expect(root.locator('[data-subtask-id=lines] [aria-label=Done]')).toBeVisible();}finally{await client.close();}
  await root.getByRole('button',{name:'Charts'}).click();await expect(root.getByText('Bars',{exact:true})).toHaveCount(0);
 });
 test('view theme is temporary and countdown precision omits seconds',async({page},info)=>{

@@ -86,7 +86,7 @@ test.describe("diagram coverage 2", () => {
         const { s, d, viewer } = await setup(page, 'Text size');
         const client = await mcp(page, baseURL!);
         try {
-            await shown(page, viewer, s, d.id, view('task-list', { items: [{ title: 'First task' }, { title: 'Second task' }] }));
+            await shown(page, viewer, s, d.id, view('checklist', { items: [{ title: 'First task' }, { title: 'Second task' }] }));
             const title = viewer.locator('.viewer-candidate .task-item strong').first(), surface = viewer.locator('.viewer-candidate .render-surface');
             const before = (await title.boundingBox())!.height;
             const state = (await use(client, "kanvas.session.state", { sessionId: s })).structured.data;

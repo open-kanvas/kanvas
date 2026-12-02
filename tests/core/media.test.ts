@@ -239,7 +239,7 @@ describe("media coverage 7", () => {
 let h!:Harness;
 afterEach(async()=>{await h?.close();});
 async function principal(a:Browser){const session=await h.runtime.auth.issueBrowser(a.user!.id,{cookie:()=>{}} as unknown as Response);return {userId:a.user!.id,browserId:session.id};}
-const view={version:1 as const,template:'checklist' as const,title:'Release tasks',data:{items:[{id:'a',text:'Review',checked:false},{id:'b',text:'Test',checked:false}]}};
+const view={version:1 as const,template:'checklist' as const,title:'Release tasks',data:{items:[{id:'a',title:'Review',checked:false},{id:'b',title:'Test',checked:false}]}};
 describe("media contracts",()=>{
  it('explicit session creation is immediately joinable, supports deliberate opt-out, never grants access',async()=>{
   h=await startHarness();const a=await h.account(),other=await h.account();

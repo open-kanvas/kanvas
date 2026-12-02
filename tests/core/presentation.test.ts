@@ -45,9 +45,9 @@ import { isPickerIconUrl } from '../../src/shared/pickers.js';
 import { iconUrl } from '../../src/shared/pickers.js';
 import { iconPickerDataSchema } from '../../src/shared/pickers.js';
 import { fontPickerDataSchema } from '../../src/shared/pickers.js';
-import { projectTasks } from '../../src/shared/task-list.js';
-import { taskCustomColumns } from '../../src/shared/task-list.js';
-import { isBuiltinTaskColumn } from '../../src/shared/task-list.js';
+import { projectTasks } from '../../src/shared/checklist.js';
+import { taskCustomColumns } from '../../src/shared/checklist.js';
+import { isBuiltinTaskColumn } from '../../src/shared/checklist.js';
 import { navigate } from '../../src/shared/navigation.js';
 import { initialNavigation } from '../../src/shared/navigation.js';
 import { textScale } from '../../src/shared/reading.js';
@@ -246,23 +246,23 @@ describe("presentation coverage 6", () => {
 let h!:Harness;
 afterEach(async()=>{await h?.close();});
 async function principal(a:Browser){const session=await h.runtime.auth.issueBrowser(a.user!.id,{cookie:()=>{}} as unknown as Response);return {userId:a.user!.id,browserId:session.id};}
-const view={version:1 as const,template:'checklist' as const,title:'Release tasks',data:{items:[{id:'a',text:'Review',checked:false},{id:'b',text:'Test',checked:false}]}};
+const view={version:1 as const,template:'checklist' as const,title:'Release tasks',data:{items:[{id:'a',title:'Review',checked:false},{id:'b',title:'Test',checked:false}]}};
 describe("presentation contracts",()=>{
  it('document update is revisioned/idempotent, refreshes matching screens and rejects stale mirrors',async()=>{
   h=await startHarness();const a=await h.account(),p=await principal(a),s=await a.session(),d=await a.display(s.id);await a.submit(s.id,[d.id],view);const current=await h.runtime.service.display(p,s.id,d.id),key=String(current.view!.data.checklistId);
-  const args={sessionId:s.id,checklistId:key,expectedRevision:0,requestId:'edit-items',items:[{id:'a',text:'Review',checked:true}]};const saved:any=await h.runtime.service.checklists.update(p,args);expect(saved.revision).toBe(1);expect((await h.runtime.service.checklists.update(p,args)).revision).toBe(1);
+  const args={sessionId:s.id,checklistId:key,expectedRevision:0,requestId:'edit-items',items:[{item:'a',checked:true}]};const saved:any=await h.runtime.service.checklists.update(p,args);expect(saved.revision).toBe(1);expect((await h.runtime.service.checklists.update(p,args)).revision).toBe(1);
   await expect(h.runtime.service.checklists.update(p,{...args,items:[]})).rejects.toMatchObject({code:'REQUEST_ID_CONFLICT'});
   await expect(h.runtime.service.checklists.update(p,{...args,requestId:'stale'})).rejects.toMatchObject({code:'REVISION_CONFLICT'});
   expect((await h.runtime.service.display(p,s.id,d.id)).revision).toBe(current.revision+1);
-  await expect(h.runtime.service.edit(p,s.id,d.id,current.revision,{...current.view!.data,items:[{id:'a',text:'Stale overwrite',checked:false}]})).rejects.toMatchObject({code:'REVISION_CONFLICT'});
-  expect((await h.runtime.service.checklists.read(p,{sessionId:s.id,checklistId:key}) as any).view.data.items[0].text).toBe('Review');
+  await expect(h.runtime.service.edit(p,s.id,d.id,current.revision,{...current.view!.data,items:[{id:'a',title:'Stale overwrite',checked:false}]})).rejects.toMatchObject({code:'REVISION_CONFLICT'});
+  expect((await h.runtime.service.checklists.read(p,{sessionId:s.id,checklistId:key}) as any).items[0].title).toBe('Review');
  });
- it('checkbox intent on a stale mirror rebases without losing newer sibling items',async()=>{
+ it('named checkbox changes update both mirrors without losing newer sibling items',async()=>{
   h=await startHarness();const a=await h.account(),p=await principal(a),s=await a.session(),d=await a.display(s.id),e=await a.display(s.id);await a.submit(s.id,[d.id,e.id],view);
   let first=await h.runtime.service.display(p,s.id,d.id),second=await h.runtime.service.display(p,s.id,e.id);const key=String(first.view!.data.checklistId);
-  await h.runtime.service.respond(p,s.id,d.id,{revision:first.revision,requestId:'a-click',value:{kind:'checklist.toggle',itemId:'a',checked:true}});
-  await h.runtime.service.respond(p,s.id,e.id,{revision:second.revision,requestId:'b-click',value:{kind:'checklist.toggle',itemId:'b',checked:true}});
-  const saved:any=await h.runtime.service.checklists.read(p,{sessionId:s.id,checklistId:key});expect(saved.view.data.items.map((i:any)=>i.checked)).toEqual([true,true]);
+  await h.runtime.service.checklists.update(p,{sessionId:s.id,checklistId:key,requestId:'a-check',check:['a']});
+  await h.runtime.service.checklists.update(p,{sessionId:s.id,checklistId:key,requestId:'b-check',check:['b']});
+  const saved:any=await h.runtime.service.checklists.read(p,{sessionId:s.id,checklistId:key});expect(saved.items.map((i:any)=>i.checked)).toEqual([true,true]);
   second=await h.runtime.service.display(p,s.id,e.id);expect((second.view!.data.items as any[]).map(i=>i.checked)).toEqual([true,true]);
  });});
 });

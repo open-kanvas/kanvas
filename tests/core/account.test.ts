@@ -344,14 +344,14 @@ describe("account coverage 7", () => {
                 stream.close();
             }
         });
-        it('the HTTP opt-out is accepted and explicit entry opening lazily creates one reusable Home', async () => {
+        it('the HTTP opt-out is accepted and entry opening resolves to root without provisioning Home', async () => {
             h = await startHarness();
             const a = await h.account(), initialSessions = (await h.runtime.store.list('session')).length;
             const device: any = success(await a.request('POST', '/api/devices/register', { installationId: 'idle-http', windowId: 'console-tab', provisionHome: false }));
-            expect(device.home).toBeUndefined();
+            expect(device.home).toEqual({viewerUrl:h.runtime.service.publicUrl+'/'});
             expect((await h.runtime.store.list('session'))).toHaveLength(initialSessions);
             const opened: any = success(await a.request('POST', '/api/entry/open', { deviceId: device.id }));
-            expect(opened.sessionId).toBeTruthy();
+            expect(opened).toEqual({viewerUrl:h.runtime.service.publicUrl+'/'});
             expect((await h.runtime.store.list('session'))).toHaveLength(initialSessions);
             const again: any = success(await a.request('POST', '/api/entry/open', { deviceId: device.id }));
             expect(again).toEqual(opened);

@@ -50,4 +50,10 @@ describe('unified checklist history and hard switch',()=>{
   await expect(h.runtime.service.execute('kanvas.view.patch',{sessionId:s,displayId:nested.id,requestId:'nested-patch',operations:[{op:'set',path:'/data/slides/0/data/items/0/checked',value:true}]},p)).rejects.toBeTruthy();
   const legacy={id:'historical',sessionId:s,revision:7,view:{version:1,template:'checklist',data:{items:[{id:'old',text:'Do not destroy'}]}}};await h.runtime.store.put('checklist',legacy);await update('new-only',{check:['b']});expect(await h.runtime.store.get('checklist','historical')).toEqual(legacy);
  });
+ it('keeps omitted frame flags inherited and explicit flags intact through narrow changes and recall',async()=>{
+  await h.runtime.service.updateConfig(p,s,undefined,{showTitle:false,showCaption:true,showControls:true});
+  await update('inherit',{check:['a']});let display=await h.runtime.service.display(p,s,d);for(const key of ['showTitle','showCaption','showControls'])expect(Object.hasOwn(display.view!,key)).toBe(false);
+  const raw:any=await h.runtime.store.get('display',d);raw.view={...raw.view,showTitle:true,showCaption:false,showControls:false};await h.runtime.store.put('display',raw);
+  await update('explicit',{check:['b']});display=await h.runtime.service.display(p,s,d);expect(display.view).toMatchObject({showTitle:true,showCaption:false,showControls:false});
+ });
 });

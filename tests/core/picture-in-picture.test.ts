@@ -36,8 +36,10 @@ it('publishes genuine gallery paging counts and receipts without changing histor
  const entries=[];for(let i=0;i<50;i++){const id=randomUUID();entries.push(id);await svc.store.put('display-history',{...original,id,revision:i+1,view:fact('Retained '+i)});}
  await svc.store.put('display-timeline',{id:a.id,sessionId:s.id,entries,cursor:49});
  await owner.submit(s.id,[gallery.id],{version:1,template:'overview',data:{}});
- const history=await svc.displayHistory(p,s.id,gallery.id);
+
  expect((await svc.navigation.read(p,{sessionId:s.id,displayId:gallery.id})).capabilities).toMatchObject({paging:true,pageCount:2});
+ await svc.updateDisplay(p,s.id,gallery.id,{held:true});
+ const history=await svc.displayHistory(p,s.id,gallery.id);
  const command=await svc.navigation.control(p,{sessionId:s.id,displayId:gallery.id,requestId:randomUUID(),navigation:{action:'page',page:2}});
  expect((await svc.navigation.read(p,{sessionId:s.id,displayId:gallery.id})).state.page).toBe(2);
  expect(await svc.displayHistory(p,s.id,gallery.id)).toEqual(history);

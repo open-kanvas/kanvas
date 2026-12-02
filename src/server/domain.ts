@@ -380,7 +380,7 @@ export class KanvasService implements McpService {
             if (event.type === 'identify' || event.type === 'pointing')
                 return;
             try {
-                (await this.access(principal, event.sessionId));
+                if(principal.sessionAgentKeyId)await this.auth.assertCurrent(principal,'read',event.sessionId);else await this.access(principal,event.sessionId);
                 listener({ type: event.type, sessionId: event.sessionId, displayId: event.displayId, revision: event.revision });
             }
             catch { /* An inaccessible session must not leak even a change hint. */ }
@@ -1390,6 +1390,7 @@ export class KanvasService implements McpService {
                             await this.history.ensure(display);
                             const candidate = views[index], checklistKey = candidate?.template === 'checklist' && !candidate.data.checklistId ? canonical(candidate) : undefined;
                             display.view = checklistKey && checklistCopies.has(checklistKey) ? copy(checklistCopies.get(checklistKey)!) : candidate ? await this.checklists.capture(display.sessionId, candidate) : null;
+                            if(work.principal.sessionAgentKeyId&&display.view?.template==='checklist'&&display.view.data.checklistId)await this.store.put('session-agent-checklist',{id:String(display.view.data.checklistId),sessionId:display.sessionId,keyId:work.principal.sessionAgentKeyId});
                             if (checklistKey && display.view)
                                 checklistCopies.set(checklistKey, display.view);
                             display.revision++;

@@ -160,20 +160,23 @@ export class WindowReceivers {
             const prior=await service.store.get<{digest:string;commandId:string}>('link-open-request',key);
             if(prior){if(prior.digest!==digest)throw new AppError('REQUEST_ID_CONFLICT','Request ID used for another link.',409);return {windowId:w.id,commandId:prior.commandId};}
             if(!await this.online(w))throw new AppError('WINDOW_OFFLINE','Open the selected owned browser first.',409);
-            const command:LinkCommand={id:id(),destination:'link',url:a.url,target:a.target,issuedAt:now(),expiresAt:Date.now()+180000,status:'pending'};
+            const command:LinkCommand={requestKey:key,id:id(),destination:'link',url:a.url,target:a.target,issuedAt:now(),expiresAt:Date.now()+180000,status:'pending'};
             w.command=command;w.version++;await service.store.put('registered-window',w);
             await service.store.put('link-open-request',{id:key,userId:p.userId,digest,commandId:command.id,windowId:w.id});
             service.store.afterCommit(()=>this.events.emit(w.id));return {windowId:w.id,commandId:command.id};
         });
         // A bounded wait is outside the transaction so a receiver can acknowledge.
         for(let i=0;i<20;i++){
+            const durable=await service.store.get<any>('link-open-request',hash(p.userId+':link:'+a.requestId));
+            if(durable?.terminal)return {...receipt,...durable.terminal};
             const w=await this.window(p,a.deviceId,a.windowId,true),c=w.command;
-            if(!c||c.id!==receipt.commandId||!('destination' in c)||c.destination!=='link')return {...receipt,status:'blocked',reason:'superseded',targetUsed:'unknown'};
-            if(c.expiresAt<=Date.now())return {...receipt,status:'blocked',reason:'expired',targetUsed:'unknown'};
+            const finish=async(reason:string)=>{const terminal={status:'blocked',reason,targetUsed:'unknown'};await service.store.atomic(async()=>{const latest=await service.store.get<any>('link-open-request',hash(p.userId+':link:'+a.requestId));if(latest&&!latest.terminal){latest.terminal=terminal;await service.store.put('link-open-request',latest);}});const latest=await service.store.get<any>('link-open-request',hash(p.userId+':link:'+a.requestId));return {...receipt,...latest?.terminal};};
+            if(!c||c.id!==receipt.commandId||!('destination' in c)||c.destination!=='link')return finish('superseded');
+            if(c.expiresAt<=Date.now())return finish('expired');
             if(c.linkStatus)return {...receipt,status:c.linkStatus,requestedTarget:c.target,targetUsed:c.targetUsed??'unknown',evidence:c.evidence};
             await new Promise(resolve=>setTimeout(resolve,50));
         }
-        return {...receipt,status:'blocked',reason:'receiver-unconfirmed',targetUsed:'unknown',note:'No browser acknowledgement. Retry the same requestId to observe; never issue a new ID to check.'};
+        return {...receipt,status:'unknown',reason:'receiver-unconfirmed',targetUsed:'unknown',note:'No browser acknowledgement. Retry the same requestId to observe; never issue a new ID to check.'};
     }
     async overview(p: AuthPrincipal, raw: unknown) {
         return this.service.store.atomic(async () => {
@@ -267,6 +270,7 @@ export class WindowReceivers {
                 if(!c||c.id!==a.commandId||!('destination' in c)||c.destination!=='link'||c.expiresAt<=Date.now())throw new AppError('STALE_COMMAND','This link request is no longer current.',409);
                 if(a.status==='opened'&&a.evidence!=='isolated-context-created')throw new AppError('INVALID_RECEIPT','Opening requires browser context creation evidence.');
                 if(c.linkStatus!=='opened'){c.linkStatus=a.status;c.targetUsed=a.targetUsed;c.evidence=a.evidence;}
+                if(c.linkStatus==='opened'||c.linkStatus==='blocked'){c.status='applied';c.appliedAt=now();if(c.requestKey){const prior=await this.service.store.get<any>('link-open-request',c.requestKey);if(prior&&!prior.terminal){prior.terminal={status:c.linkStatus,requestedTarget:c.target,targetUsed:c.targetUsed??'unknown',evidence:c.evidence};await this.service.store.put('link-open-request',prior);}}}
                 await this.service.store.put('registered-window',w);return {recorded:true};
             }
             const overview = z.object({ destination: z.enum(['overview', 'viewport']), commandId: identifier.optional() }).strict().safeParse(raw);

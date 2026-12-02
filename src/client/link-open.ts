@@ -18,7 +18,7 @@ export function openIsolatedLink(url:string,target:'tab'|'window'):boolean{
  }catch{try{child?.close();}catch{}return false;}
 }
 export function receiveLink(command:LinkCommand,report:(r:LinkReceipt)=>void):()=>void{
- if(!validLink(command.url)||command.expiresAt<=Date.now())return ()=>{};
+ if(command.linkStatus==='opened'||command.status==='applied'||!validLink(command.url)||command.expiresAt<=Date.now())return ()=>{};
  const storageKey='kanvas-link-receipt:'+command.id;
  const receipt=(status:LinkReceipt['status'],evidence:LinkReceipt['evidence']):LinkReceipt=>({destination:'link',commandId:command.id,status,targetUsed:'unknown',evidence});
  const save=(r:LinkReceipt)=>{try{sessionStorage.setItem(storageKey,JSON.stringify(r));}catch{}report(r);};
@@ -29,10 +29,13 @@ export function receiveLink(command:LinkCommand,report:(r:LinkReceipt)=>void):()
  Object.assign(card.style,{position:'fixed',bottom:'24px',left:'24px',maxWidth:'calc(100vw - 48px)',zIndex:'2147483000',padding:'18px 22px',borderRadius:'12px',background:'#fff',color:'#111',boxShadow:'0 4px 24px #0006',font:'18px system-ui'});
  const link=document.createElement('a');link.href=command.url;link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';link.textContent='Open '+new URL(command.url).host;link.style.color='#123f9f';
  link.addEventListener('click',event=>{
+  // A suspended tab can wake after expiry before its removal timer runs.
+  // Guard native modifier/default navigation as well as observed opens.
+  if(command.expiresAt<=Date.now()){event.preventDefault();card.remove();return;}
   // Native modifier clicks retain normal browser semantics but cannot be
   // observed reliably; never upgrade the receipt merely because of a click.
   if(!event.isTrusted||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button!==0)return;
-  event.preventDefault();if(openIsolatedLink(command.url,command.target)){save(receipt('opened','isolated-context-created'));card.remove();}else save(receipt('needs_click','fallback-visible'));
+  if(openIsolatedLink(command.url,command.target)){event.preventDefault();save(receipt('opened','isolated-context-created'));card.remove();}else save(receipt('needs_click','fallback-visible'));
  });
  card.append(link);document.body.append(card);
  if(card.isConnected)save(receipt('needs_click','fallback-visible'));else save(receipt('blocked','open-failed'));

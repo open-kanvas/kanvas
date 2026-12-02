@@ -52,6 +52,7 @@ test('root lazily mounts fifty real first-view miniatures and static remote card
   const call=async(operation:string,args:Record<string,unknown>)=>{const r=await client.callTool(operationRequest({name:'kanvas_call',arguments:{operation,...args}}));expect(r.isError).not.toBe(true);return (r.structuredContent as {data:any}).data;};
   const target={sessionId:s,displayId:gallery.id},before=await sessionApi<any>(page,'/api/sessions/'+s+'/displays/'+gallery.id+'/history');
   const viewerId=await viewer.locator('.browsing-root').getAttribute('data-navigation-viewer');await expect.poll(async()=>{const r=await call('kanvas.navigation.read',{...target,viewerId});return r.state.page===2&&r.viewers.some((v:any)=>v.status==='applied');}).toBe(true);
+  expect((await sessionApi(page,'/api/sessions/'+s+'/displays/'+gallery.id,'PATCH',{held:true})).status).toBe(200);
   const receipt=await call('kanvas.navigation.control',{...target,requestId:randomUUID(),navigation:{action:'page',page:1}});
   console.log('gallery agent receipt',JSON.stringify(receipt));
   await expect(viewer.getByRole('navigation',{name:'Overview pages'})).toContainText('Page 1 of 2');
@@ -65,7 +66,7 @@ test('root lazily mounts fifty real first-view miniatures and static remote card
 test('root covers varied real templates across thirty-seven sessions with fifty displays',async({page},info)=>{
  // This high-cardinality fixture needs KANVAS_MAX_SESSIONS_PER_ACCOUNT=50 on its isolated test process.
  test.setTimeout(240000);await register(page);
- const kinds=['chart','map','choropleth','clock','task-list','whiteboard','split-screen'];
+ const kinds=['chart','map','choropleth','clock','checklist','whiteboard','split-screen'];
  const templates:string[]=[];
  for(let i=0;i<37;i++){
   const response=await sessionApi<any>(page,'/api/sessions','POST',{name:'Recognition '+i});expect(response.status).toBe(200);
@@ -82,4 +83,33 @@ test('root covers varied real templates across thirty-seven sessions with fifty 
  console.log('root performance',JSON.stringify({sessions:37,displays:50,firstMs,mounted,templates:[...new Set(templates)],project:info.project.name}));
  await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:info.outputPath('root-varied-'+info.project.name+'.png')});
  if(info.project.name.startsWith('desktop')){await page.setViewportSize({width:1920,height:1080});await page.screenshot({path:info.outputPath('root-varied-tv.png')});}
+});
+
+test('canonical checklist stays live in PiP while inherited frame flags remain unset and root anchors stay first',async({page},info)=>{
+ await register(page);const s=await createSession(page,'Checklist companion integration'),host=await createDisplay(page,s,'Main work'),inset=await createDisplay(page,s,'Checklist companion');
+ await publishPrepared(page,s,[host.id],{version:1,template:'fact',data:{text:'Original stable host anchor'}});
+ await publishPrepared(page,s,[inset.id],{version:1,template:'checklist',title:'Companion tasks',data:{items:[{id:'one',title:'First companion task',checked:false},{id:'two',title:'Second companion task',checked:false}]}});
+ const checklist=(await sessionDetail(page,s)).displays.find(d=>d.id===inset.id)!.view!.data.checklistId;
+ expect((await sessionApi(page,'/api/sessions/'+s+'/displays/'+host.id+'/picture-in-picture','POST',{requestId:randomUUID(),sourceDisplayId:inset.id,position:'top-right',size:'large'})).status).toBe(200);
+ const viewer=await openViewer(page,s,host.id);await expect(viewer.locator('.picture-in-picture')).toContainText('First companion task');
+ expect((await sessionApi(page,'/api/sessions/'+s+'/checklists/'+checklist,'PATCH',{requestId:randomUUID(),check:['one']})).status).toBe(200);
+ await expect(viewer.locator('.picture-in-picture tr.is-done')).toHaveCount(1);
+ await publishPrepared(page,s,[host.id],{version:1,template:'fact',data:{text:'Host moved on without replacing checklist'}});await expect(viewer.locator('.picture-in-picture tr.is-done')).toHaveCount(1);
+ const source=(await sessionDetail(page,s)).displays.find(d=>d.id===inset.id)!.view!;for(const flag of ['showTitle','showCaption','showControls'])expect(Object.hasOwn(source,flag)).toBe(false);
+ await viewer.screenshot({path:info.outputPath('checklist-pip-'+info.project.name+'.png')});
+ await page.goto('/');await expect(page.getByRole('link',{name:'Open Main work in Checklist companion integration',exact:true})).toContainText('Original stable host anchor');
+ await expect(page.locator('.overview-miniature .picture-in-picture')).toHaveCount(0);
+});
+
+test('small gallery explicitly restores a retained view on its source display',async({page},info)=>{
+ await register(page);const s=await createSession(page,'Small gallery smoke'),a=await createDisplay(page,s,'Work'),g=await createDisplay(page,s,'Gallery');
+ await publishPrepared(page,s,[a.id],{version:1,template:'fact',data:{text:'Retained first work'}});
+ await publishPrepared(page,s,[a.id],{version:1,template:'fact',data:{text:'Latest live work'}});
+ await publishPrepared(page,s,[g.id],{version:1,template:'overview',data:{}});
+ const viewer=await openViewer(page,s,g.id);await expect(viewer.locator('.viewer-candidate')).toContainText('Retained first work');
+ const card=viewer.locator('.viewer-candidate .retained-overview-group article').filter({hasText:'Retained first work'}).first();await expect(card).toBeVisible();await card.locator('button.overview-open').click();
+ await expect(viewer.locator('.viewer-candidate')).toContainText('Retained first work');
+ await expect.poll(async()=>(await sessionDetail(page,s)).displays.find(d=>d.id===a.id)!.view!.data.text).toBe('Retained first work');
+ expect((await sessionDetail(page,s)).displays.find(d=>d.id===g.id)!.view!.template).toBe('overview');
+ await viewer.screenshot({path:info.outputPath('small-gallery-'+info.project.name+'.png')});
 });

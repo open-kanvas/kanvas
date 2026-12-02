@@ -97,7 +97,7 @@ describe('OAuth refresh continuity and explicit account consent', () => {
     let h: Harness;
     beforeEach(async () => { h = await startHarness(); });
     afterEach(async () => { vi.restoreAllMocks(); await h?.close(); });
-    it('requires explicit account consent, connects a new account with Home, and dynamically follows actual membership', async () => {
+    it('requires explicit account consent, connects a new account without provisioning Home, and dynamically follows actual membership', async () => {
         const owner = await h.account(), other = await h.account(), foreign = await other.session('Other account private');
         const client = await registerClient(h), pending = await begin(h, client);
         denied(await owner.request('POST', '/api/oauth/approve', { requestId: pending.requestId, approve: true, sessionIds: [] }), [400]);
@@ -105,12 +105,12 @@ describe('OAuth refresh continuity and explicit account consent', () => {
         denied(await owner.request('POST', '/api/oauth/approve', { requestId: pending.requestId, approve: true, accessMode: 'account', sessionIds: [foreign.id] }), [400]);
         const tokens = issued(await approve(h, owner, client, pending));
         const home = success(await owner.request<SessionRecord[]>('GET', '/api/sessions'));
-        expect(home).toHaveLength(1);
-        expect(home[0].name).toBe('Home');
+        expect(home).toHaveLength(0);
+        expect(await h.runtime.store.get('account-entry',owner.user!.id)).toBeUndefined();
         expect(data<SessionRecord[]>(await call(h, tokens.access_token, "kanvas.sessions.list"))).toEqual(home);
         const created = data<SessionRecord>(await call(h, tokens.access_token, "kanvas.session.create", { name: 'Created through MCP' }));
         expect(created.ownerId).toBe(owner.user!.id);
-        expect(data<SessionRecord[]>(await call(h, tokens.access_token, "kanvas.sessions.list")).map(item => item.id).sort()).toEqual([home[0].id, created.id].sort());
+        expect(data<SessionRecord[]>(await call(h, tokens.access_token, "kanvas.sessions.list")).map(item => item.id).sort()).toEqual([created.id]);
         expect((await call(h, tokens.access_token, "kanvas.session.state", { sessionId: foreign.id })).isError).toBe(true);
         success(await other.request('POST', `/api/sessions/${foreign.id}/members`, { username: owner.user!.username, role: 'viewer' }));
         expect(data<SessionRecord[]>(await call(h, tokens.access_token, "kanvas.sessions.list")).map(item => item.id)).toContain(foreign.id);

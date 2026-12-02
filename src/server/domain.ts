@@ -2072,6 +2072,7 @@ export class KanvasService implements McpService {
         if (name === "kanvas.media.get")
             return this.mediaLibrary.own(principal, a.mediaId);
         switch (name) {
+            case 'kanvas.link.open': return this.devices.windows.openLink(principal,raw);
             case "kanvas.archive.list": return this.archive.list(principal, a);
             case "kanvas.archive.create": return this.archive.create(principal, a);
             case "kanvas.archive.restore": return this.archive.restore(principal, a);

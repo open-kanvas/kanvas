@@ -93,7 +93,7 @@ export class Checklists{
   if(data.checklistId){
    const saved=await this.store.get<Checklist>('unified-checklist',data.checklistId);
    if(!saved||saved.sessionId!==sessionId)throw new AppError('NOT_FOUND','This checklist is unavailable in this session.',404);
-   return {...input,...this.view(saved),...(input.showTitle!==undefined?{showTitle:input.showTitle}:{})} as ViewSpec;
+   return {...input,...this.view(saved)} as ViewSpec;
   }
   if((await this.store.list<Checklist>('unified-checklist',sessionId)).length>=50)throw new AppError('LIMIT_REACHED','This session supports up to 50 checklists.',429);
   let next=Math.max(0,...data.items.map(item=>item.number??0))+1;
@@ -139,7 +139,7 @@ export class Checklists{
   return item;
  }
  async read(p:AuthPrincipal,raw:unknown){
-  const a=checklistReadSchema.parse(raw);await this.service.fullAccount(p);await this.service.access(p,a.sessionId);
+  const a=checklistReadSchema.parse(raw);if(!p.sessionAgentKeyId)await this.service.fullAccount(p);await this.service.access(p,a.sessionId);
   if(!a.checklistId){
    const lists=(await this.store.list<Checklist>('unified-checklist',a.sessionId)).sort((x,y)=>y.updatedAt.localeCompare(x.updatedAt));
    return {sessionId:a.sessionId,checklists:lists.map(list=>({id:list.id,title:list.title??'Checklist',revision:list.revision,items:list.data.items.length,done:list.data.items.filter(item=>item.checked).length,updatedAt:list.updatedAt})),total:lists.length,note:'Read one id for its rows, or show it on a display. Create a list by publishing a checklist view.'};
@@ -158,7 +158,7 @@ export class Checklists{
   const a=checklistUpdateSchema.parse(raw);
   return this.store.atomic(async()=>this.store.transaction(async()=>{
    await this.service.access(p,a.sessionId,'editor');
-   const key=hash(`${p.userId}:${p.tokenId??''}:${a.sessionId}:checklist:${a.requestId}`),digest=hash(JSON.stringify(a));
+   const key=hash(`${p.userId}:${p.sessionAgentKeyId??p.tokenId??''}:${a.sessionId}:checklist:${a.requestId}`),digest=hash(JSON.stringify(a));
    const prior=await this.store.get<{digest:string;result:{revision:number}}>('unified-checklist-request',key);
    if(prior){if(prior.digest!==digest)throw new AppError('REQUEST_ID_CONFLICT','This request ID refers to a different checklist update.',409);return prior.result;}
    await this.service.assertUnusedUpdateRequest(p,a.sessionId,a.requestId);
@@ -238,7 +238,7 @@ export class Checklists{
      // Save the document, but a hold freezes this display snapshot completely.
      if(display.held){heldDisplayIds.push(display.id);continue;}
      display.navigationRoot??=display.revision;display.zoomRoot??=display.revision;
-     display.view={...display.view,...structuredClone(view),...(display.view.showTitle!==undefined?{showTitle:display.view.showTitle}:{})} as ViewSpec;display.revision++;display.updatedAt=now();
+     display.view={...display.view,...structuredClone(view)} as ViewSpec;display.revision++;display.updatedAt=now();
      display.delivery={revision:display.revision,status:'pending',updatedAt:display.updatedAt};
      displayRevisions[display.id]=display.revision;
      await this.store.put('display',display);

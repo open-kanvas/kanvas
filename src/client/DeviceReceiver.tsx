@@ -35,6 +35,7 @@ export function DeviceReceiver({children,suspended=false}:{children:ReactNode;su
         const c=data.command as LinkCommand;if(linkReceived.has(c.id))return;linkReceived.add(c.id);clearLink?.();
         clearLink=receiveLink(c,r=>{void api('/api/devices/'+registered!.id+'/windows/'+registered!.window!.id+'/report',{method:'POST',body:r}).catch(()=>{});});return;
       }
+      if(data.command){clearLink?.();clearLink=undefined;}
       if(data.command?.destination==='viewport'){
         const c=data.command;if(!overview||location.pathname!=='/')return;
         command.current=c;if(viewportApplied.has(c.id)){painted.current={destination:'viewport'};report();return;}viewportApplied.add(c.id);overview.style.zoom=String(c.viewport?.scale??1);

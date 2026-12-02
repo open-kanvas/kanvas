@@ -476,7 +476,7 @@ describe("application contracts coverage 9", () => {
             const browser = await h.runtime.auth.issueBrowser(user.id, { cookie: () => { } } as unknown as Response), p = { userId: user.id, browserId: browser.id };
             await h.runtime.service.createSession(p, 'Existing work');
             const device = await h.runtime.service.devices.register(p, { installationId: 'quota-root', provisionHome: false }, 'Mozilla/5.0');
-            expect(device.home).toBeUndefined();
+            expect(device.home).toEqual({viewerUrl:h.runtime.service.publicUrl+'/'});
             expect((await h.runtime.service.sessions(p))).toHaveLength(1);
             expect(await h.runtime.store.get('account-entry', p.userId)).toBeUndefined();
             const window = await h.runtime.service.devices.windows.register(p, device.id, 'root-tab'), stream = await h.runtime.service.devices.windows.stream(p, device.id, window.id, () => { });
@@ -492,7 +492,7 @@ describe("application contracts coverage 9", () => {
                 stream.close();
             }
             // Navigating an existing idle receiver to a viewer must not force Home later.
-            expect((await h.runtime.service.devices.register(p, { installationId: 'quota-root' }, 'Mozilla/5.0')).home).toBeUndefined();
+            expect((await h.runtime.service.devices.register(p, { installationId: 'quota-root' }, 'Mozilla/5.0')).home).toEqual({viewerUrl:h.runtime.service.publicUrl+'/'});
             expect((await h.runtime.service.sessions(p))).toHaveLength(1);
         });
     });

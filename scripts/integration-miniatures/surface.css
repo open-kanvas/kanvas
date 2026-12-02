@@ -1,0 +1,4 @@
+/* Only page placement: miniature geometry and renderer styling remain production CSS. */
+html,body,#root{margin:0;min-height:100%;width:100%}
+.fixture-card{width:min(760px,calc(100vw - 32px));margin:16px auto;box-sizing:border-box}
+.viewer-shell{min-height:100vh}

@@ -41,7 +41,7 @@ describe('session agent keys',()=>{
  const token:any=await s.auth.issueToken(p.userId,'delegator',['read','publish'],[session.id]);
  const grant:any=(await s.store.list<any>('token')).find(t=>t.name==='delegator');expect(grant).toBeTruthy();
  const principal:any={userId:p.userId,tokenId:grant.id,agentId:grant.agentId,scopes:['read','publish']};
- const oauthAccessId='test-oauth-access';grant.resource='https://kanvas.test/mcp';grant.refreshExpiresAt=Date.now()+3600000;grant.refreshIdleExpiresAt=Date.now()+3600000;await s.store.put('token',grant);await s.store.put('oauth-access',{id:oauthAccessId,tokenId:grant.id,scopes:['read','publish'],expiresAt:Date.now()+3600000});principal.oauthAccessId=oauthAccessId;
+ const oauthAccessId='test-oauth-access';grant.resource=s.auth.oauthResource ?? 'https://kanvas.test/mcp';grant.refreshExpiresAt=Date.now()+3600000;grant.refreshIdleExpiresAt=Date.now()+3600000;await s.store.put('token',grant);await s.store.put('oauth-access',{id:oauthAccessId,tokenId:grant.id,scopes:['read','publish'],expiresAt:Date.now()+3600000});principal.oauthAccessId=oauthAccessId;
  const child:any=await s.sessionAgentKeys.create(principal,{sessionId:session.id,name:'child',lifetimeSeconds:172800,requestId:randomUUID()});
  const agent=await s.auth.authorize({get:()=> 'Bearer '+child.secret} as never);
  for(const change of [{revoked:true},{expiresAt:Date.now()-1},{scopes:['read']},{sessionIds:[]},{refreshIdleExpiresAt:Date.now()-1}]){await s.store.put('token',{...grant,...change});await expect(s.auth.assertCurrent(agent)).rejects.toMatchObject({code:'UNAUTHORIZED'});await s.store.put('token',grant);await s.auth.assertCurrent(agent);}

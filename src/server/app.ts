@@ -349,6 +349,7 @@ export async function createApp(options: AppOptions = {}) {
         };
         res.set({ 'Content-Type': media.mimeType, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).send(Buffer.from(row.bytes));
     });
+    app.post('/api/link/open',operation('kanvas.link.open'));
     app.get('/api/account/details', operation("kanvas.account.details"));
     const checklistPage = (req: Request) => z.strictObject({ offset: z.coerce.number().int().min(0).max(200).optional(), limit: z.coerce.number().int().min(1).max(200).optional(), revision:z.coerce.number().int().nonnegative().optional(), item:z.string().min(1).max(128).optional() }).parse(req.query);
     app.get('/api/sessions/:id/checklists', operation("kanvas.checklist.read", req => ({ ...sessionArgs(req), ...checklistPage(req) })));

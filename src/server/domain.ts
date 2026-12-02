@@ -2061,6 +2061,7 @@ export class KanvasService implements McpService {
             case 'kanvas.session.key.create': return this.sessionAgentKeys.create(principal,a);
             case 'kanvas.session.key.list': return this.sessionAgentKeys.list(principal,a.sessionId);
             case 'kanvas.session.key.revoke': return this.sessionAgentKeys.revoke(principal,a.sessionId,a.keyId);
+            case 'kanvas.link.open': return this.devices.windows.openLink(principal,raw);
             case "kanvas.archive.list": return this.archive.list(principal, a);
             case "kanvas.archive.create": return this.archive.create(principal, a);
             case "kanvas.archive.restore": return this.archive.restore(principal, a);

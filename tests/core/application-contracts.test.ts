@@ -390,7 +390,7 @@ describe("application contracts coverage 6", () => {
         const respond = async (browser: Browser, value: Record<string, unknown>, revision: number, requestId = randomUUID()) => browser.request<InteractionRecord>('POST', `${path()}/respond`, { value, revision, requestId });
         const addViewer = async () => { const viewer = await h.account(); success(await owner.request('POST', `/api/sessions/${sessionId}/members`, { username: viewer.user!.username, role: 'viewer' })); return viewer; };
         const navigate = async (direction: 'back' | 'forward', displays: DisplayRecord[]) => owner.request<UpdateRecord>('POST', `/api/sessions/${sessionId}/navigate`, { direction, displayIds: displays.map(d => d.id), expectedRevisions: Object.fromEntries(displays.map(d => [d.id, d.revision])), requestId: randomUUID() });
-        it('sends checkbox changes through the durable inbox, with a stable replay and stale-edit protection', async () => {
+        it('rejects retired intrinsic checkbox changes while preserving saved state', async () => {
             const display=await publish({version:1,template:'checklist',data:{items:[{id:'a',title:'A real checkbox',checked:false}]}});const viewer=await addViewer(),value={kind:'checklist.toggle',itemId:'a',checked:true};
             expect((await respond(viewer,value,display.revision)).status).toBe(400);
             expect((await current()).view?.data.items).toMatchObject([{id:'a',checked:false}]);expect((await owner.detail(sessionId)).interactions).toHaveLength(0);

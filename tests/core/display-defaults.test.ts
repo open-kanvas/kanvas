@@ -14,6 +14,7 @@ describe('display preference inheritance',()=>{
   for(const sample of Object.values(samples)){
    const view=validateView({...sample,title:'Stored title'});delete view.showTitle;delete view.showCaption;delete view.showControls;
    expect(liveSurfaceOptions(view)).toEqual({showTitle:true,showCaption:false,showControls:false});
+   expect(liveSurfaceOptions(view,undefined,{theme:'dark',accent:'#38bdf8'})).toEqual({showTitle:true,showCaption:false,showControls:false});
    for(const value of [true,false]){
     const flags={showTitle:value,showCaption:value,showControls:value};
     expect(liveSurfaceOptions(view,undefined,flags)).toEqual(flags);

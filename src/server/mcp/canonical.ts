@@ -1,4 +1,5 @@
 import {pictureTools} from '../picture-in-picture.js';
+import {sessionAgentKeyTools} from '../session-agent-keys.js';
 import {interactionsOperations} from './operation-domains/interactions.js';
 import {archiveOperations} from './operation-domains/archive.js';
 import {helpOperations} from './operation-domains/help.js';
@@ -83,6 +84,7 @@ export interface Definition {
 }
 
 const definitions: readonly Definition[] = [
+  ...sessionAgentKeyTools,
   ...interactionsOperations,
   ...venueTools,
   ...customTools,

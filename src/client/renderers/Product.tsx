@@ -33,6 +33,6 @@ import './product.css';
 export function ProductRenderer(props: RendererProps) {
   const regional=useRegional();
   const {view,onReady}=props;
-  const surface=liveSurfaceOptions(view,props.containerView);
+  const surface=liveSurfaceOptions(view,props.containerView,props.config);
   { const d=view.data as TemplateData<'product'>; if(d.layout==='comparison'||d.layout==='multi-vendor') return <ProductComparison data={d}/>; return <div className={`product-content layout-${d.layout}`}><div className="product-intro"><Photo image={d.image}/><div><h2>{d.name}</h2><p>{d.description}</p><Details items={d.details} showControls={surface.showControls}/></div></div><div className="product-offers">{d.offers.map((offer,i)=><article key={i}><span className="content-eyebrow"><Link url={offer.url}>{offer.vendor}</Link></span><strong className="offer-price">{offer.price}</strong>{[offer.availability,offer.hours,offer.distance,offer.shipping].filter(Boolean).map((x,j)=><p key={j}>{x}</p>)}{surface.showControls && offer.url && <Link url={offer.url}>View offer</Link>}</article>)}</div></div>; }
 }

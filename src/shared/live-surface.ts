@@ -1,4 +1,4 @@
-import type { ViewSpec } from './types.js';
+import type { ViewSpec, SessionConfig } from './types.js';
 
 /** Presentation metadata remains stored; none of these flags changes the payload. */
 export interface LiveSurfaceFlags {
@@ -15,15 +15,15 @@ type SurfaceView = ViewSpec & LiveSurfaceFlags;
 
 const nonempty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
-/** Utilities are opt-in, not permissions. Intrinsic response/navigation controls
+/** Inherited display flags are presentation preferences, not permissions. Intrinsic response/navigation controls
  * must still perform their own permission checks and must not use this as a gate.
  * Deck flags apply to slides unless overridden; a deck heading is never repeated
  * as a heading on every slide. */
-export function liveSurfaceOptions(view: SurfaceView, container?: SurfaceView): LiveSurfaceOptions {
+export function liveSurfaceOptions(view: SurfaceView, container?: SurfaceView, config?: Partial<SessionConfig>): LiveSurfaceOptions {
   return {
-    showTitle: view.showTitle === true && nonempty(view.title),
-    showCaption: (view.showCaption ?? container?.showCaption) === true,
-    showControls: (view.showControls ?? container?.showControls) === true,
+    showTitle: (view.showTitle ?? container?.showTitle ?? config?.showTitle ?? true) && nonempty(view.title),
+    showCaption: (view.showCaption ?? container?.showCaption ?? config?.showCaption ?? false),
+    showControls: (view.showControls ?? container?.showControls ?? config?.showControls ?? false),
   };
 }
 

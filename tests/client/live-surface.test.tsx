@@ -11,7 +11,7 @@ import { validateView } from '../../src/shared/view-schemas';
 type SurfaceView = ViewSpec & LiveSurfaceFlags;
 const fact: SurfaceView = { version: 1, template: 'fact', title: 'Stored metadata title', data: { text: 'One useful idea.' } };
 
-describe('live surface metadata is opt-in across the catalog', () => {
+describe('live surface metadata inherits preferences across the catalog', () => {
   it('preserves explicit flags through schema validation; source metadata is no longer part of a view (0.38.0)', () => {
     const view = validateView({ ...fact, showTitle: false, showCaption: true, showControls: false });
     expect(view).toMatchObject({ title: fact.title, showTitle: false, showCaption: true, showControls: false });
@@ -24,7 +24,7 @@ describe('live surface metadata is opt-in across the catalog', () => {
     expect(() => validateView({ ...fact, source: { title: 'Exact submitted source', url: 'https://example.com/original' } })).toThrow();
   });
 
-  it('requires a deliberate title flag even for chart, table and reading documents', () => {
+  it('respects explicit title flags for chart, table and reading documents', () => {
     for (const template of ['chart', 'table', 'document'] as const) {
       const view = { ...samples[template], title: 'Exact context', showTitle: true };
       expect(renderToStaticMarkup(<Renderer view={view} />)).toContain('<h1>Exact context</h1>');
@@ -46,8 +46,8 @@ describe('presentation metadata follows the currently shown slide', () => {
 
   it('inherits utility flags, respects an explicit leaf override, and never repeats a deck heading', () => {
     const container = { ...deck, showTitle: true, showCaption: true, showControls: true };
-    expect(liveSurfaceOptions(fact, container)).toEqual({ showTitle: false, showCaption: true, showControls: true });
-    expect(liveSurfaceOptions({ ...fact, showCaption: false, showControls: false }, container)).toEqual({ showTitle: false, showCaption: false, showControls: false });
+    expect(liveSurfaceOptions(fact, container)).toEqual({ showTitle: true, showCaption: true, showControls: true });
+    expect(liveSurfaceOptions({ ...fact, showCaption: false, showControls: false }, container)).toEqual({ showTitle: true, showCaption: false, showControls: false });
   });
 
 });

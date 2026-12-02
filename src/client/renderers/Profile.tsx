@@ -26,7 +26,7 @@ function ProfileContacts({ items }: { items: ProfileDetail[] }) {
 export function ProfileRenderer(props: RendererProps) {
   const regional=useRegional();
   const {view,onReady}=props;
-  const surface=liveSurfaceOptions(view,props.containerView);
+  const surface=liveSurfaceOptions(view,props.containerView,props.config);
   {
       const d=view.data as TemplateData<'profile'>;
       const contacts = d.details?.filter(item => item.type && item.type !== 'text') ?? [], plain = d.details?.filter(item => !item.type || item.type === 'text');

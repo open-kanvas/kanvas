@@ -27,7 +27,7 @@ const stateLabels = { playing: 'Playing', paused: 'Paused', stopped: 'Stopped' }
 
 export function NowPlayingRenderer(props: RendererProps) {
   const data = props.view.data as unknown as NowPlayingData;
-  const { showCaption: showObservation } = liveSurfaceOptions(props.view, props.containerView);
+  const { showCaption: showObservation } = liveSurfaceOptions(props.view, props.containerView,props.config);
   const hasElapsed = data.elapsedSeconds !== undefined, hasDuration = data.durationSeconds !== undefined;
   const paired = hasElapsed && hasDuration;
   const elapsed = hasElapsed ? formatPlaybackSeconds(data.elapsedSeconds!) : undefined;

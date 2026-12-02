@@ -89,3 +89,16 @@ const render=(template:string,data:unknown)=>renderToStaticMarkup(<Renderer view
 describe("settings contracts",()=>{
  it('guides roster constraint elicitation and consent-based preference memory',()=>{expect(TEMPLATE_DISPLAY_GUIDANCE.roster.detail).toContain('Before the first draft');expect(TEMPLATE_DISPLAY_GUIDANCE.roster.detail).toContain('confirm them');expect(TEMPLATE_DISPLAY_GUIDANCE.roster.detail).toContain('not private shift data');});});
 });
+
+
+describe('visual display preferences',()=>{
+ it('renders a single color picker for both legacy dimensions, no radios, and all three inherited defaults',()=>{
+  for(const dimension of ['all','style','accent']){
+   const markup=renderToStaticMarkup(<Renderer view={validateView({version:1,template:'settings',data:{dimension}})} config={{theme:'dark',accent:'#38bdf8',style:'ocean'}} preview/>);
+   expect(markup.match(/data-setting="Color"/g)).toHaveLength(1);
+   expect(markup.match(/data-option="(?:neutral|lime|ocean|iris|ember|rose|sage|sand|red|amber|teal|forest|blue|magenta|slate|cocoa|custom)"/g)).toHaveLength(17);
+   expect(markup).not.toContain('type="radio"');expect(markup).not.toContain('Changes save immediately');expect(markup).not.toContain('Apply to');
+   if(dimension==='all')for(const label of ['Show titles','Show captions','Show controls'])expect(markup).toContain(label);
+  }
+ });
+});

@@ -4,7 +4,7 @@ import {useNavigation} from './Navigation';
 import { ReadingSettings } from '../ReadingSettings';
 import { RegionalSettings } from '../RegionalSettings';
 import { useMediaResource } from './readiness';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Renderer, type RendererProps } from './Renderer';
 import { api, displayPath, requestId, sessionPath } from '../api';
 import { type ViewSpec, type SessionConfig } from '../../shared/types';
@@ -44,8 +44,9 @@ function RetainedOverview(props:RendererProps){
   </article>)}</div></section>)}</div>{pageCount>1&&<nav aria-label="Overview pages"><button disabled={pageIndex===0||navigation?.canNavigate===false} onClick={()=>changePage(pageIndex-1)}>Previous</button><span>Page {pageIndex+1} of {pageCount}</span><button disabled={pageIndex+1===pageCount||navigation?.canNavigate===false} onClick={()=>changePage(pageIndex+1)}>Next</button></nav>}</div>;
 
 }
-const SETTINGS_LABELS:Record<string,string>={style:'Style',theme:'Theme',accent:'Accent color',textSize:'Text size',readingFontSize:'Reading font size',readingWpm:'Reading speed',readingZoom:'Reading zoom',dateFormat:'Date format',timeFormat:'Time format',timeZone:'Time zone',numberLocale:'Number locale',unitSystem:'Weather units'};
+const SETTINGS_LABELS:Record<string,string>={style:'Color',showTitle:'Show titles',showCaption:'Show captions',showControls:'Show controls',theme:'Theme',accent:'Color',textSize:'Text size',readingFontSize:'Reading font size',readingWpm:'Reading speed',readingZoom:'Reading zoom',dateFormat:'Date format',timeFormat:'Time format',timeZone:'Time zone',numberLocale:'Number locale',unitSystem:'Weather units'};
 export function SessionSettings(props:RendererProps){
+ const colorInputId=useId();
  const [draft,setDraft]=useState(props.config),[base,setBase]=useState(props.configRevision??0),[scope,setScope]=useState('session'),[status,setStatus]=useState('');
  const [defaults,setDefaults]=useState<{revision:number;config:SessionConfig}>(),[groups,setGroups]=useState<{id:string;name:string;kind:string;role:string;revision:number;defaults:Partial<SessionConfig>}[]>([]);
  const pending=useRef<Partial<SessionConfig>>({}),[writeEpoch,setWriteEpoch]=useState(0);
@@ -110,11 +111,11 @@ export function SessionSettings(props:RendererProps){
  const selectScope=(next:string)=>{if(writing.current)return;setScope(next);setStatus('');const group=groups.find(g=>g.id===next);setDraft(next==='account'&&defaults?defaults.config:group?mergeConfig(props.config!,group.defaults):props.config);setBase(next==='account'?defaults?.revision??0:group?.revision??props.configRevision??0);};
  return <section className={'surface-settings'+(dimension==='all'?'':' settings-focused')}>
  <header className="surface-settings-heading">{typeof props.view.data.description==='string'&&<p>{props.view.data.description}</p>}
- {props.editable&&props.view.data.allowAccountDefaults!==false?<div className="settings-scope"><VisibleOptions label="Apply to" value={scope} onChange={selectScope} disabled={task.busy} options={[["session","This session"],...(defaults?[["account","All new sessions"]] as const:[]),...groups.map(g=>[g.id,`${g.kind==='team'?'Team':'Organization'}: ${g.name}`] as const)]}/><small>Changes save immediately.</small></div>:<p className="settings-permission">{props.editable?'Changes save immediately.':propose?'Ask your agent, or select an option to request a change.':'View-only screen. Ask your agent to apply changes.'}</p>}</header>
+ {props.editable&&props.view.data.allowAccountDefaults!==false?<div className="settings-scope"><VisibleOptions label="Settings scope" hideLabel value={scope} onChange={selectScope} disabled={task.busy} options={[["session","This session"],...(defaults?[["account","All new sessions"]] as const:[]),...groups.map(g=>[g.id,`${g.kind==='team'?'Team':'Organization'}: ${g.name}`] as const)]}/></div>:!props.editable&&<p className="settings-permission">{propose?'Ask your agent, or select an option to request a change.':'View-only screen. Ask your agent to apply changes.'}</p>}</header>
  <div className="surface-settings-scroll" data-navigation-scroll><fieldset disabled={!canChange} className="settings-sections">
- {(show('style')||show('theme')||show('accent'))&&<section className="settings-section"><h3>Appearance</h3>{show('style')&&<VisibleOptions label="Style preset" defaultValue="ocean" value={draft.style??'ocean'} options={STYLE_PRESETS.map(s=>[s.id,s.name])} colors={Object.fromEntries(STYLE_PRESETS.map(s=>[s.id,s.accent]))} onChange={v=>change({style:v,accent:STYLE_PRESETS.find(s=>s.id===v)!.accent})}/>}
- {show('theme')&&<VisibleOptions label="Theme" defaultValue="dark" value={draft.theme} options={[["dark","Dark"],["light","Light"],["system","Follow device"]]} onChange={v=>change({theme:v as SessionConfig['theme']})}/>}
- {show('accent')&&<Field label="Accent (default: Ocean blue)"><input type="color" value={draft.accent} onChange={e=>change({accent:e.target.value})}/></Field>}</section>}
+ {(show('style')||show('theme')||show('accent'))&&<section className="settings-section"><h3>Appearance</h3>{(show('style')||show('accent'))&&<div className="settings-color"><VisibleOptions label="Color" visual="color" defaultValue="ocean" value={STYLE_PRESETS.find(s=>s.id===draft.style&&s.accent.toLowerCase()===draft.accent.toLowerCase())?.id??'custom'} options={[...STYLE_PRESETS.map(s=>[s.id,s.name] as const),['custom','Custom']]} colors={{...Object.fromEntries(STYLE_PRESETS.map(s=>[s.id,s.accent])),custom:draft.accent}} onChange={v=>{if(v==='custom'){const input=document.getElementById(colorInputId) as HTMLInputElement|null;input?.focus();input?.click();return;}change({style:v,accent:STYLE_PRESETS.find(s=>s.id===v)!.accent});}}/><Field label="Custom color"><input id={colorInputId} type="color" value={draft.accent} onChange={e=>change({accent:e.target.value})}/></Field></div>}
+ {show('theme')&&<VisibleOptions label="Theme" visual="theme" defaultValue="dark" value={draft.theme} options={[["dark","Dark"],["light","Light"],["system","Follow device"]]} onChange={v=>change({theme:v as SessionConfig['theme']})}/>}</section>}
+ {(['showTitle','showCaption','showControls'] as const).filter(show).map(key=><section className="settings-section" key={key}><VisibleOptions label={SETTINGS_LABELS[key]} value={String(draft[key]??(key==='showTitle'))} defaultValue={String(key==='showTitle')} options={[["true","On"],["false","Off"]]} onChange={v=>change({[key]:v==='true'})}/></section>)}
  {['all','textSize','readingFontSize','readingWpm','readingZoom'].includes(dimension)&&<ReadingSettings value={draft} disabled={!canChange} change={change} dimension={dimension}/>}
  {['all','numberLocale','unitSystem','dateFormat','timeFormat','timeZone'].includes(dimension)&&<RegionalSettings value={draft} disabled={!canChange} change={change} dimension={dimension}/>}
  </fieldset></div><div className="surface-settings-status" role="status" aria-live="polite">{status}</div><ErrorNotice message={task.error}/>

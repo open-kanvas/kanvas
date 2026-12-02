@@ -1,4 +1,6 @@
-import { useId } from 'react';
-export function VisibleOptions({label,value,options,onChange,disabled=false,defaultValue,colors}:{label:string;value:string;options:readonly (readonly [string,string])[];onChange:(value:string)=>void;disabled?:boolean;defaultValue?:string;colors?:Record<string,string>}) {
- const name=useId();return <fieldset className="visible-options" data-setting={label} disabled={disabled}><legend>{label}</legend><div>{options.map(([id,text])=><label key={id} className={value===id?'selected':''}><input type="radio" name={name} value={id} checked={value===id} onChange={()=>onChange(id)}/>{colors?.[id]&&<i className="option-color-swatch" style={{backgroundColor:colors[id]}} aria-hidden="true"/>}<span>{text}{id===defaultValue?' (default)':''}</span></label>)}</div></fieldset>;
+import type { CSSProperties } from 'react';
+import { colorInk } from '../shared/styles';
+/** Native buttons retain keyboard/remote activation without a second radio glyph. */
+export function VisibleOptions({label,value,options,onChange,disabled=false,defaultValue,colors,visual,hideLabel=false}:{label:string;value:string;options:readonly (readonly [string,string])[];onChange:(value:string)=>void;disabled?:boolean;defaultValue?:string;colors?:Record<string,string>;visual?:'color'|'theme';hideLabel?:boolean}) {
+ return <fieldset className={'visible-options'+(visual?' visual-options visual-'+visual:'')} data-setting={label} disabled={disabled}><legend className={hideLabel?'sr-only':undefined}>{label}</legend><div>{options.map(([id,text])=><button type="button" key={id} className={value===id?'selected':''} aria-pressed={value===id} data-option={id} style={colors?.[id]?{backgroundColor:colors[id],color:colorInk(colors[id])} as CSSProperties:undefined} onClick={()=>onChange(id)}><span>{text}{id===defaultValue?' (default)':''}</span></button>)}</div></fieldset>;
 }

@@ -6,11 +6,12 @@ import type { Request, Response } from 'express';
 import type { Principal } from '../shared/types.js';
 import { avatarUrl, saveAccountImage } from './account-images.js';
 import { AppError, id, now, required, Store } from './store.js';
+import { authenticateSessionAgentKey, assertSessionAgentKey } from './session-agent-keys.js';
 
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 export const opaque = () => randomBytes(32).toString('base64url');
 export interface User { id: string; username: string; displayName: string; avatarUrl?: string }
-export interface AuthPrincipal extends Principal { browserId?: string; receiverDeviceId?: string; scopedSessionId?: string; scopedDisplayId?: string; pairingId?: string; captureOnly?: boolean; oauthAccessId?: string; interactive?: boolean; participantId?: string }
+export interface AuthPrincipal extends Principal { sessionAgentKeyId?: string; sessionAgentSessionId?: string; browserId?: string; receiverDeviceId?: string; scopedSessionId?: string; scopedDisplayId?: string; pairingId?: string; captureOnly?: boolean; oauthAccessId?: string; interactive?: boolean; participantId?: string }
 export interface BrowserSessionPolicy { idleDays?: number; absoluteDays?: number; renewalHours?: number; freshMinutes?: number }
 export const fullBrowser = (session: BrowserSession) => !session.scopedSessionId && !session.scopedDisplayId && !session.pairingId && !session.captureOnly && !session.receiverDeviceId;
 export interface BrowserSession { publicId?: string; lastActiveAt?: string; idleExpiresAt?: number; absoluteExpiresAt?: number; authenticatedAt?: number; renewedAt?: number; device?: string; browser?: string; origin?: string; createdAt?: string; id: string; receiverDeviceId?: string; userId: string; csrf: string; expiresAt: number; scopedSessionId?: string; scopedDisplayId?: string; pairingId?: string; captureOnly?: boolean; interactive?: boolean }
@@ -243,6 +244,7 @@ export class Auth {
     return this.store.atomic(async () => {
     const value = request.get('authorization');
     if (!value?.startsWith('Bearer ') || value.length > 300) throw new AppError('UNAUTHORIZED', 'An authorized client connection is required.', 401);
+    if (value.slice(7).startsWith('ksa_')) return authenticateSessionAgentKey(this, value.slice(7));
     const digest = hash(value.slice(7));
     const credential = (await this.store.get<OAuthAccessCredential>('oauth-access', digest));
     const token = credential ? (await this.store.get<Token>('token', credential.tokenId)) : (await this.store.list<Token>('token')).find(item => !item.resource && item.hash === digest);
@@ -258,6 +260,7 @@ export class Auth {
   }
   /** Re-check retained principals at every action and stream delivery. */
   async assertCurrent(principal: AuthPrincipal, scope = 'read', sessionId?: string): Promise<Awaited<void>> {
+    if (principal.sessionAgentKeyId) { await assertSessionAgentKey(this, principal, sessionId); return; }
     if (principal.tokenId) {
       const token = (await this.store.get<Token>('token', principal.tokenId));
       const credential = principal.oauthAccessId ? (await this.store.get<OAuthAccessCredential>('oauth-access', principal.oauthAccessId)) : undefined;

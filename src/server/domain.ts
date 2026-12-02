@@ -1,3 +1,4 @@
+import {SessionAgentKeys, assertSessionAgentOperation, agentView} from './session-agent-keys.js';
 import {waitForDelivery, deliveryForUpdate} from './publish-delivery.js';
 import {discoveryOverviewContext} from './discovery-context.js';
 import {KANVAS_VERSION} from '../shared/version.js';
@@ -144,6 +145,7 @@ export function referencedAssets(value: unknown): Set<string> {
 /** The same ACL, ordering and validation boundary serves HTTP and MCP. */
 /** The same ACL, ordering and validation boundary serves HTTP and MCP. */
 export class KanvasService implements McpService {
+    readonly sessionAgentKeys = new SessionAgentKeys(this);
     readonly push: SessionPush;
     readonly diagnostics: FrontendDiagnostics;
     readonly flashcards: Flashcards;
@@ -158,9 +160,9 @@ export class KanvasService implements McpService {
     readonly pickers: Pickers;
     readonly customTemplates = new CustomTemplates(this);
     readonly mediaLibrary = new MediaLibrary(this);
-    async discoveryOverview(p: AuthPrincipal) { return discoveryOverviewContext(this, p); }
+    async discoveryOverview(p: AuthPrincipal) { if(p.sessionAgentKeyId)return {screens:[],recentSessions:[],savedGuidance:null}; return discoveryOverviewContext(this, p); }
     async discoveryIsAdmin(p: AuthPrincipal) { try { await this.accounts.account(p); return await this.accounts.isServiceAdmin(p); } catch { return false; } }
-    async customTemplateCatalog(p: AuthPrincipal) { return this.customTemplates.catalog(p); }
+    async customTemplateCatalog(p: AuthPrincipal) { if(p.sessionAgentKeyId)return []; return this.customTemplates.catalog(p); }
     readonly autoplay: Autoplay;
     readonly pointing: Pointing;
     readonly toolLog: ToolLog;
@@ -344,6 +346,7 @@ export class KanvasService implements McpService {
     }
     async authorize(request: Request): Promise<AuthPrincipal> { return (await this.auth.authorize(request)); }
     async recordToolCall(principal: AuthPrincipal, event: import('./mcp/types.js').ToolInvocation) {
+        if(principal.sessionAgentKeyId)return;
         (await this.toolLog.capture(principal, event));
         if (!event.rawOnly && event.status === 'completed')
             await this.agents.observe(principal, event, event.canonical);
@@ -387,6 +390,7 @@ export class KanvasService implements McpService {
     }
     access = async (principal: AuthPrincipal, sessionId: string, minimum: Role = 'viewer'): Promise<Awaited<SessionRecord>> => {
         (await this.auth.assertCurrent(principal, minimum === 'viewer' ? 'read' : 'publish', sessionId));
+        if (principal.sessionAgentKeyId) assertSessionAgentOperation(principal, sessionId, minimum);
         const session = required((await this.store.get<SessionRecord>('session', sessionId)));
         const role = principal.scopedSessionId === sessionId ? 'viewer' : (await this.accounts.effectiveRole(principal.userId, sessionId));
         if (!role || roles[role] < roles[minimum])
@@ -396,6 +400,7 @@ export class KanvasService implements McpService {
         return { ...session, config: (await this.accounts.effectiveConfig(session, principal.userId)), role };
     };
     async fullAccount(principal: AuthPrincipal, scope = 'read'): Promise<Awaited<void>> {
+        if (principal.sessionAgentKeyId) throw new AppError('FORBIDDEN', 'Session agent keys have no account access.', 403);
         (await this.auth.assertCurrent(principal, scope));
         if (principal.scopedSessionId)
             throw new AppError('FORBIDDEN', 'This screen has view-only access.', 403);
@@ -424,6 +429,7 @@ export class KanvasService implements McpService {
     /** Observable facts for the response policy. Never content, never inference. */
     async pointingEvents(principal: AuthPrincipal, connectionId: string, sessionId?: string) { return this.pointing.forAgent(principal, connectionId, sessionId); }
     async responseContext(principal: AuthPrincipal, args: unknown, connectionId: string, failed = false): Promise<ResponseContext> {
+        if(principal.sessionAgentKeyId)return {};
         const a = args && typeof args === 'object' && !Array.isArray(args) ? args as {
             sessionId?: unknown;
         } : {}, out: ResponseContext = {};
@@ -968,6 +974,7 @@ export class KanvasService implements McpService {
         });
     }
     async verifyView(principal: AuthPrincipal, sessionId: string, value: ViewSpec): Promise<Awaited<ViewSpec>> {
+        if(principal.sessionAgentKeyId) agentView(value);
         if (value.template === 'instrument' && process.env.KANVAS_INSTRUMENTS_ENABLED === 'false')
             throw new AppError('FEATURE_DISABLED', 'Instrument publication is disabled on this installation.', 403);
         if (value.template === 'live-captions' && process.env.KANVAS_CAPTIONS_ENABLED === 'false')
@@ -1072,7 +1079,7 @@ export class KanvasService implements McpService {
     /** Called within the mutation transaction, before any display invalidation escapes.
      * The request table shares publisher identity/conflict rules with full publication. */
     async recordNarrowUpdate(principal: AuthPrincipal, input: {sessionId:string;requestId:string}, kind: string, revisions: Record<string, number>, heldDisplayIds: string[] = []) {
-        const update: UpdateRecord = { id: id(), sessionId: input.sessionId, requestId: input.requestId, displayIds: Object.keys(revisions), revisions, heldDisplayIds, status: Object.keys(revisions).length ? 'prepared' : heldDisplayIds.length ? 'held' : 'retained', createdAt: now(), completedAt: now(), metrics: {path:'direct'} };
+        const update: UpdateRecord = { ...(principal.sessionAgentKeyId?{agentKeyId:principal.sessionAgentKeyId}:{}), id: id(), sessionId: input.sessionId, requestId: input.requestId, displayIds: Object.keys(revisions), revisions, heldDisplayIds, status: Object.keys(revisions).length ? 'prepared' : heldDisplayIds.length ? 'held' : 'retained', createdAt: now(), completedAt: now(), metrics: {path:'direct'} };
         await this.store.put('update', update);
         await this.saveRequest(principal, input.sessionId, input.requestId, kind, input, update.id);
         await recordDeliveryRequest(this, update, input, kind);
@@ -1110,7 +1117,7 @@ export class KanvasService implements McpService {
                 display.interactionEpoch = id();
             display.targetAgentId = principal.agentId ?? display.targetAgentId;
             display.delivery = { revision: display.revision, status: 'pending', updatedAt: display.updatedAt };
-            const update: UpdateRecord = { id: id(), sessionId: input.sessionId, requestId: input.requestId, displayIds: [display.id], revisions: { [display.id]: display.revision }, status: 'prepared', createdAt: now(), completedAt: now(), metrics: { path: 'direct' } };
+            const update: UpdateRecord = { ...(principal.sessionAgentKeyId?{agentKeyId:principal.sessionAgentKeyId}:{}), id: id(), sessionId: input.sessionId, requestId: input.requestId, displayIds: [display.id], revisions: { [display.id]: display.revision }, status: 'prepared', createdAt: now(), completedAt: now(), metrics: { path: 'direct' } };
             (await this.store.put('display', display));
             (await this.history.record(display, navigationOnly ? 'presentation.navigate' : kind));
             (await this.store.put('update', update));
@@ -1173,7 +1180,7 @@ export class KanvasService implements McpService {
             return update;
         });
     }
-    private identity(principal: AuthPrincipal): string { return principal.tokenId ? `token:${principal.tokenId}` : `user:${principal.participantId ?? principal.userId}`; }
+    private identity(principal: AuthPrincipal): string { if(principal.sessionAgentKeyId)return 'session-agent:'+principal.sessionAgentKeyId; return principal.tokenId ? `token:${principal.tokenId}` : `user:${principal.participantId ?? principal.userId}`; }
     async navigatePresentation(principal: AuthPrincipal, input: PresentationNavigation): Promise<Awaited<UpdateRecord>> {
         return this.store.atomic(async () => {
             (await this.access(principal, input.sessionId, 'editor'));
@@ -1225,6 +1232,7 @@ export class KanvasService implements McpService {
     async submit(principal: AuthPrincipal, input: SubmissionInput, kind = 'submit', bypassHold = false, deckId?: string, recoverable = false): Promise<Awaited<UpdateRecord>> {
         return this.store.atomic(async () => {
             const wireInput = copy(input);
+            if(principal.sessionAgentKeyId) { if(!input.view || bypassHold || deckId) throw new AppError('FORBIDDEN','Prepared content only.',403); agentView(input.view); }
             (await this.access(principal, input.sessionId, 'editor'));
             (await this.experience.log({ sessionId: input.sessionId, requestId: input.requestId, stage: 'submission.received' }));
             const session = (await this.access(principal, input.sessionId, 'editor'));
@@ -1252,7 +1260,7 @@ export class KanvasService implements McpService {
                     throw new AppError('LIMIT_REACHED', 'Reuse or remove a source before submitting another inline dataset.', 429);
                 input = { ...input, datasetId: inlineDataset.id };
             }
-            const update: UpdateRecord = { id: id(), sessionId: input.sessionId, requestId: input.requestId, displayIds: input.displayIds, revisions: {}, status: held ? 'held' : 'accepted', createdAt: now(), ...(held ? { completedAt: now() } : {}) };
+            const update: UpdateRecord = { ...(principal.sessionAgentKeyId?{agentKeyId:principal.sessionAgentKeyId}:{}), id: id(), sessionId: input.sessionId, requestId: input.requestId, displayIds: input.displayIds, revisions: {}, status: held ? 'held' : 'accepted', createdAt: now(), ...(held ? { completedAt: now() } : {}) };
             const work: Work = { id: update.id, sessionId: input.sessionId, principal: copy(principal), generations: {}, configRevision: session.configRevision, ...(deckId ? { deckId } : {}), ...(recoverable && !held ? { recoverableInput: copy(input), bypassHold } : {}) };
             (await this.store.transaction(async () => {
                 if (inlineDataset) {
@@ -1552,7 +1560,7 @@ export class KanvasService implements McpService {
                 const target = (await this.history.target(display, input.direction, input.revision));
                 return { display, ...target, view: target.entry.view ? (await this.verifyView(principal, input.sessionId, target.entry.view)) : null };
             }));
-            const update: UpdateRecord = { id: id(), sessionId: input.sessionId, requestId: input.requestId, displayIds: input.displayIds, revisions: {}, status: 'prepared', createdAt: now(), completedAt: now(), metrics: { path: 'direct', renderMs: 0 } };
+            const update: UpdateRecord = { ...(principal.sessionAgentKeyId?{agentKeyId:principal.sessionAgentKeyId}:{}), id: id(), sessionId: input.sessionId, requestId: input.requestId, displayIds: input.displayIds, revisions: {}, status: 'prepared', createdAt: now(), completedAt: now(), metrics: { path: 'direct', renderMs: 0 } };
             (await this.store.transaction(async () => {
                 for (const { display, cursor, view, entry } of targets) {
                     (await this.history.ensure(display));
@@ -1980,6 +1988,10 @@ export class KanvasService implements McpService {
         });
     }
     async readResource(uri: string, principal: AuthPrincipal): Promise<unknown> {
+        if(principal.sessionAgentKeyId) {
+            if(uri !== 'kanvas://sessions/'+principal.sessionAgentSessionId+'/state') throw new AppError('FORBIDDEN','Resource outside agent key scope.',403);
+            return this.sessionAgentKeys.execute('kanvas.session.state',{sessionId:principal.sessionAgentSessionId},principal);
+        }
         if (uri === 'kanvas://start')
             return (await this.startPage(principal));
         if (uri === 'kanvas://help')
@@ -1999,10 +2011,11 @@ export class KanvasService implements McpService {
         return { sessionId: session.id, config: session.config, revision: session.configRevision };
     }
     async listResources(principal: AuthPrincipal): Promise<McpResourceDescriptor[]> {
+        if(principal.sessionAgentKeyId) { await this.auth.assertCurrent(principal); return [{uri:'kanvas://sessions/'+principal.sessionAgentSessionId+'/state',name:'Assigned session state',mimeType:'application/json'}]; }
         return [{ uri: 'kanvas://start', name: 'Account start page · recent sessions', mimeType: 'application/json' }, { uri: 'kanvas://help', name: 'Kanvas Help and public documentation', mimeType: 'application/json' }, { uri: 'kanvas://sessions', name: 'Accessible KANVAS sessions', mimeType: 'application/json' }, ...(await this.sessions(principal)).flatMap(s => ['state', 'config', 'interactions', 'reports'].map(kind => ({ uri: `kanvas://sessions/${s.id}/${kind}`, name: `${s.name}: ${kind}`, mimeType: 'application/json' })))];
     }
-    async resolveIntent(principal: AuthPrincipal, args: unknown) { return this.store.snapshot(() => resolveIntent(this, principal, args)); }
-    async agentGuidance(principal: AuthPrincipal, args?: unknown) { return this.guidance.exposure(principal, args); }
+    async resolveIntent(principal: AuthPrincipal, args: unknown) { if(principal.sessionAgentKeyId) throw new AppError('FORBIDDEN','Use the assigned session explicitly.',403); return this.store.snapshot(() => resolveIntent(this, principal, args)); }
+    async agentGuidance(principal: AuthPrincipal, args?: unknown) { if(principal.sessionAgentKeyId)return undefined; return this.guidance.exposure(principal, args); }
     async argumentError(name: string, raw: Record<string, unknown>, principal: AuthPrincipal, error: unknown): Promise<unknown> {
         const definition = MCP_TOOLS.find(t => t.name === name), parsed = definition?.schema.safeParse(raw);
         if (parsed && !parsed.success) {
@@ -2016,6 +2029,7 @@ export class KanvasService implements McpService {
         return error;
     }
     async execute(name: string, raw: unknown, principal: AuthPrincipal): Promise<unknown> {
+        if (principal.sessionAgentKeyId) return this.sessionAgentKeys.execute(name, raw, principal);
         const result = await this.executeOperation(name, raw, principal);
         const definition = MCP_TOOLS.find(tool => tool.name === name);
         if (!definition || definition.readOnly) return result;
@@ -2072,6 +2086,9 @@ export class KanvasService implements McpService {
         if (name === "kanvas.media.get")
             return this.mediaLibrary.own(principal, a.mediaId);
         switch (name) {
+            case 'kanvas.session.key.create': return this.sessionAgentKeys.create(principal,a);
+            case 'kanvas.session.key.list': return this.sessionAgentKeys.list(principal,a.sessionId);
+            case 'kanvas.session.key.revoke': return this.sessionAgentKeys.revoke(principal,a.sessionId,a.keyId);
             case "kanvas.archive.list": return this.archive.list(principal, a);
             case "kanvas.archive.create": return this.archive.create(principal, a);
             case "kanvas.archive.restore": return this.archive.restore(principal, a);

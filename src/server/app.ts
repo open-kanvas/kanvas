@@ -182,6 +182,12 @@ export async function createApp(options: AppOptions = {}) {
     const limiter = new Limiter();
     const streams = new Set<() => void | Promise<void>>();
     const browser = async (req: Request): Promise<Awaited<AuthPrincipal>> => {
+        if(req.get('authorization')?.startsWith('Bearer ksa_')) {
+            const p=await auth.authorize(req);
+            const safe = /^(GET \/api\/sessions\/[A-Za-z0-9_-]+|POST \/api\/sessions\/[A-Za-z0-9_-]+\/(submit|displays)|POST \/api\/sessions\/[A-Za-z0-9_-]+\/displays\/[A-Za-z0-9_-]+\/patch)$/.test(req.method+' '+req.path);
+            if(!safe) throw new AppError('FORBIDDEN','HTTP endpoint outside agent key scope.',403);
+            return p;
+        }
         const { principal, session } = (await auth.browser(req));
         if (unsafe(req)) {
             if (principal.captureOnly)
@@ -354,8 +360,12 @@ export async function createApp(options: AppOptions = {}) {
         const displayId = req.query.displayId;
         if (displayId !== undefined && (typeof displayId !== 'string' || !displayId || displayId.length > 128))
             throw new AppError('INVALID_DISPLAY', 'Supply one valid display identifier.');
-        send(res, (await service.detail((await browser(req)), String(req.params.id), displayId)));
+        const p=await browser(req);
+        send(res, p.sessionAgentKeyId ? await service.execute('kanvas.session.state',{sessionId:String(req.params.id)},p) : await service.detail(p,String(req.params.id),displayId));
     });
+    app.post('/api/sessions/:id/agent-keys',operation('kanvas.session.key.create',sessionArgs));
+    app.get('/api/sessions/:id/agent-keys',operation('kanvas.session.key.list',sessionArgs));
+    app.delete('/api/sessions/:id/agent-keys/:keyId',operation('kanvas.session.key.revoke',req=>({...sessionArgs(req),keyId:String(req.params.keyId)})));
     app.post('/api/sessions/:id/catalog', operation("kanvas.catalog.show", sessionArgs));
     app.post('/api/sessions/:id/client-context', operation("kanvas.client.context.update", sessionArgs));
     app.patch('/api/sessions/:id/config', operation("kanvas.settings.update", sessionArgs));

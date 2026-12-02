@@ -50,7 +50,7 @@ export function agentView(view:ViewSpec){budget(view,AGENT_LIMITS.contentBytes);
 // Retained owner content is untrusted and may contain invitations or capability
 // URLs even in ordinary text fields. Never return arbitrary private view metadata.
 export function agentRead(value:unknown):unknown{
- if(typeof value==='string')return value.replace(/(?:https?:\/\/|kanvas:\/\/|\/api\/|\/in\/)[^\s<>"')]+/gi,'[reference redacted]').replace(/ksa_[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,'[key redacted]');
+ if(typeof value==='string')return value.replace(/(?:https?:\/\/|kanvas:\/\/|\/api\/|\/in\/)[^\s<>"')]+/gi,'[reference redacted]').replace(/ksa_[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,'[key redacted]').replace(/Bearer\s+[A-Za-z0-9._~+\/-]+/gi,'Bearer [redacted]').replace(/\b[A-Za-z0-9_-]{43}\b/g,'[opaque value redacted]');
  if(Array.isArray(value))return value.map(agentRead);
  if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).filter(([key])=>!/(?:token|secret|key|invite|invitation|capability|url|href|src|owner|member|source|binding)/i.test(key)).map(([key,v])=>[key,agentRead(v)]));
  return value;

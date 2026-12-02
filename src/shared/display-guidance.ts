@@ -3,7 +3,7 @@ import {VERBATIM_SOURCE,SOURCE_RECORD_TEMPLATES} from './source-guidance.js';
 import {workDescriptions} from './work-examples.js';
 import type {TemplateId,ViewSpec} from './types.js';
 
-export const DISPLAY_PRINCIPLE = 'KANVAS is a real-time visual companion to a conversation, not a webpage shell. Fill the usable display with the requested visual: a dominant number, idea, image, question or step, or a complete readable reference when requested. Preserve all supplied values, units and qualifications. Stored titles and captions need not be painted; showTitle/showCaption/showControls explicitly opt in to decorative metadata and utilities. Do not add default search boxes, disclosure widgets or competing banners. Intrinsic responses, navigation, meaningful state and required attribution remain usable.';
+export const DISPLAY_PRINCIPLE = 'KANVAS is a real-time visual companion to a conversation, not a webpage shell. Fill the usable display with the requested visual: a dominant number, idea, image, question or step, or a complete readable reference when requested. Preserve all supplied values, units and qualifications. Leave showTitle/showCaption/showControls unset unless the person asks to show or hide them. Unset inherits saved display preferences; explicit true and false always win. Built-in defaults: titles on, captions and utility controls off. Do not add default search boxes, disclosure widgets or competing banners. Intrinsic responses, navigation, meaningful state and required attribution remain usable.';
 
 const focus = (primary: string, detail: string, reference = false, heading = false) => ({ primary, detail, reference, heading });
 /** The shared renderer, template schema response and agent guide use this audit. */
@@ -81,7 +81,7 @@ export const TEMPLATE_DISPLAY_GUIDANCE = {
     code: focus('The relevant code, change or structure.', 'Code preserves exact source and readable scrolling. Use navigation gotoLine with the absolute displayed line (startLine respected), or focus text; diff supports side before/after (default after). kind split accepts two or three code/diff panels with unique ids, paths and independent source/startLine/highlightLines; gotoLine accepts panelId (first panel by default). diff uses language syntax colors. kind terminal is a read-only transcript, not a shell: entries have id, command, stdout/stderr, status, exitCode and optional timestamp/cwd; patch or replace to append output.', true),
     'image-gallery': focus('Several complete images, or one full image at a time.', 'Grid or carousel. Never crop. Per-image titles and captions appear only when explicitly enabled; source label fields are not supported.'),
     whiteboard: focus('The diagram or shared idea.', 'Keep editing tools contextual and all source elements available.', true),
-    presentation: focus('The current visual, not deck chrome.', 'Arrows/swipes navigate within the deck before local history. Audience controls are opt-in with showControls. Notes displays can set data.presenterPreview:true to browse privately and explicitly Go live through linked-display sync. Autoplay only on request.'),
+    presentation: focus('The current visual, not deck chrome.', 'Arrows/swipes navigate within the deck before local history. Audience utility controls inherit showControls; override only when asked. Notes displays can set data.presenterPreview:true to browse privately and explicitly Go live through linked-display sync. Autoplay only on request.'),
     markdown: focus('Composed prose using standard CommonMark and GitHub-flavoured Markdown.', 'Natural reading scroll, preserved headings, lists, links, tables and code blocks. Session textSize and reading preferences apply. No custom formatting dialect; images are not rendered.', true, true),
     document: focus('One excerpt, or an explicitly requested readable document.', 'Reading layouts preserve headings, exact text and natural scrolling.', true, true),
     video: focus('The supplied video.', 'Keep playback controls and blocked-playback explanations usable.'),
@@ -131,7 +131,7 @@ export const TEMPLATE_DISPLAY_GUIDANCE = {
 }>;
 
 export function showViewHeading(view: ViewSpec): boolean {
-  return Boolean(view.title && view.showTitle === true);
+  return Boolean(view.title && (view.showTitle ?? true));
 }
 
 for (const template of SOURCE_RECORD_TEMPLATES) { const guidance=TEMPLATE_DISPLAY_GUIDANCE[template as keyof typeof TEMPLATE_DISPLAY_GUIDANCE]; guidance.detail += ` ${VERBATIM_SOURCE}`; }

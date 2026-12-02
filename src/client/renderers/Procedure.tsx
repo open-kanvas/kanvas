@@ -15,7 +15,7 @@ export function ProcedureRenderer(props:RendererProps) {
   const step=d.stepDetails?.find(s=>s.index===index),photo=stage==='step'?step?.image:d.image;
   const [pending,setPending]=useState(false),[error,setError]=useState('');
   const canControl=Boolean(!props.preview&&props.editable&&(props.onRespond||props.onEdit));
-  const showControls=liveSurfaceOptions(props.view,props.containerView).showControls;
+  const showControls=liveSurfaceOptions(props.view,props.containerView,props.config).showControls;
   const change=async(action:ProcedureAction)=>{if(!canControl||pending)return;setPending(true);setError('');try{if(props.onRespond)await props.onRespond({kind:'procedure.navigate',action});else if(props.onEdit&&props.revision!==undefined)await props.onEdit(advanceProcedure(props.view,action),props.revision);}catch(e){setError(errorMessage(e));}finally{setPending(false);}};
   useInternalNavigation(direction=>{if(!canControl||direction<0&&stage==='intro'||direction>0&&stage==='complete')return false;void change(direction<0?'back':'next');return true;});
   const progress=stage==='complete'?d.steps.length:stage==='intro'?0:index;

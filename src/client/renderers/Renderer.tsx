@@ -147,7 +147,7 @@ class RenderBoundary extends Component<{ children: ReactNode; identity: unknown;
 export function Renderer(props: RendererProps) {
   const receiver=useDevice();
   const { view, config, preview } = props;
-  const surface = liveSurfaceOptions(view, props.containerView);
+  const surface = liveSurfaceOptions(view, props.containerView,props.config);
   const layout = liveSurfaceLayout(view);
   const hasMedia = (view.template==='table'&&(view.data.cellStyles as {indicator?:{kind:string}}[]|undefined)?.some(s=>s.indicator?.kind==='image')) || ['qr','signage','todays-special','menu-board','opening-hours','back-at','closed-sign','hiring','sale-poster','health-notice','custom-sign','itinerary','comparison','story-cards','scoreboard','standings','image-gallery','overview', 'image', 'web', 'website', 'iframe', 'document', 'video', 'product', 'profile', 'quote', 'recipe', 'leaderboard', 'menu', 'join', 'now-playing'].includes(view.template);
   const accent = config?.accent && /^#[0-9a-fA-F]{6}$/.test(config.accent) ? config.accent : undefined;
@@ -183,7 +183,7 @@ function ContentInner(props: RendererProps) {
   if((VENUE_IDS as readonly string[]).includes(view.template))return <VenueRenderer {...props}/>;
   if(view.template==='account-template')return <iframe title={view.title??'Custom template'} sandbox="" referrerPolicy="no-referrer" className="venue-poster-frame" onLoad={()=>props.onReady?.()} srcDoc={staticPreviewDocument(String(data.html??''),String(data.css??''))}/>;
   if((WORK_TEMPLATE_IDS as readonly string[]).includes(view.template))return <WorkRenderer {...props}/>;
-  const surface = liveSurfaceOptions(view, props.containerView);
+  const surface = liveSurfaceOptions(view, props.containerView,props.config);
   switch (view.template) {
     case 'scoreboard':return <Scoreboard {...props}/>;
     case 'standings':return <Standings {...props}/>;
@@ -227,7 +227,7 @@ function ContentInner(props: RendererProps) {
     case 'venn': return <VennRenderer data={data as unknown as VennData}/>;
     case 'chart': return <ChartRenderer {...surface} data={data as unknown as ChartData} />;
     case 'table': return <TableRenderer {...surface} data={data as unknown as TableData} />;
-    case 'image-gallery':return <ImageGallery data={data as GalleryData}/>;
+    case 'image-gallery':return <ImageGallery data={data as GalleryData} showTitle={view.showTitle??props.containerView?.showTitle??props.config?.showTitle??true} showCaption={surface.showCaption}/>;
     case 'image': return <ImageRenderer {...surface} data={data as unknown as { images: ImageEntry[] }} />;
     case 'website':
     case 'iframe': return <IframeRenderer data={data as unknown as IframeData} preview={props.preview} sessionId={props.sessionId} displayId={props.displayId} revision={props.revision}/>;
@@ -282,7 +282,7 @@ function PresentationRenderer(props: RendererProps) {
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const container = useRef<HTMLDivElement>(null);
   const canNavigate = Boolean(props.editable && (props.onRespond || props.onEdit) && props.revision !== undefined);
-  const showNavigation = !props.preview && (data.presenterPreview || liveSurfaceOptions(props.view, props.containerView).showControls);
+  const showNavigation = !props.preview && (data.presenterPreview || liveSurfaceOptions(props.view, props.containerView,props.config).showControls);
   const change = async (next: number, goLive = false) => {
     if (busy || !canNavigate || props.revision === undefined || next < 0 || next >= data.slides.length || next === (goLive ? liveIndex : index)) return;
     if (!goLive && privateIndex !== null) { setPrivateIndex(next); return; }

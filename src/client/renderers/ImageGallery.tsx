@@ -16,7 +16,7 @@ export function galleryColumns(count:number,width:number,height:number){
   }
   return chosen;
 }
-export function ImageGallery({data}:{data:GalleryData}){
+export function ImageGallery({data,showTitle=true,showCaption=false}:{data:GalleryData;showTitle?:boolean;showCaption?:boolean}){
   const nav=useNavigation(),[local,setLocal]=useState(0),[focused,setFocused]=useState<number|null>(null),[size,setSize]=useState({width:1000,height:600}),root=useRef<HTMLDivElement>(null);
   const touch=useRef<{x:number;y:number;at:number}|undefined>(undefined),back=useRef<HTMLButtonElement>(null),frames=useRef<(HTMLDivElement|null)[]>([]),restore=useRef<number|null>(null);
   const identity=JSON.stringify(data.images.map(i=>i.url)),index=Math.max(0,Math.min(data.images.length-1,nav?.state.page??local));
@@ -37,9 +37,9 @@ export function ImageGallery({data}:{data:GalleryData}){
     <div className="gallery-frames" style={{gridTemplateColumns:`repeat(${columns},minmax(0,1fr))`,gridTemplateRows:`repeat(${data.mode==='carousel'||focused!==null?1:Math.ceil(data.images.length/columns)},minmax(0,1fr))`}}>{data.images.map((entry,i)=>{
       const enlarge=data.mode!=='carousel'&&focused===null;
       return <figure key={`${i}:${entry.url}`} hidden={focused!==null?focused!==i:data.mode==='carousel'&&i!==index} data-image-index={i}>
-        {entry.showTitle&&entry.title&&<h2>{entry.title}</h2>}
+        {(entry.showTitle??showTitle)&&entry.title&&<h2>{entry.title}</h2>}
         <div ref={node=>{frames.current[i]=node;}} className="gallery-image-frame" data-image-index={i} role={enlarge?'button':undefined} tabIndex={enlarge?0:undefined} aria-label={enlarge?`Enlarge ${entry.alt||entry.title||`image ${i+1}`}`:undefined} onClick={()=>{if(enlarge)setFocused(i);}} onKeyDown={e=>{if(enlarge&&['Enter',' '].includes(e.key)){e.preventDefault();e.stopPropagation();setFocused(i);}}}><MediaImage entry={entry}/></div>
-        {entry.showCaption&&entry.caption&&<figcaption><p>{entry.caption}</p></figcaption>}
+        {(entry.showCaption??showCaption)&&entry.caption&&<figcaption><p>{entry.caption}</p></figcaption>}
       </figure>;
     })}</div>
     {data.mode==='carousel'&&data.images.length>1&&<nav aria-label="Image navigation"><button disabled={index===0||nav?.canNavigate===false} onClick={()=>move('previous')} aria-label="Previous image">←</button><span>{index+1} / {data.images.length}</span><button disabled={index===data.images.length-1||nav?.canNavigate===false} onClick={()=>move('next')} aria-label="Next image">→</button></nav>}

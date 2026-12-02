@@ -25,3 +25,7 @@ Guidance repeats on tool responses by default. An agent may reduce its own repet
 The preference is connection-local, not account- or agent-wide. Legacy MCP sessions already identify the connection. Stateless clients must generate a fresh opaque 16–128-character alphanumeric/underscore/hyphen ID per connection and send it on every call, either in the Kanvas-Connection-Id HTTP header or the tool request params._meta["kanvas/connectionId"]. This ID grants no access. Never reuse it across connections. Without an identity, stateless calls repeat guidance and reject reduction rather than affecting other callers. Reconnecting with a new ID restores the default. The legacy installation-wide full-guidance setting may retain full orientation; it no longer controls whether guidance repeats.
 
 Session modes and tempo classifications are not part of the API. Older stored mode records are ignored and retained. To pause ordinary publication use display hold (kanvas.display.update); display lockdown (kanvas.display.lockdown) restricts viewer app controls but does not disable authorized owner tools.
+
+## Inherited display preferences
+
+Leave view-level showTitle, showCaption and showControls unset unless the person asks for a per-view show/hide override. Explicit true and false win; unset inherits account/session/team/organization settings. Built-in defaults are titles on, captions and utility controls off. See [settings](settings.md) for scope precedence and renderer integration.

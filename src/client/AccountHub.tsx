@@ -62,15 +62,17 @@ function PersonalAppearance(){
     <div className="account-field-grid"><Field label="Personal theme"><select value={config.theme} onChange={e=>set({theme:e.target.value as Appearance['theme']})}><option value="system">Follow device</option><option value="dark">Dark</option><option value="light">Light</option></select></Field>
       <Field label="Personal style"><select value={config.style??'ocean'} onChange={e=>{const s=STYLE_PRESETS.find(x=>x.id===e.target.value)!;set({style:s.id,accent:s.accent});}}>{STYLE_PRESETS.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
       <Field label="Personal accent"><input type="color" value={config.accent} onChange={e=>set({accent:e.target.value})}/></Field>
+      {(['showTitle','showCaption','showControls'] as const).map(key=><Field key={key} label={{showTitle:'Show titles',showCaption:'Show captions',showControls:'Show controls'}[key]}><select value={String(config[key]??(key==='showTitle'))} onChange={e=>set({[key]:e.target.value==='true'})}><option value="true">On</option><option value="false">Off</option></select></Field>)}
       </div>
     <ErrorNotice message={task.error}/><Button type="submit" busy={task.busy} disabled={!Object.keys(dirty).length}>Save personal appearance</Button>{saved&&<p role="status">Personal appearance saved.</p>}
   </form>;
 }
 function AppearanceFields({value,onChange}:{value:Partial<SessionConfig>;onChange:(next:Appearance)=>void}){
-  const set=(key:keyof Appearance,val:string)=>{const next={...value};if(val)Object.assign(next,{[key]:val});else delete next[key];onChange({...next,style:STYLE_PRESETS.find(s=>s.id===next.style)?.id});};
+  const set=(key:keyof Appearance,val:string)=>{const next={...value};if(val)Object.assign(next,{[key]:['showTitle','showCaption','showControls'].includes(key)?val==='true':val});else delete next[key];onChange({...next,style:STYLE_PRESETS.find(s=>s.id===next.style)?.id});};
   return <div className="account-field-grid">
     <Field label="Default theme"><select value={value.theme??''} onChange={e=>set('theme',e.target.value)}><option value="">Inherit theme</option><option value="system">Follow device</option><option value="light">Light</option><option value="dark">Dark</option></select></Field>
     <Field label="Default style"><select value={value.style??''} onChange={e=>set('style',e.target.value)}><option value="">Inherit style</option>{STYLE_PRESETS.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+    {(['showTitle','showCaption','showControls'] as const).map(key=><Field key={key} label={{showTitle:'Show titles',showCaption:'Show captions',showControls:'Show controls'}[key]}><select value={value[key]===undefined?'':String(value[key])} onChange={e=>set(key,e.target.value)}><option value="">Inherit</option><option value="true">On</option><option value="false">Off</option></select></Field>)}
     <Field label="Default accent" hint="Leave blank to inherit."><input value={value.accent??''} onChange={e=>set('accent',e.target.value)} placeholder="#b9ed87" pattern="#[0-9a-fA-F]{6}" maxLength={7}/></Field>
 
   </div>;

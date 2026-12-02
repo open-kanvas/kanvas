@@ -21,6 +21,11 @@ describe('unified checklist history and hard switch',()=>{
   const old:any=await h.runtime.service.checklists.read(p,{sessionId:s,checklistId:key,revision:1,item:'b'});expect(old.item.checked).toBe(true);
   await update('restore',{restoreRevision:1});expect((await saved()).data.items.every((i:any)=>i.checked)).toBe(true);
  });
+ it('restores the allocator even when visible data already matches the historical revision',async()=>{
+  const original=structuredClone(await saved());await update('allocate',{add:[{id:'temporary',title:'Temporary'}]});await update('remove-temporary',{remove:['temporary']});
+  expect((await saved()).data).toEqual(original.data);expect((await saved()).nextNumber).toBe(original.nextNumber+1);
+  const restored=await update('restore-allocator',{restoreRevision:0});expect(restored.unchanged).not.toBe(true);expect((await saved()).nextNumber).toBe(original.nextNumber);
+ });
  it('places additions and moves before or after stable ids or numbers; ambiguous and self targets roll back',async()=>{
   await update('add',{add:[{id:'d',title:'D',before:'b'},{id:'e',title:'E',after:3}]});expect((await saved()).data.items.map((i:any)=>i.id)).toEqual(['a','d','b','c','e']);
   await update('move',{items:[{item:'e',before:'a'},{item:'d',after:'c'}]});expect((await saved()).data.items.map((i:any)=>i.id)).toEqual(['e','a','b','c','d']);

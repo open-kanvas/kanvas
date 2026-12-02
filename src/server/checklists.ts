@@ -163,7 +163,7 @@ export class Checklists{
    if(prior){if(prior.digest!==digest)throw new AppError('REQUEST_ID_CONFLICT','This request ID refers to a different checklist update.',409);return prior.result;}
    await this.service.assertUnusedUpdateRequest(p,a.sessionId,a.requestId);
    const list=await this.get(a.sessionId,a.checklistId);this.service.assertRevision(a.expectedRevision,list.revision);
-   const before=JSON.stringify([list.title,list.data]);
+   const before=JSON.stringify([list.title,list.data,list.nextNumber]);
    const restoring=a.undo===true||a.restoreRevision!==undefined;
    if(restoring&&Object.keys(a).some(key=>!['sessionId','checklistId','requestId','expectedRevision','undo','restoreRevision'].includes(key))||a.undo&&a.restoreRevision!==undefined)throw new InputError([{path:'restoreRevision',problem:'Undo/restore must be the only change in an update.'}]);
    const source=restoring?await this.revision(list,a.restoreRevision??list.revision-1):list;
@@ -219,7 +219,7 @@ export class Checklists{
     ...(a.sort===null?{}:a.sort?{sort:a.sort}:list.data.sort?{sort:list.data.sort}:{}),...(a.filter===null?{}:a.filter?{filter:a.filter}:list.data.filter?{filter:list.data.filter}:{}),
     ...(a.columns?{columns:a.columns.filter(column=>!isBuiltinTaskColumn(column.key))}:{}),...(a.doneLast!==undefined?{doneLast:a.doneLast}:{})});
    const ignoredColumns=(a.columns??[]).filter(column=>isBuiltinTaskColumn(column.key)).map(column=>column.key);
-   const title=restoring?source.title:a.title??list.title,unchanged=JSON.stringify([title,data])===before;
+   const title=restoring?source.title:a.title??list.title,unchanged=JSON.stringify([title,data,nextNumber])===before;
    const next:Checklist=unchanged?list:{...list,title,data,nextNumber,revision:list.revision+1,updatedAt:now()};
    const displayRevisions:Record<string,number>={},heldDisplayIds:string[]=[];
    if(!unchanged){

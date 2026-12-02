@@ -22,6 +22,15 @@ const browserInput=z.object({tabId:tab,requestId:tab,expectedRevision:z.number()
  * frame; a stored command never claims all screens have painted it. */
 export class Navigation {
     constructor(readonly service: KanvasService) { }
+    private async viewForPosition(sessionId:string,displayId:string,view:ViewSpec|null) {
+        if(navigationLeaf(view)?.template!=='overview')return view;
+        const leaf=navigationLeaf(view)!,selected=leaf.data.displayIds as string[]|undefined;
+        const displays=(await this.service.store.list<import('../shared/types.js').DisplayRecord>('display',sessionId)).filter(d=>!selected||selected.includes(d.id));
+        const counts=await Promise.all(displays.map(async d=>(await this.service.history.frames(d,true)).filter(e=>e.view&&!['overview','settings','display-grid'].includes(e.view.template)).length));
+        const data={...leaf.data,retainedCount:counts.reduce((a,b)=>a+b,0)};
+        if(view?.template==='presentation'){const slides=[...(view.data.slides as ViewSpec[])];const index=Number(view.data.index??0);slides[index]={...leaf,data};return {...view,data:{...view.data,slides}};}
+        return {...leaf,data};
+    }
     private key(displayId: string, viewerId?: string) { return hash(`${displayId}:${viewerId ?? 'shared'}`); }
     private async position(sessionId: string, displayId: string, viewerId?: string, shared = false) {
         const d = required(await this.service.store.get<{
@@ -39,7 +48,7 @@ export class Navigation {
         const state = found && found.revision >= root ? structuredClone(found.state) : initialNavigation(navigationLeaf(d.view));
         // Legacy display/content zoom is deliberately not migrated into new windows.
         state.scale = zoom?.scale ?? 1;
-        state.page = Math.min(state.page, Math.max(0, navigationCapabilities(d.view, state).pageCount - 1));
+        state.page = Math.min(state.page, Math.max(0, navigationCapabilities(await this.viewForPosition(sessionId,displayId,d.view), state).pageCount - 1));
         if (found?.revision !== d.revision && state.reading)
             state.reading.playing = false;
         return found && found.revision >= root ? { ...found, revision: d.revision, state, ...(found.revision !== d.revision ? { version: 0, commandId: '', action: undefined } : {}) } : { id: this.key(displayId, viewerId), sessionId, displayId, revision: d.revision, version: 0, state, commandId: '', updatedAt: now() };
@@ -73,13 +82,13 @@ export class Navigation {
         const acks = (await this.service.store.list<Ack>('navigation-ack', a.sessionId)).filter(x => x.displayId === d.id && x.revision === d.revision);
         const measured = (await this.service.store.list<Viewport>('navigation-viewport', a.sessionId)).filter(x => x.displayId === d.id && x.revision === d.revision && Date.now() - Date.parse(x.at) < 15000);
         const viewers = await Promise.all((await this.service.experience.viewers(p, a.sessionId, d.id)).filter(v => !a.viewerId || v.id === a.viewerId).map(async (v) => { const current = await this.position(a.sessionId, d.id, v.id, (s.config.syncMode ?? 'independent') !== 'independent'); const viewport = measured.find(x => x.viewerId === v.id && x.version === current.version); return { viewerId: v.id, scale: current.state.scale ?? 1, commandId: current.commandId || undefined, viewport: viewport ? { width: viewport.width, height: viewport.height, maxX: viewport.maxX, maxY: viewport.maxY, contentOverflowsViewport: viewport.maxX > 1 || viewport.maxY > 1, measuredAt: viewport.at } : null, status: acks.find(x => x.viewerId === v.id && x.commandId === current.commandId)?.status ?? (v.connected ? 'unconfirmed' : 'offline'), matches: acks.find(x => x.viewerId === v.id && x.commandId === current.commandId)?.matches, scroll: acks.find(x => x.viewerId === v.id && x.commandId === current.commandId)?.scroll }; }));
-        return { ...publicPage(await this.withReading(p, a.sessionId, position)), capabilities: navigationCapabilities(d.view, position.state), mode: s.config.syncMode ?? 'independent', presenterViewerId: s.config.presenterViewerId || undefined, viewers, note: 'pageCount/matchingItems are logical pagination, NOT visible rows. viewport is measured per receiving browser; null means unknown or stale. Execute explicit scroll/navigation requests even on one logical page. Per-viewer receipts only. Offline or unconfirmed viewers are not assumed to have applied this position. Source revision/history are unchanged.' };
+        return { ...publicPage(await this.withReading(p, a.sessionId, position)), capabilities: navigationCapabilities(await this.service.experience.navigationView(p,a.sessionId, a.displayId, d.view), position.state), mode: s.config.syncMode ?? 'independent', presenterViewerId: s.config.presenterViewerId || undefined, viewers, note: 'pageCount/matchingItems are logical pagination, NOT visible rows. viewport is measured per receiving browser; null means unknown or stale. Execute explicit scroll/navigation requests even on one logical page. Per-viewer receipts only. Offline or unconfirmed viewers are not assumed to have applied this position. Source revision/history are unchanged.' };
     }
     async browserRead(p: AuthPrincipal, sessionId: string, displayId: string, tabId: string): Promise<Awaited<NavigationSnapshot>> {
         tab.parse(tabId);
         const d = (await this.service.display(p, sessionId, displayId)), s = (await this.service.access(p, sessionId)), viewerId = this.service.experience.viewerId(p, tabId), mode = s.config.syncMode ?? 'independent';
         const position = (await this.withReading(p, sessionId, (await this.position(sessionId, displayId, viewerId, mode !== 'independent'))));
-        return { canSaveReadingDefaults: !p.scopedDisplayId && !p.tokenId, ...(!p.scopedDisplayId && !p.tokenId ? { readingDefaults: readingDefaults((await this.service.experience.defaults(p.userId)).config) } : {}), action: position.action, revision: d.revision, version: position.version, commandId: position.commandId || undefined, state: position.state, mode, viewerId, canNavigate: mode !== 'presenter' || s.config.presenterViewerId === viewerId, capabilities: navigationCapabilities(d.view, position.state) };
+        return { canSaveReadingDefaults: !p.scopedDisplayId && !p.tokenId, ...(!p.scopedDisplayId && !p.tokenId ? { readingDefaults: readingDefaults((await this.service.experience.defaults(p.userId)).config) } : {}), action: position.action, revision: d.revision, version: position.version, commandId: position.commandId || undefined, state: position.state, mode, viewerId, canNavigate: mode !== 'presenter' || s.config.presenterViewerId === viewerId, capabilities: navigationCapabilities(await this.service.experience.navigationView(p,sessionId,displayId,d.view), position.state) };
     }
     async control(p: AuthPrincipal, raw: unknown) {
         const a = navigationInputSchema.parse(raw);
@@ -166,7 +175,7 @@ export class Navigation {
             const before = (await this.withReading(p, a.sessionId, (await this.position(a.sessionId, d.id, target, shared))));
             let state: NavigationState;
             try {
-                state = navigate(d.view, before.state, a.navigation);
+                state = navigate(await s.experience.navigationView(p,a.sessionId,a.displayId,d.view), before.state, a.navigation);
             }
             catch (error) {
                 throw new AppError('NAVIGATION_UNAVAILABLE', error instanceof Error ? error.message : 'This navigation is unavailable.', 409);

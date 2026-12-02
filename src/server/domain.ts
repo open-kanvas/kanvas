@@ -1,3 +1,4 @@
+import {readPicture,updatePicture} from './picture-in-picture.js';
 import {waitForDelivery, deliveryForUpdate} from './publish-delivery.js';
 import {discoveryOverviewContext} from './discovery-context.js';
 import {KANVAS_VERSION} from '../shared/version.js';
@@ -843,16 +844,6 @@ export class KanvasService implements McpService {
             await this.store.put('start-request', result);
             return { ...result, status: 'started', startUrl: `${this.publicUrl}/`, nextAction: 'Publish the requested content to this session/display. The blank display shows the Kanvas ready screen. Publish responses briefly await browser acknowledgement per display; use inspect or update.status only when delivery is not confirmed. No URL needs to be read aloud.' };
         }));
-    }
-    async publishHome(principal: AuthPrincipal, sessionId: string, displayId: string) {
-        return this.store.atomic(async () => {
-            const d = (await this.display(principal, sessionId, displayId, 'editor'));
-            if (d.view?.template === 'overview' && d.view.data.scope === 'account')
-                return;
-            const view = (await this.verifyView(principal, sessionId, { version: 1, template: 'overview', title: 'Your KANVAS sessions', showTitle: true, data: { scope: 'account' } }));
-            const result = (await this.store.transaction(async () => (await this.publishMutation(principal, { sessionId, displayId, requestId: id() }, d, view, 'patch'))));
-            this.emit({ type: 'display', sessionId, displayId, revision: result.revisions[displayId] });
-        });
     }
     async renameSession(principal: AuthPrincipal, sessionId: string, expectedRevision: number | undefined, name: string) {
         return this.store.atomic(async () => {
@@ -2088,6 +2079,8 @@ export class KanvasService implements McpService {
             case "kanvas.icons.search": return this.pickers.searchIcons(principal, a);
             case "kanvas.fonts.list": return this.pickers.listFonts(principal, a);
             case "kanvas.window.viewport": return this.devices.windows.viewport(principal, a);
+            case 'kanvas.display.pip.read': return readPicture(this,principal,raw);
+            case 'kanvas.display.pip.update': return updatePicture(this,principal,raw);
             case "kanvas.window.overview": return this.devices.windows.overview(principal, a);
             case "kanvas.guidance.suggestions.list": return new SuggestedGuidance(this).run(principal, a, 'list');
             case "kanvas.guidance.suggestions.save": return new SuggestedGuidance(this).run(principal, a, 'save');

@@ -1,6 +1,6 @@
-import {memo,useCallback,useEffect,useRef,useState} from 'react';
+import {useContext,memo,useCallback,useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {Renderer,type RendererProps} from './Renderer';
+import {Renderer,MiniatureContext,type RendererProps} from './Renderer';
 import type {ViewSpec} from '../../shared/types';
 import type {CSSProperties} from 'react';
 import {isGridPane,splitDivider,splitGrid,splitLeaves,type SplitScreenData,type SplitPane} from '../../shared/split-screen';
@@ -19,6 +19,7 @@ const PaneViewport=memo(function PaneViewport({pane,config,serverNow,preview,onR
  return <iframe ref={frame} title={`Pane ${pane.id}`} className="split-pane" src="about:blank">{body&&createPortal(<Renderer view={pane.view} revision={revision} sessionId={sessionId} displayId={displayId} onReady={()=>onReady(pane.id,JSON.stringify(pane.view))} onError={onError} config={config} serverNow={serverNow} preview={preview||controlPreview(pane.view)} editable={false} actionable={false}/>,body)}</iframe>;
 },(a,b)=>a.config===b.config&&a.preview===b.preview&&JSON.stringify(a.pane)===JSON.stringify(b.pane));
 export function SplitScreen(props:RendererProps){
+ const miniature=useContext(MiniatureContext);
  const ready=useRef(new Map<string,string>()),latest=useRef(props);latest.current=props;
  const leaves=()=>splitLeaves(latest.current.view.data);
  const readyPane=useCallback((id:string,signature:string)=>{ready.current.set(id,signature);if(leaves().every(p=>ready.current.get(p.id)===JSON.stringify(p.view)))latest.current.onReady?.();},[]);
@@ -26,7 +27,7 @@ export function SplitScreen(props:RendererProps){
  const failPane=useCallback(()=>latest.current.onError?.(),[]);
  const data=props.view.data as unknown as SplitScreenData,divider=splitDivider(data.divider);
  const gridStyle=(count:number,rows?:number,columns?:number,direction?:SplitScreenData['direction']):CSSProperties=>{const grid=splitGrid(count,rows,columns,direction)??{rows:1,columns:count};return {gridTemplateColumns:`repeat(${grid.columns},minmax(0,1fr))`,gridTemplateRows:`repeat(${grid.rows},minmax(0,1fr))`};};
- const viewport=(p:Pane)=><PaneViewport pane={p} config={props.config} serverNow={props.serverNow} preview={props.preview} sessionId={props.sessionId} displayId={props.displayId} revision={props.revision} onReady={readyPane} onError={failPane}/>;
+ const viewport=(p:Pane)=>miniature?<Renderer view={p.view} config={props.config} preview editable={false} actionable={false}/>:<PaneViewport pane={p} config={props.config} serverNow={props.serverNow} preview={props.preview} sessionId={props.sessionId} displayId={props.displayId} revision={props.revision} onReady={readyPane} onError={failPane}/>;
  const pane=(p:SplitPane)=>isGridPane(p)?<section key={p.id} className="split-nested" data-pane-id={p.id}><div className="split-grid" data-pane-count={p.panes.length} style={gridStyle(p.panes.length,p.rows,p.columns,p.direction)}>{p.panes.map(inner=><section key={inner.id} className="split-leaf" data-pane-id={inner.id}>{viewport(inner)}</section>)}</div></section>:<section key={p.id} className="split-leaf" data-pane-id={p.id}>{viewport(p)}</section>;
  // The authored grid is what every screen shows, phones included: no tab fallback.
  return <div className="split-screen" data-count={splitLeaves(data).length} data-divider={divider.gap===0&&divider.borderWidth===0?'none':'lines'} style={{'--split-gap':`${divider.gap}px`,'--split-border-width':`${divider.borderWidth}px`,...(divider.borderColor?{'--split-border-color':divider.borderColor}:{})} as CSSProperties}><div className="split-grid" style={gridStyle(data.panes.length,data.rows,data.columns,data.direction)}>{data.panes.map(pane)}</div></div>;

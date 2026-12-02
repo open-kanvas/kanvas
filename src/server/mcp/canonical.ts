@@ -1,3 +1,4 @@
+import {pictureTools} from '../picture-in-picture.js';
 import {interactionsOperations} from './operation-domains/interactions.js';
 import {archiveOperations} from './operation-domains/archive.js';
 import {helpOperations} from './operation-domains/help.js';
@@ -118,6 +119,7 @@ const definitions: readonly Definition[] = [
   ...feedbackOperations,
   ...reportsOperations,
   ...sessionOperations,
+  ...pictureTools,
   ...sessionHistoryOperations,
   ...sessionEndOperations,
   ...displayOperations,

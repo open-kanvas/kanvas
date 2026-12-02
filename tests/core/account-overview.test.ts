@@ -3,21 +3,18 @@ import type {Request,Response} from 'express';
 import {afterEach,expect,it} from 'vitest';
 import {startHarness,success,fact,type Harness} from './harness.js';
 let h:Harness;afterEach(async()=>{await h?.close();});
-it('sorts by actual display/interaction activity, bounds passive previews and excludes other accounts',async()=>{
+it('sorts by actual display/interaction activity, returns stable first-view payloads and excludes other accounts',async()=>{
  h=await startHarness();const a=await h.account(),b=await h.account(),old=await a.session('Old active'),fresh=await a.session('New inactive'),secret=await b.session('Private secret'),d=await a.display(old.id);
  await b.display(secret.id);await a.submit(old.id,[d.id],fact('Current safe content'));
  const session=await h.runtime.store.get<any>('session',old.id);session.updatedAt='2000-01-01T00:00:00.000Z';await h.runtime.store.put('session',session);
  const display=await h.runtime.store.get<any>('display',d.id);display.updatedAt='2090-01-01T00:00:00.000Z';await h.runtime.store.put('display',display);
  for(let i=0;i<9;i++)await a.display(old.id,'Bounded '+i);
  const before=await h.runtime.store.list('session'),start=success(await a.request<any>('GET','/api/start'));
- expect(start.sessions.map((s:any)=>s.id)).toEqual([old.id,fresh.id]);expect(start.sessions[0].lastActivityAt).toBe(display.updatedAt);expect(start.sessions[0].displays).toHaveLength(8);expect(start.sessions[0].displayCount).toBe(10);
+ expect(start.sessions.map((s:any)=>s.id)).toEqual([old.id,fresh.id]);expect(start.sessions[0].lastActivityAt).toBe(display.updatedAt);expect(start.sessions[0].displays).toHaveLength(10);expect(start.sessions[0].displayCount).toBe(10);
  expect(start.sessions[0].displays[0].preview).toMatchObject({template:'fact'});expect(JSON.stringify(start)).not.toContain('Private secret');expect(JSON.stringify(start)).not.toContain('browserId');expect(await h.runtime.store.list('session')).toEqual(before);
  await a.submit(old.id,[d.id],{version:1,template:'table',data:{columns:['Name','Value'],rows:[['Alpha','42'],['Beta','43'],['Not projected','44']]}});
  const table=(await h.runtime.service.startPage({userId:a.user!.id})).sessions.find(s=>s.id===old.id)!.displays.find(x=>x.id===d.id)!;
- expect(table.preview?.cells).toEqual([['Name','Value'],['Alpha','42'],['Beta','43']]);expect(JSON.stringify(table)).not.toContain('Not projected');
- await a.submit(old.id,[d.id],{version:1,template:'flowchart',data:{nodes:[{id:'one',label:'Begin',shape:'terminal'},{id:'two',label:'Decide',shape:'decision'}],edges:[{from:'one',to:'two'}]}});
- const diagram=(await h.runtime.service.startPage({userId:a.user!.id})).sessions.find(s=>s.id===old.id)!.displays.find(x=>x.id===d.id)!;
- expect(diagram.preview?.nodes).toEqual([{label:'Begin',shape:'terminal'},{label:'Decide',shape:'decision'}]);expect(diagram.preview).not.toHaveProperty('edges');
+ expect(table.preview?.data.text).toBe('Current safe content');expect(table.firstRevision).toBe(1);
  const interaction={id:randomUUID(),sessionId:fresh.id,createdAt:'2091-01-01T00:00:00.000Z'};await h.runtime.store.put('interaction',interaction);expect((await h.runtime.service.startPage({userId:a.user!.id})).sessions[0].id).toBe(fresh.id);
  await h.runtime.store.put('audit-event',{id:randomUUID(),sessionId:old.id,type:'session.renamed',at:'2092-01-01T00:00:00.000Z'});expect((await h.runtime.service.startPage({userId:a.user!.id})).sessions[0].id).toBe(old.id);
 });

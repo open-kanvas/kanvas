@@ -34,11 +34,11 @@ export const workTools: readonly Definition[] = [
         searchAliases: ["kanvas.window.viewport"]
     },
     {
-        name: "kanvas.window.overview", summary: "Return one owned browser window to the sessions overview when detaching it from its current display.", description: "Return one owned online browser window to the root sessions overview, detaching its displayed session without changing session content or other windows. Read kanvas_call with operationId:\"kanvas.devices.read\" and arguments:{\u2026} for deviceId, windowId and expectedVersion. Stable requestId retries are safe. Account-wide publish permission required. Check the command receipt for browser acknowledgement.", schema: windowOverviewSchema, idempotent: true,
+        name: "kanvas.window.overview", summary: "Go home: return one owned browser window to the root sessions overview (home page / home screen).", description: "Return one owned online browser window to the root sessions overview, detaching its displayed session without changing session content or other windows. Read kanvas_call with operationId:\"kanvas.devices.read\" and arguments:{\u2026} for deviceId, windowId and expectedVersion. Stable requestId retries are safe. Account-wide publish permission required. Check the command receipt for browser acknowledgement.", schema: windowOverviewSchema, idempotent: true,
         domain: "devices",
         requiredScope: "publish" as const,
         discovery: {"group":"controls","hint":"Return one owned online window to the root overview.","examples":[{"deviceId":"device-id","windowId":"window-id","expectedVersion":0,"requestId":"overview-1"}]},
-        searchAliases: ["kanvas.window.overview"]
+        searchAliases: ["kanvas.window.overview", "home", "home page", "home screen"]
     },
     {
         name: "kanvas.invite.accept", summary: "Accept a chosen group invitation as the signed-in account when explicitly joining an organization or team.", description: 'Explicitly accept a single-use organization/team invitation as the current verified/signed-in account. Requires confirm:true after the user chooses to join. Adds member role only; preserves any existing higher role. Rechecks inviter authority and never joins linked groups or grants OAuth access.', schema: invitationAcceptSchema, idempotent: true,

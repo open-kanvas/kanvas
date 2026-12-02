@@ -1,3 +1,4 @@
+import {attachedPictureSource} from './picture-in-picture.js';
 import {z} from 'zod';
 import express,{type Express,type Request,type Response} from 'express';
 import type {KanvasService} from './domain.js';
@@ -253,6 +254,9 @@ export class MonitorStreams{
    result=await answer(streamId);
   }
   return result;
+ }
+ async forPicture(p:AuthPrincipal,sessionId:string,hostId:string,query:Record<string,unknown>,closed?:(listener:()=>void)=>void){
+  return this.snapshot(sessionId,async()=>{const attached=await attachedPictureSource(this.service,p,sessionId,hostId);if(!attached)throw new AppError('NOT_FOUND','This inset is unavailable.',404);return attached.source;},query,closed);
  }
  async forDisplay(p:AuthPrincipal,sessionId:string,displayId:string,query:Record<string,unknown>,closed?:(listener:()=>void)=>void){
   // service.display reads the sign-in or token, the pairing, the membership, the session and the display again on every call.

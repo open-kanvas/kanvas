@@ -17,6 +17,7 @@ async function show(page: Page, viewer: Page, sessionId: string, displayId: stri
   await expect(viewer.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision', String(current.revision));
   await expect(viewer.locator('.viewer-shell')).toHaveAttribute('data-render-status', 'ready');
   await viewer.evaluate(() => document.fonts.ready.then(() => undefined));
+  for(const close of await viewer.getByRole('button',{name:'Dismiss notification',exact:true}).all())await close.click();
 }
 
 const list=(viewer:Page)=>viewer.locator('.viewer-candidate .checklist');
@@ -30,5 +31,5 @@ test('forty rows stay in source order with always-visible checkboxes across resp
 test('long titles and highlighted details stay exact while optional columns can be hidden',async({page},info)=>{
  const {sessionId,display,viewer}=await setup(page);const title='Review the complete release notes and verify every acceptance criterion before approving the next step.';const detail='Exact supplied detail.\nSecond line with an_identifier_'+ 'x'.repeat(100);
  await show(page,viewer,sessionId,display.id,{version:1,template:'checklist',data:{highlight:'item-1',showNumber:false,showReference:false,showStatus:false,showTags:false,columns:[{key:'owner',label:'Owner'},{key:'empty',label:'Empty'}],items:items.map((i,n)=>({...i,...(n===0?{title,detail,status:'Review',tags:['test'],fields:{owner:'Anna'}}:{})}))}});
- const root=list(viewer);expect(await root.locator('.task-item > strong, .task-detail-toggle > strong').first().textContent()).toBe(title);await expect(root.locator('.task-detail')).toContainText('Exact supplied detail.');await expect(root.locator('thead')).toContainText('Owner');await expect(root.locator('thead')).not.toContainText('Empty');await expect(root.locator('thead')).not.toContainText('Status');await expect(root.locator('thead')).not.toContainText('Tags');await expect(root.locator('tbody .task-check')).toHaveCount(40);expect(await viewer.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);await viewer.screenshot({path:info.outputPath('canonical-detail-columns.png')});
+ const root=list(viewer);expect(await root.locator('.task-item > strong, .task-detail-toggle > strong').first().textContent()).toBe(title);await expect(root.locator('.task-detail')).toContainText('Exact supplied detail.');await expect(root.locator('thead')).toContainText('Owner');await expect(root.locator('.task-field').first()).toBeVisible();await expect(root.locator('.task-field').first()).toHaveText('Anna');await expect(root.locator('thead')).not.toContainText('Empty');await expect(root.locator('thead')).not.toContainText('Status');await expect(root.locator('thead')).not.toContainText('Tags');await expect(root.locator('tbody .task-check')).toHaveCount(40);expect(await viewer.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);await viewer.screenshot({path:info.outputPath('canonical-detail-columns.png')});
 });

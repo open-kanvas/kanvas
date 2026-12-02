@@ -18,7 +18,7 @@
 .checklist tr.is-current .task-summary{-webkit-line-clamp:unset;line-clamp:unset;display:block}
 .task-detail{margin:.5em 0 0;padding:.6em .8em;border-left:2px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere;font-size:.88em;line-height:1.45}.task-detail small{display:block;margin-top:.5em;color:var(--muted)}
 .task-source{margin:.4em 0 0;font-size:.76em;color:var(--muted);overflow-wrap:anywhere}
-@container (max-width:600px){.checklist{font-size:15px}.checklist td,.checklist thead th{padding:.5em .35em}.task-status,.task-tags{white-space:normal}.task-field,.checklist thead th:nth-child(n+6){display:none}}
+@container (max-width:600px){.checklist{font-size:15px}.checklist td,.checklist thead th{padding:.5em .35em}.task-status,.task-tags{white-space:normal}.task-field{max-width:12ch}}
 @keyframes task-check{0%{transform:scale(.4);opacity:.2}60%{transform:scale(1.35)}100%{transform:scale(1)}}@keyframes task-done{0%{background:color-mix(in srgb,var(--accent) 35%,transparent)}100%{background:transparent}}
 .checklist tr.just-done>.task-check>.task-box{animation:task-check .45s ease-out}.checklist tr.just-done>td{animation:task-done .9s ease-out}
 @media(prefers-reduced-motion:reduce){.checklist tr.just-done>.task-check>.task-box,.checklist tr.just-done>td{animation:none}}

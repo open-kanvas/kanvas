@@ -1,10 +1,10 @@
 import {z} from 'zod';
-/** Task list: a table of work items kept in the session. Columns are open and
+/** Checklist: a table of work items kept in the session. Columns are open and
  * agent-defined; status and tags are plain text with no hidden ids. The stored
  * list holds every item's full detail; what a display receives is a projection
  * that carries full detail for expanded items. */
 const identifier=z.string().min(1).max(128).regex(/^[a-zA-Z0-9_.:-]+$/);
-export const TASK_LIST_MAX_ITEMS=200,TASK_DETAIL_MAX=8000,STATUS_COLOURS_MAX=16,TASK_ITEM_MAX_BYTES=64*1024,TASK_LIST_MAX_BYTES=2*1024*1024;
+export const CHECKLIST_MAX_ITEMS=200,TASK_DETAIL_MAX=8000,STATUS_COLOURS_MAX=16,TASK_ITEM_MAX_BYTES=64*1024,CHECKLIST_MAX_BYTES=2*1024*1024;
 /** Columns the list always has. Naming one in `columns` adds nothing: it is already on screen. */
 export const TASK_BUILTIN_COLUMNS=new Set(['number','#','no','item','title','status','tags','tag','summary','done','checked','check']);
 export const isBuiltinTaskColumn=(key:string)=>TASK_BUILTIN_COLUMNS.has(key.trim().toLowerCase());
@@ -50,24 +50,26 @@ const filterValues=z.array(z.string().max(40)).max(12);
  * alternatives, different columns must all match. Undefined when the text is not of that form. */
 export const fieldFilter=(entry:string):[string,string]|undefined=>{const at=entry.indexOf('=');return at>0&&at<entry.length-1?[entry.slice(0,at).trim(),entry.slice(at+1).trim()]:undefined;};
 const filterSchema=z.object({status:filterValues.optional(),tags:z.array(z.string().max(30)).max(12).optional(),fields:filterValues.optional(),done:z.boolean().optional()}).strict();
-export const taskListDataSchema=z.object({
- taskListId:identifier.optional(),
- taskListRevision:z.number().int().nonnegative().optional(),
+export const checklistDataSchema=z.object({
+ checklistId:identifier.optional(),
+ checklistRevision:z.number().int().nonnegative().optional(),
  columns:z.array(taskColumnSchema).max(6).optional(),
  statusPalette:z.enum(['traffic','testing','workflow']).optional(),
  colors:textMap.optional(),
- items:z.array(taskItemSchema).max(TASK_LIST_MAX_ITEMS),
- expanded:z.array(identifier).max(TASK_LIST_MAX_ITEMS).optional().describe("Expanded item ids; omitted opens the highlight, empty collapses all."),
+ items:z.array(taskItemSchema).max(CHECKLIST_MAX_ITEMS),
+ expanded:z.array(identifier).max(CHECKLIST_MAX_ITEMS).optional().describe("Expanded item ids; omitted opens the highlight, empty collapses all."),
  expansionRevision:z.number().int().nonnegative().optional(),
  highlight:identifier.optional(),
  highlightSubtask:identifier.optional(),
+ showStatus:z.boolean().optional(),showTags:z.boolean().optional(),
  showNumber:z.boolean().optional().describe('Default true; permanent task numbers remain unchanged when hidden.'),
  showReference:z.boolean().optional().describe('Default false; shows plain-text reference metadata independently of permanent numbers.'),
  sort:sortSchema.optional(),filter:filterSchema.optional(),
  doneLast:z.boolean().optional().describe('true moves checked items to the bottom. Default: every item stays where it was written.'),
 }).strict().superRefine((data,ctx)=>{
  const ids=new Set<string>(),numbers=new Set<number>();
- if(new TextEncoder().encode(JSON.stringify(data)).byteLength>TASK_LIST_MAX_BYTES)ctx.addIssue({code:'custom',path:['items'],message:'Saved task list exceeds its 2 MiB byte limit.'});
+ if(data.highlight&&!data.items.some(item=>item.id===data.highlight))ctx.addIssue({code:"custom",path:["highlight"],message:"Highlight must name an existing item."});
+ if(new TextEncoder().encode(JSON.stringify(data)).byteLength>CHECKLIST_MAX_BYTES)ctx.addIssue({code:'custom',path:['items'],message:'Saved checklist exceeds its 2 MiB byte limit.'});
  if(data.colors&&(Object.keys(data.colors).length>STATUS_COLOURS_MAX||longKey(data.colors)||Object.entries(data.colors).some(([value,colour])=>!value.trim()||!/^#[0-9a-fA-F]{6}$/.test(colour))))ctx.addIssue({code:'custom',path:['colors'],message:`colors maps up to ${STATUS_COLOURS_MAX} status values to #rrggbb colours, e.g. {"waiting":"#d9a441"}.`});
  for(const [index,entry] of (data.filter?.fields??[]).entries())if(!fieldFilter(entry))ctx.addIssue({code:'custom',path:['filter','fields',index],message:'A column filter is written column=value, e.g. "owner=Anna".'});
  data.items.forEach((item,index)=>{
@@ -79,12 +81,12 @@ export const taskListDataSchema=z.object({
   if(item.number!==undefined){if(numbers.has(item.number))ctx.addIssue({code:'custom',path:['items',index,'number'],message:'Task numbers must be unique.'});numbers.add(item.number);}
  });
 });
-export type TaskListData=z.infer<typeof taskListDataSchema>;
+export type ChecklistData=z.infer<typeof checklistDataSchema>;
 export type TaskItem=z.infer<typeof taskItemSchema>;
 const same=(a:string|undefined,b:string|undefined)=>(a??'').trim().toLocaleLowerCase()===(b??'').trim().toLocaleLowerCase();
 /** Colour of a status pill: the list's own colours first, then its ready-made
  * palette. Matching ignores case. Any other value is a neutral pill. */
-export function statusColor(palette:TaskListData['statusPalette'],status:string|undefined,own?:TaskListData['colors']):string|undefined{
+export function statusColor(palette:ChecklistData['statusPalette'],status:string|undefined,own?:ChecklistData['colors']):string|undefined{
  if(!status)return undefined;
  const custom=own?Object.entries(own).find(([value])=>same(value,status))?.[1]:undefined;
  if(custom||!palette)return custom;
@@ -96,7 +98,7 @@ export function statusColor(palette:TaskListData['statusPalette'],status:string|
  * order. Items keep their written order whether done or not, unless the list
  * asks for doneLast. Nothing is dropped silently:
  * the caller reports how many items the filter hides. */
-export function projectTasks<T extends Pick<TaskItem,'checked'|'status'|'tags'|'title'|'number'|'fields'>>(items:readonly T[],view:{sort?:TaskListData['sort'];filter?:TaskListData['filter'];doneLast?:boolean}={}):{items:T[];hidden:number}{
+export function projectTasks<T extends Pick<TaskItem,'checked'|'status'|'tags'|'title'|'number'|'fields'>>(items:readonly T[],view:{sort?:ChecklistData['sort'];filter?:ChecklistData['filter'];doneLast?:boolean}={}):{items:T[];hidden:number}{
  const filter=view.filter;
  const kept=items.filter(item=>{
   if(filter?.done!==undefined&&Boolean(item.checked)!==filter.done)return false;

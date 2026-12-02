@@ -77,7 +77,7 @@ export function renderSuppliedContent(input: InterpretationInput): Interpretatio
       return make('web', suppliedWebData(input));
     case 'checklist': {
       const items = Array.isArray(submission.data) ? submission.data : Array.isArray(data?.items) ? data.items : text.split(/\r?\n/).filter(Boolean);
-      return make('checklist', { items: items.map((item, index) => typeof item === 'string' ? { id: `item-${index + 1}`, text: item.replace(/^\s*(?:[-*]|\d+\.)\s+/, ''), checked: false } : item) });
+      return make('checklist', { items: items.map((item, index) => typeof item === 'string' ? { id: `item-${index + 1}`, title: item.replace(/^\s*(?:[-*]|\d+\.)\s+/, ''), checked: false } : item) });
     }
     case 'code':
       return make('code', literalCodeData(input));

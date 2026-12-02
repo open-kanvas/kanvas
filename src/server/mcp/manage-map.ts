@@ -9,6 +9,6 @@ export function manageMap(): Record<string, { read: string[]; change: string[] }
   const ids = (names: readonly string[]) => names.map(name => operationId(name));
   cached = Object.fromEntries(Object.entries(ACCOUNT_MANAGE).map(([resource, value]) => [resource, { read: ids(value.read), change: ids(value.change) }]));
   cached.agents = { read: ['kanvas.agents.read'], change: ['kanvas.agents.revoke'] };
-  cached.savedState = { read: ['kanvas.checklist.read', 'kanvas.tasklist.read', 'kanvas.monitor.stream.read'], change: ['kanvas.checklist.update', 'kanvas.checklist.show', 'kanvas.tasklist.update', 'kanvas.tasklist.show', 'kanvas.monitor.stream.create', 'kanvas.monitor.stream.revoke'] };
+  cached.savedState = { read: ['kanvas.checklist.read', 'kanvas.monitor.stream.read'], change: ['kanvas.checklist.update', 'kanvas.checklist.show', 'kanvas.monitor.stream.create', 'kanvas.monitor.stream.revoke'] };
   return cached;
 }

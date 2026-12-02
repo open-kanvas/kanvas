@@ -365,7 +365,7 @@ describe("account coverage 8", () => {
     let h!: Harness;
     afterEach(async () => { await h?.close(); });
     async function principal(a: Browser) { const session = await h.runtime.auth.issueBrowser(a.user!.id, { cookie: () => { } } as unknown as Response); return { userId: a.user!.id, browserId: session.id }; }
-    const view = { version: 1 as const, template: 'checklist' as const, title: 'Release tasks', data: { items: [{ id: 'a', text: 'Review', checked: false }, { id: 'b', text: 'Test', checked: false }] } };
+    const view = { version: 1 as const, template: 'checklist' as const, title: 'Release tasks', data: { items: [{ id: 'a', title: 'Review', checked: false }, { id: 'b', title: 'Test', checked: false }] } };
     describe("account contracts", () => {
         it('own account identity and quota tier are bounded to account-wide authority', async () => {
             h = await startHarness();

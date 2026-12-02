@@ -75,7 +75,6 @@ import { problemClass } from '../../src/server/friction.js';
 import { agentType } from '../../src/server/agents.js';
 import type { ToastRecord } from '../../src/shared/viewer-experience.js';
 import type { ViewerPresence } from '../../src/shared/viewer-experience.js';
-import { applyChecklistChanges } from '../../src/server/checklists.js';
 import { checklistTools } from '../../src/server/checklists.js';
 import { CHECKLIST_RETAINED_REVISIONS } from '../../src/server/checklists.js';
 import { toastBuiltInIcon } from '../../src/shared/viewer-experience.js';
@@ -471,7 +470,7 @@ describe("device coverage 11", () => {
     let h!: Harness;
     afterEach(async () => { await h?.close(); });
     async function principal(a: Browser) { const session = await h.runtime.auth.issueBrowser(a.user!.id, { cookie: () => { } } as unknown as Response); return { userId: a.user!.id, browserId: session.id }; }
-    const view = { version: 1 as const, template: 'checklist' as const, title: 'Release tasks', data: { items: [{ id: 'a', text: 'Review', checked: false }, { id: 'b', text: 'Test', checked: false }] } };
+    const view = { version: 1 as const, template: 'checklist' as const, title: 'Release tasks', data: { items: [{ id: 'a', title: 'Review', checked: false }, { id: 'b', title: 'Test', checked: false }] } };
     describe("device contracts", () => {
         it('root receiver appears without joining a session and remains owner-scoped', async () => {
             h = await startHarness();

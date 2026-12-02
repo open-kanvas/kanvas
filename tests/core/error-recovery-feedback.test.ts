@@ -12,8 +12,8 @@ const pointer='If you have not loaded the overview in this conversation, call di
 const result=(error:unknown,operation?:string)=>toolFailure(error,undefined,'discovery',operation).structuredContent as any;
 function issues(schema:z.ZodType,input:unknown){const parsed=schema.safeParse(input);if(parsed.success)throw Error('Expected rejection');return validationIssues(parsed.error,'input',input,false,schema);}
 describe('f1ffebf8 precise secret-safe validation recovery',()=>{
-  it.each([['kanvas.tasklist.read','itm','item',3],['kanvas.tasklist.update','chek','check',[1]],['kanvas.tasklist.update','cehck','check',[1]]])('names strict-object typo %s %s without values',(operation,key,correct,value)=>{
-    const input={sessionId:'private-session',taskListId:'private-list',...(operation==='kanvas.tasklist.update'?{requestId:'private-request'}:{}),[key as string]:value};
+  it.each([['kanvas.checklist.read','itm','item',3],['kanvas.checklist.update','chek','check',[1]],['kanvas.checklist.update','cehck','check',[1]]])('names strict-object typo %s %s without values',(operation,key,correct,value)=>{
+    const input={sessionId:'private-session',checklistId:'private-list',...(operation==='kanvas.checklist.update'?{requestId:'private-request'}:{}),[key as string]:value};
     const error=canonicalArgumentError(operation as string,input)!;
     expect(error.issues).toContainEqual(expect.objectContaining({path:'input.'+key,problem:'Unsupported field.',hint:'Did you mean '+correct+'?',allowedFields:expect.arrayContaining([correct])}));
     const envelope=result(error,operation as string);expect(envelope.overview).toBe(pointer);
@@ -36,13 +36,13 @@ describe('f1ffebf8 precise secret-safe validation recovery',()=>{
       z.strictObject({catalog:z.literal('operations'),action:z.literal('get'),id:z.string(),examples:z.boolean().optional(),expand:z.enum(['own','full']).optional()}),
     ]);
     // Use the branch's real strict-object issue with the complete route schema.
-    const input={catalog:'operations',action:'get',id:'kanvas.tasklist.read',examples:true,exampels:true};
+    const input={catalog:'operations',action:'get',id:'kanvas.checklist.read',examples:true,exampels:true};
     const branch=schema.options[1].safeParse(input);expect(branch.success).toBe(false);if(branch.success)return;
     const found=validationIssues(branch.error,'arguments',input,false,schema)[0];
     expect(found.allowedFields).toEqual(['catalog','action','id','examples','expand']);expect(found.allowedFields).not.toContain('query');
   });
   it('omits irrelevant view validation for non-view and unknown-operation failures',()=>{
-    const cases:[string,Record<string,unknown>][]=[['kanvas.tasklist.show',{sessionId:'s'}],['kanvas.discover',{catalog:'tool',action:'list'}],['kanvas.discover',{catalog:'operations',action:'get'}],['kanvas.discover',{catalog:'operations',action:'execute',id:'x'}]];
+    const cases:[string,Record<string,unknown>][]=[['kanvas.checklist.show',{sessionId:'s'}],['kanvas.discover',{catalog:'tool',action:'list'}],['kanvas.discover',{catalog:'operations',action:'get'}],['kanvas.discover',{catalog:'operations',action:'execute',id:'x'}]];
     for(const [operation,input]of cases){let error:unknown;try{if(operation==='kanvas.discover')parseDiscoveryInput('kanvas_discover',input);else error=canonicalArgumentError(operation,input);}catch(caught){error=caught;}expect(error).toBeDefined();const envelope=result(error,operation);expect(envelope.overview).toBe(pointer);expect(envelope.error.validateTool).toBeUndefined();expect(envelope.error.validateArguments).toBeUndefined();}
     for(const error of [new InputError([{path:'operationId',problem:'Unknown operation ID.'}]),new AppError('INVALID_ARGUMENT','Invalid operation.')]){const envelope=result(error);expect(envelope.overview).toBe(pointer);expect(envelope.error.validateArguments).toBeUndefined();}
   });
@@ -60,14 +60,14 @@ describe('f1ffebf8 precise secret-safe validation recovery',()=>{
 
 describe('f1ffebf8 invalid mutation preserves saved state',()=>{
   let h:Harness|undefined;afterEach(async()=>{await h?.close();});
-  it('rejects chek before task list state or display revision changes',async()=>{
+  it('rejects chek before checklist state or display revision changes',async()=>{
     h=await startHarness();const owner=await h.account(),session=(await owner.session()).id,display=(await owner.display(session)).id;
-    const published=await owner.submit(session,[display],{version:1,template:'task-list',data:{items:[{title:'Keep unchanged'}]}} as never);
-    const taskListId=String(published.detail.displays[0].view!.data.taskListId),principal={userId:owner.user!.id};
+    const published=await owner.submit(session,[display],{version:1,template:'checklist',data:{items:[{title:'Keep unchanged'}]}} as never);
+    const checklistId=String(published.detail.displays[0].view!.data.checklistId),principal={userId:owner.user!.id};
     const call=(operation:string,args:Record<string,unknown>)=>h!.runtime.service.execute(operation,args,principal) as Promise<any>;
-    const before=await call('kanvas.tasklist.read',{sessionId:session,taskListId}),displayBefore=(await owner.detail(session)).displays;
-    await expect(call('kanvas.tasklist.update',{sessionId:session,taskListId,requestId:'invalid-check',chek:[1]})).rejects.toMatchObject({code:'INVALID_ARGUMENT'});
-    expect(await call('kanvas.tasklist.read',{sessionId:session,taskListId})).toEqual(before);
+    const before=await call('kanvas.checklist.read',{sessionId:session,checklistId}),displayBefore=(await owner.detail(session)).displays;
+    await expect(call('kanvas.checklist.update',{sessionId:session,checklistId,requestId:'invalid-check',chek:[1]})).rejects.toMatchObject({code:'INVALID_ARGUMENT'});
+    expect(await call('kanvas.checklist.read',{sessionId:session,checklistId})).toEqual(before);
     const stable=(displays:typeof displayBefore)=>displays.map(({serverNow: _clock,...display}:any)=>display);
     expect(stable((await owner.detail(session)).displays)).toEqual(stable(displayBefore));
   });

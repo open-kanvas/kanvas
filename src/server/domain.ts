@@ -8,7 +8,7 @@ import {Friction,type FrictionCall} from './friction.js';
 import {Agents} from './agents.js';
 import {sessionCaptureLimit} from './usage-limits.js';
 import {SessionUploads} from './session-uploads.js';
-import {TaskLists} from './task-lists.js';
+import {Checklists} from './checklists.js';
 import {MonitorStreams} from './monitor-streams.js';
 import {MessageBoard} from './message-board.js';
 import {Pickers} from './pickers.js';
@@ -38,7 +38,6 @@ import {AgentGuidance} from './agent-guidance.js';
 import {SessionPush,type PushOptions} from './push.js';
 import {FrontendDiagnostics} from './frontend-diagnostics.js';
 import {Flashcards} from './flashcards.js';
-import {Checklists} from './checklists.js';
 import {ClientCapture} from './client-capture.js';
 import {Archive} from './archive.js';
 import {accountUsageLimits,sessionUsageLimits} from './usage-limits.js';
@@ -148,10 +147,9 @@ export class KanvasService implements McpService {
     readonly diagnostics: FrontendDiagnostics;
     readonly flashcards: Flashcards;
     readonly guidance: AgentGuidance;
-    readonly checklists: Checklists;
     readonly friction: Friction;
     readonly agents: Agents;
-    readonly taskLists: TaskLists;
+    readonly checklists: Checklists;
     readonly sessionUploads: SessionUploads;
     readonly monitorStreams: MonitorStreams;
     readonly board: MessageBoard;
@@ -198,11 +196,10 @@ export class KanvasService implements McpService {
         this.diagnostics = new FrontendDiagnostics(this);
         this.flashcards = new Flashcards(this);
         this.guidance = new AgentGuidance(this);
-        this.checklists = new Checklists(this);
         this.friction = new Friction(this);
         this.friction.start();
         this.agents = new Agents(this);
-        this.taskLists = new TaskLists(this);
+        this.checklists = new Checklists(this);
         this.sessionUploads = new SessionUploads(this);
         this.monitorStreams = new MonitorStreams(this);
         this.monitorStreams.start();
@@ -1051,6 +1048,7 @@ export class KanvasService implements McpService {
             if (retry) return { ...await this.publicDisplay(display, principal), updateId: retry.id, requestId, displayDelivery: display.delivery, displayRevisions: retry.revisions };
             this.assertRevision(expectedRevision, display.revision);
             if (display.held) throw new AppError('DISPLAY_HELD', 'Release the display hold before editing its content.', 409);
+            if(display.view?.template==='checklist')throw new InputError([{path:'data',problem:'Use kanvas.checklist.update to change named checklist items.'}]);
             if (!display.view) throw new InputError([{ path: 'displayId', problem: 'This display has no current view. Publish a complete view first.' }]);
             const view = await this.verifyView(principal, sessionId, { ...display.view, data });
             await this.history.ensure(display);
@@ -1659,23 +1657,6 @@ export class KanvasService implements McpService {
             else if (value.kind === 'drafting.select' && leaf.template === 'drafting') {
                 response = draftingSelectionFeedback(display.view!, value);
             }
-            else if (value.kind === 'checklist.toggle' && leaf.template === 'checklist') {
-                const toggle = z.object({ kind: z.literal('checklist.toggle'), itemId: z.string().min(1).max(128), checked: z.boolean() }).strict().parse(value);
-                // A narrow checkbox intent can rebase onto the latest document without
-                // resubmitting stale sibling items. Full-data edits still require CAS.
-                const latest = await this.checklists.latestView(sessionId, leaf), items = structuredClone(latest.data.items) as {
-                    id: string;
-                    checked: boolean;
-                }[], item = items.find(item => item.id === toggle.itemId);
-                if (item) {
-                    item.checked = toggle.checked;
-                    response = { itemId: item.id, checked: item.checked };
-                }
-                else
-                    response = { itemId: toggle.itemId, applied: false, reason: 'Item was removed; the latest saved checklist is now shown.' };
-                const updated = { ...latest, data: { ...latest.data, items } };
-                nextView = display.view!.template === 'presentation' ? { ...display.view!, data: { ...display.view!.data, slides: (display.view!.data.slides as ViewSpec[]).map((slide, index) => index === Number(display.view!.data.index ?? 0) ? updated : slide) } } : updated;
-            }
             else if (value.kind === 'planner.review' && leaf.template === 'planner') {
                 const decision = z.object({ kind: z.literal('planner.review'), proposalId: z.string().min(1).max(128), decision: z.enum(['accept', 'reject', 'change']), comment: z.string().max(500).optional() }).strict().parse(value);
                 const data = plannerDataSchema.parse(leaf.data), proposal = required(data.proposals.find(entry => entry.id === decision.proposalId), 'This proposal is no longer pending.');
@@ -2091,9 +2072,9 @@ export class KanvasService implements McpService {
             case "kanvas.friction.read": return this.friction.read(principal, a);
             case "kanvas.agents.read": return this.agents.read(principal, a);
             case "kanvas.agents.revoke": return this.agents.revoke(principal, a);
-            case "kanvas.tasklist.read": return this.taskLists.read(principal, a);
-            case "kanvas.tasklist.update": return this.taskLists.update(principal, a);
-            case "kanvas.tasklist.show": return this.taskLists.show(principal, a);
+            case "kanvas.checklist.read": return this.checklists.read(principal, a);
+            case "kanvas.checklist.update": return this.checklists.update(principal, a);
+            case "kanvas.checklist.show": return this.checklists.show(principal, a);
             case "kanvas.board.post": return this.board.post(principal, a);
             case "kanvas.board.read": return this.board.read(principal, a);
             case "kanvas.board.overview": return this.board.overview(principal, a);
@@ -2125,9 +2106,6 @@ export class KanvasService implements McpService {
             case "kanvas.flashcards.read": return this.flashcards.read(principal, a);
             case "kanvas.flashcards.control": return this.flashcards.control(principal, a);
             case "kanvas.flashcards.show": return this.flashcards.show(principal, a);
-            case "kanvas.checklist.read": return this.checklists.read(principal, a);
-            case "kanvas.checklist.update": return this.checklists.update(principal, a);
-            case "kanvas.checklist.show": return this.checklists.show(principal, a);
             case "kanvas.account.details": return await this.accountDetails(principal);
             case "kanvas.profile.read": return (await this.accounts.profile(principal));
             case "kanvas.profile.update": return (await this.accounts.updateProfile(principal, a));

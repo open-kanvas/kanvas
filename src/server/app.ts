@@ -290,7 +290,7 @@ export async function createApp(options: AppOptions = {}) {
     app.post('/api/sessions/:id/displays/:displayId/selection', operation("kanvas.selection.set", displayArgs));
     const tiles = mapConfig();
     app.post('/api/sessions/:sessionId/displays/:displayId/uploads',async(req,res)=>send(res,await service.sessionUploads.upload(await browser(req),String(req.params.sessionId),String(req.params.displayId),req.body),201));
-    app.get('/api/sessions/:sessionId/displays/:displayId/task-items/:itemId',async(req,res)=>send(res,await service.taskLists.displayItem(await browser(req),String(req.params.sessionId),String(req.params.displayId),String(req.params.itemId))));
+    app.get('/api/sessions/:sessionId/displays/:displayId/checklist-items/:itemId',async(req,res)=>send(res,await service.checklists.displayItem(await browser(req),String(req.params.sessionId),String(req.params.displayId),String(req.params.itemId))));
     app.get('/api/map/config', (_req, res) => res.json({ data: tiles }));
     app.get('/healthz', (_req, res) => res.json({ status: 'ok', version: KANVAS_VERSION, mcpProfile: 'discovery' }));
     app.get('/readyz', async (_req, res) => {
@@ -345,7 +345,7 @@ export async function createApp(options: AppOptions = {}) {
         res.set({ 'Content-Type': media.mimeType, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).send(Buffer.from(row.bytes));
     });
     app.get('/api/account/details', operation("kanvas.account.details"));
-    const checklistPage = (req: Request) => z.strictObject({ offset: z.coerce.number().int().min(0).max(1000).optional(), limit: z.coerce.number().int().min(1).max(100).optional() }).parse(req.query);
+    const checklistPage = (req: Request) => z.strictObject({ offset: z.coerce.number().int().min(0).max(200).optional(), limit: z.coerce.number().int().min(1).max(200).optional(), revision:z.coerce.number().int().nonnegative().optional(), item:z.string().min(1).max(128).optional() }).parse(req.query);
     app.get('/api/sessions/:id/checklists', operation("kanvas.checklist.read", req => ({ ...sessionArgs(req), ...checklistPage(req) })));
     app.get('/api/sessions/:id/checklists/:checklistId', operation("kanvas.checklist.read", req => ({ ...sessionArgs(req), ...checklistPage(req), checklistId: String(req.params.checklistId) })));
     app.patch('/api/sessions/:id/checklists/:checklistId', operation("kanvas.checklist.update", req => ({ ...sessionArgs(req), checklistId: String(req.params.checklistId) })));

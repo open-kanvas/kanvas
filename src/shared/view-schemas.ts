@@ -21,7 +21,7 @@ import {viewFormatSchema} from './regional.js';
 import {galleryDataSchema,boardBackgroundSchema} from './image-gallery.js';
 import {scoreboardDataSchema,standingsDataSchema,toolLogDataSchema} from './event-views.js';
 import {jsonDataSchema,topologyDataSchema} from './connection-views.js';
-import {taskListDataSchema} from './task-list.js';
+import {checklistDataSchema} from './checklist.js';
 import {colourDataSchema} from './colour.js';
 import {iconPickerDataSchema,fontPickerDataSchema} from './pickers.js';
 import {toolCallDetailsDataSchema} from './tool-call-details.js';
@@ -131,7 +131,6 @@ export const comparisonDataSchema = z.object({
   for (const item of data.items) if (Object.keys(item.values).some((key) => !data.criteria.includes(key)) || data.criteria.some((key) => !(key in item.values))) ctx.addIssue({ code: 'custom', message: 'All alternatives must use the same criteria' });
 });
 const uniqueIds = <T extends { id: string }>(values: T[]) => new Set(values.map((v) => v.id)).size === values.length;
-export const checklistDataSchema = z.object({ checklistId:identifier.optional().describe('Server-managed persistent checklist identity. Keep it to update the same checklist; omit to create a new checklist.'),checklistRevision:z.number().int().nonnegative().optional().describe('Current document revision. Stale copies cannot overwrite a newer checklist.'), highlight:identifier.optional().describe('ID of the one item to mark as current.'), items: z.array(z.object({ id: identifier, text: z.string().min(1).max(1000), checked: z.boolean().default(false), detail: short.optional() }).strict()).max(100).refine(uniqueIds, 'Checklist IDs must be unique') }).strict().refine(data=>!data.highlight||data.items.some(item=>item.id===data.highlight),{path:['highlight'],message:'highlight must be the id of an item in this checklist.'});
 const coordinates = z.object({ lat: finite.min(-90).max(90), lng: finite.min(-180).max(180) }).strict();
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const geometry = z.object({ name: short.optional(), coordinates: z.array(coordinates).min(2).max(5000), color: color.optional() }).strict();
@@ -258,7 +257,7 @@ export const actionSchema = z.object({ id: identifier, label, kind: z.enum(['but
   .refine((v) => v.kind !== 'choice' || Boolean(v.options?.length), 'Choice action needs options')
   .meta({ allOf: [{ if: { properties: { kind: { const: 'choice' } }, required: ['kind'] }, then: { required: ['options'] } }] });
 export const codeWorkspaceDataSchema=z.object({files:codeDataSchema.shape.files.unwrap(),activePath:z.string().min(1).max(500),excerpt:codeDataSchema}).strict().refine(v=>v.files.some(f=>f.path===v.activePath&&f.kind==='file'),'Active path must name a supplied file.').refine(v=>['code','diff'].includes(v.excerpt.kind),'Workspace excerpt must be code or diff.');
-const base = { theme:z.enum(['light','dark']).optional().describe('Theme for this view only; omission inherits the session. Does not change session settings.'), format: viewFormatSchema.optional().describe('Display-only format overrides; source stays ISO.'), selection: selectionSchema.optional().describe('Agent-controlled filter/sort/highlight; full source is retained. No display filter widgets.'), version: z.literal(1).default(1), title: short.optional(), showTitle: z.boolean().optional().describe('Show the stored title on the display only when explicitly true.'), showCaption: z.boolean().optional().describe('Opt in to supporting captions on the display; content remains stored when hidden.'), showControls: z.boolean().optional().describe('Default off for every template. Opt in to utility controls such as chart data; tables have no filter/sort/reset widgets. Intrinsic responses and navigation remain available.'), actions: z.array(actionSchema).max(8).refine(uniqueIds, 'Action IDs must be unique').optional() };
+const base = { theme:z.enum(['light','dark']).optional().describe('Theme for this view only; omission inherits the session. Does not change session settings.'), format: viewFormatSchema.optional().describe('Display-only format overrides; source stays ISO.'), selection: selectionSchema.optional().describe('Agent-controlled filter/sort/highlight; full source is retained. No display filter widgets.'), version: z.literal(1).default(1), title: short.optional(), showTitle: z.boolean().optional().describe('Override the inherited title preference for this view (true or false). Leave unset unless the person asks. Built-in default: on.'), showCaption: z.boolean().optional().describe('Override the inherited caption preference for this view. Leave unset unless asked; built-in default off. Hidden content remains stored.'), showControls: z.boolean().optional().describe('Override inherited utility controls for this view. Leave unset unless asked; built-in default off. Controls include chart data; tables have no filter/sort/reset widgets. Intrinsic responses and navigation remain available.'), actions: z.array(actionSchema).max(8).refine(uniqueIds, 'Action IDs must be unique').optional() };
 export const leafViewSchema = z.discriminatedUnion('template', [
   z.object({...base,template:z.literal('database-schema'),data:databaseSchemaDataSchema}).strict(),
   z.object({...base,template:z.literal('sing-along'),data:venueSchemas['sing-along']}).strict(),
@@ -276,7 +275,7 @@ export const leafViewSchema = z.discriminatedUnion('template', [
   z.object({...base,template:z.literal('kanban'),data:venueSchemas['kanban']}).strict(),
   z.object({...base,template:z.literal('account-template'),data:customViewSchema}).strict(),
   z.object({...base,template:z.literal('json'),data:jsonDataSchema}).strict(),
-  z.object({...base,template:z.literal('task-list'),data:taskListDataSchema}).strict(),
+  z.object({...base,template:z.literal('checklist'),data:checklistDataSchema}).strict(),
   z.object({...base,template:z.literal('colour'),data:colourDataSchema}).strict(),
   z.object({...base,template:z.literal('icon-picker'),data:iconPickerDataSchema}).strict(),
   z.object({...base,template:z.literal('font-picker'),data:fontPickerDataSchema}).strict(),
@@ -314,7 +313,6 @@ export const leafViewSchema = z.discriminatedUnion('template', [
   z.object({ ...base, template: z.literal('list'), data: listDataSchema }).strict(),
   z.object({ ...base, template: z.literal('comparison'), data: comparisonDataSchema }).strict(),
   z.object({ ...base, template: z.literal('flashcards'), data: flashcardDataSchema }).strict(),
-  z.object({ ...base, template: z.literal('checklist'), data: checklistDataSchema }).strict(),
   z.object({ ...base, template: z.literal('map'), data: mapDataSchema }).strict(),
   z.object({ ...base, template: z.literal('code'), data: codeDataSchema }).strict(),
   z.object({ ...base, template: z.literal('image-gallery'), data: galleryDataSchema }).strict(),

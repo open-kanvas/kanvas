@@ -146,18 +146,18 @@ describe('revisioned collaboration and independent screens', () => {
   it('accepts exactly one concurrent shared edit and rejects stale overwrite', async () => {
     const owner = await h.account(), editor = await h.account(), session = await owner.session(), display = await owner.display(session.id);
     success(await owner.request('POST', `/api/sessions/${session.id}/members`, { username: editor.user!.username, role: 'editor' }));
-    const view: ViewSpec = { version: 1, template: 'checklist', data: { items: [{ id: 'check', text: 'Confirm evidence', checked: false }] } };
+    const view: ViewSpec = fact('Confirm evidence');
     const seeded = await owner.submit(session.id, [display.id], view), revision = seeded.detail.displays[0].revision;
     const changes = [
-      { items: [{ id: 'check', text: 'Owner edit', checked: true }] },
-      { items: [{ id: 'check', text: 'Collaborator edit', checked: false }] },
+      {text:'Owner edit'},
+      {text:'Collaborator edit'},
     ];
     const responses = await Promise.all([owner, editor].map((browser, index) => browser.request('PATCH', `/api/sessions/${session.id}/displays/${display.id}/view`, { expectedRevision: revision, data: changes[index] })));
     expect(responses.filter(result => result.status >= 200 && result.status < 300)).toHaveLength(1);
     expect(responses.filter(result => result.status === 409)).toHaveLength(1);
     const winner = responses.findIndex(result => result.status < 300);
     const current = (await owner.detail(session.id)).displays[0];
-    expect(current.view?.data.items).toEqual(changes[winner].items);
+    expect(current.view?.data.text).toEqual(changes[winner].text);
     expect(current.revision).toBeGreaterThan(revision);
     denied(await owner.request('PATCH', `/api/sessions/${session.id}/displays/${display.id}/view`, { expectedRevision: revision, data: view.data }), [409]);
   });

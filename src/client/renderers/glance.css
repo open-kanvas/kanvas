@@ -37,7 +37,7 @@
 .render-surface:not(.is-preview)>.view-heading h1{font-size:clamp(1.25rem,2.5cqw,2.3rem);line-height:1.3;letter-spacing:-.025em}
 .render-surface:not(.is-preview) .content-eyebrow:not(.is-preview *){font-size:clamp(1rem,1.5cqw,1.2rem);letter-spacing:.05em;text-transform:none}
 .render-surface:not(.is-preview) :is(.content-summary,.source-identity,.document-location,.chart-legend,.chart-readout,.table-toolbar>span,.table-pages,.image-grid figcaption,.video-content figcaption,.code-toolbar,.code-toolbar button,.notification-meta,.transcription-heading,.transcript-meta,.schedule-heading,.action-status,.media-readiness,.inline-error):not(.is-preview *){font-size:1rem;line-height:1.5}
-.render-surface:not(.is-preview) :is(.translated-label,.checklist-summary,.checklist-content li>div>p,.number-comparison,.notification-item p):not(.is-preview *){font-size:clamp(1rem,1.7cqw,1.4rem);line-height:1.5}
+.render-surface:not(.is-preview) :is(.translated-label,.number-comparison,.notification-item p):not(.is-preview *){font-size:clamp(1rem,1.7cqw,1.4rem);line-height:1.5}
 .render-surface:not(.is-preview) :is(.view-actions>button,.view-actions form>button,.view-actions fieldset button,.view-actions input,.view-actions legend,.quiet-control,.table-pages button,.gallery-controls button):not(.is-preview *){font-size:1rem;min-height:44px}
 .render-surface:not(.is-preview) .table-content table:not(.is-preview *){font-size:clamp(1rem,1.5cqw,1.4rem)}
 .render-surface:not(.is-preview) .table-content th button:not(.is-preview *){font-size:1em;min-height:44px}
@@ -66,7 +66,7 @@
 .render-surface:not(.is-preview) .health-grid article:not(.is-preview *){display:flex;flex-direction:column;justify-content:center;gap:16px;min-height:230px}
 .render-surface:not(.is-preview) .health-grid strong:not(.is-preview *){font-size:clamp(1.5rem,3cqw,2.5rem);line-height:1.25}
 .render-surface:not(.is-preview) .health-grid h2:not(.is-preview *){font-size:clamp(1.25rem,2cqw,1.75rem)}
-.render-surface:not(.is-preview) :is(.leaflet-tooltip,.source-domain,.web-trust-label,.overview-card-caption>span,.overview-card-caption>time,.checklist-summary>span,.line-number):not(.is-preview *){font-size:1rem;line-height:1.5}
+.render-surface:not(.is-preview) :is(.leaflet-tooltip,.source-domain,.web-trust-label,.overview-card-caption>span,.overview-card-caption>time,.line-number):not(.is-preview *){font-size:1rem;line-height:1.5}
 
 /* Secondary supplied details stay available, without competing with the focal content. */
 .supplementary-details{width:100%;max-width:100%;font-size:clamp(1rem,1.6cqw,1.35rem);line-height:1.6}

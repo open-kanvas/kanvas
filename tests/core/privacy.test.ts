@@ -19,7 +19,6 @@ import { rawEvent } from '../../src/server/raw-events.js';
 import { eventContext } from '../../src/server/raw-events.js';
 import { denied } from './harness.js';
 import { experienceTools } from '../../src/server/mcp/experience-tools.js';
-import { applyChecklistChanges } from '../../src/server/checklists.js';
 import { checklistTools } from '../../src/server/checklists.js';
 import { CHECKLIST_RETAINED_REVISIONS } from '../../src/server/checklists.js';
 import { safeError } from '../../src/server/mcp/results.js';

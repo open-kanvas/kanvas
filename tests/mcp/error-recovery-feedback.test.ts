@@ -7,8 +7,8 @@ describe('f1ffebf8 transport validation recovery',()=>{
  it.each(['modern','legacy'] as const)('%s reports safe typo paths, correct route fields, overview and no mutation',async era=>{
   const h=await harness();running.push(h);const {client}=await h[era](h.service.issue('owner'));
   for(const [operation,args,key,field] of [
-   ['kanvas.tasklist.read',{sessionId:'alpha',taskListId:'private-list',itm:3},'itm','item'],
-   ['kanvas.tasklist.update',{sessionId:'alpha',taskListId:'private-list',requestId:'private-request',chek:[4]},'chek','check'],
+   ['kanvas.checklist.read',{sessionId:'alpha',checklistId:'private-list',itm:3},'itm','item'],
+   ['kanvas.checklist.update',{sessionId:'alpha',checklistId:'private-list',requestId:'private-request',chek:[4]},'chek','check'],
   ] as const){
    const response=await client.callTool({name:'kanvas_call',arguments:{operationId:operation,arguments:args}});
    expect(response.isError).toBe(true);const body=response.structuredContent as any;
@@ -17,7 +17,7 @@ describe('f1ffebf8 transport validation recovery',()=>{
    expect(JSON.stringify(response)).not.toMatch(/private-list|private-request/);
   }
   for(const wrapped of [false,true]){
-   const input={catalog:'operations',action:'get',id:'kanvas.tasklist.read',examples:true,extraUnsupported:true};
+   const input={catalog:'operations',action:'get',id:'kanvas.checklist.read',examples:true,extraUnsupported:true};
    const response=await client.callTool(wrapped?{name:'kanvas_call',arguments:{operationId:'kanvas.discover',arguments:input}}:{name:'kanvas_discover',arguments:input});
    expect(response.isError).toBe(true);const body=response.structuredContent as any;
    expect(body.overview).toBe(pointer);expect(body.error.validateArguments).toBeUndefined();
@@ -25,7 +25,7 @@ describe('f1ffebf8 transport validation recovery',()=>{
    expect(unsupported.allowedFields).toEqual(expect.arrayContaining(['catalog','action','id','examples']));
    expect(unsupported.allowedFields).not.toContain('query');
   }
-  for(const operation of ['kanvas.tasklist.reed','kanvas.tasklist.show']){
+  for(const operation of ['kanvas.checklist.reed','kanvas.checklist.show']){
    const response=await client.callTool({name:'kanvas_call',arguments:{operationId:operation,arguments:{sessionId:'alpha',privateSecret:'do-not-echo'}}});
    expect(response.isError).toBe(true);const body=response.structuredContent as any;expect(body.overview).toBe(pointer);
    expect(body.error.validateTool).toBeUndefined();expect(body.error.validateArguments).toBeUndefined();expect(JSON.stringify(response)).not.toMatch(/do-not-echo|privateSecret/);

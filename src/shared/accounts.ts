@@ -6,6 +6,7 @@ import { STYLE_PRESETS } from './styles.js';
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const revision = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 export const appearanceSchema = z.object({
+  showTitle:z.boolean().optional(), showCaption:z.boolean().optional(), showControls:z.boolean().optional(),
   theme: z.enum(['system', 'light', 'dark']).optional(),
   style: z.enum(STYLE_PRESETS.map(x=>x.id)).optional(),
   accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),

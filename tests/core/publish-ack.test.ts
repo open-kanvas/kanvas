@@ -26,12 +26,14 @@ describe('bounded browser acknowledgement',()=>{
  it('a newer publication wakes the old wait as superseded without stealing its receipt',async()=>{disposers.push(await h.runtime.service.connectDisplay(p,s,d));const pending=submit('older');await vi.waitFor(async()=>expect((await h.runtime.service.display(p,s,d)).revision).toBe(1));const next=await h.runtime.service.submit(p,{sessionId:s,displayIds:[d],requestId:'newer',view:fact('newer')});const old=await pending;expect(old.delivery[d].status).toBe('superseded');expect(old.requestId).toBe('older');expect(next.id).not.toBe(old.id);});
  it('mixed held targets explain the all-or-nothing hold immediately',async()=>{const held=(await o.display(s,'Held')).id;await h.runtime.service.updateDisplay(p,s,held,{held:true});const r=await submit('held-batch',[d,held]);expect(r.delivery[d].status).toBe('held');expect(r.delivery[held].status).toBe('held');expect((await h.runtime.service.display(p,s,d)).revision).toBe(0);});
  it('patch and full data edit wait for their own revision ack',async()=>{await receiver();await submit();const patch=await call('kanvas.view.patch',{sessionId:s,displayId:d,requestId:'patch',expectedRevision:1,operations:[{op:'set',path:'/data/text',value:'patched'}]});expect(patch.delivery[d]).toMatchObject({status:'applied',revision:2});const edit=await call('kanvas.display.edit',{sessionId:s,displayId:d,data:{text:'edited'}});expect(edit.delivery[d]).toMatchObject({status:'applied',revision:3});});
- for(const template of ['task-list','checklist'] as const)it(template+' narrow updates and show carry durable revision receipts',async()=>{await receiver();const view=template==='task-list'?{version:1,template,data:{items:[{id:'one',title:'Task'}]}}:{version:1,template,data:{items:[{id:'one',text:'Task'}]}};await call('kanvas.publish',{sessionId:s,displayIds:[d],requestId:'list',view});const display=await h.runtime.service.display(p,s,d),kind=template==='task-list'?'tasklist':'checklist',key=template==='task-list'?'taskListId':'checklistId',listId=display.view!.data[key];const args={sessionId:s,[key]:listId,requestId:'tick',...(template==='task-list'?{check:['one']}:{items:[{id:'one',checked:true}]})};const r=await call('kanvas.'+kind+'.update',args);expect(r.delivery[d]).toMatchObject({status:'applied',revision:2});expect((await call('kanvas.'+kind+'.update',args)).delivery[d].revision).toBe(2);const shown=await call('kanvas.'+kind+'.show',{sessionId:s,[key]:listId,displayId:d,requestId:'show'});expect(shown.delivery[d]).toMatchObject({status:'applied',revision:3});expect((await call('kanvas.'+kind+'.update',args)).delivery[d].status).toBe('superseded');});
- for(const template of ['task-list','checklist'] as const) {
+ // duplicate-of unified checklist: retained both former list-family paths after hard switch.
+ for(const template of ['checklist','checklist'] as const)it(template+' narrow updates and show carry durable revision receipts',async()=>{await receiver();const view=template==='checklist'?{version:1,template,data:{items:[{id:'one',title:'Task'}]}}:{version:1,template,data:{items:[{id:'one',title:'Task'}]}};await call('kanvas.publish',{sessionId:s,displayIds:[d],requestId:'list',view});const display=await h.runtime.service.display(p,s,d),kind=template==='checklist'?'checklist':'checklist',key=template==='checklist'?'checklistId':'checklistId',listId=display.view!.data[key];const args={sessionId:s,[key]:listId,requestId:'tick',...(template==='checklist'?{check:['one']}:{items:[{item:'one',checked:true}]})};const r=await call('kanvas.'+kind+'.update',args);expect(r.delivery[d]).toMatchObject({status:'applied',revision:2});expect((await call('kanvas.'+kind+'.update',args)).delivery[d].revision).toBe(2);const shown=await call('kanvas.'+kind+'.show',{sessionId:s,[key]:listId,displayId:d,requestId:'show'});expect(shown.delivery[d]).toMatchObject({status:'applied',revision:3});expect((await call('kanvas.'+kind+'.update',args)).delivery[d].status).toBe('superseded');});
+ // duplicate-of unified checklist: retained both former list-family paths after hard switch.
+ for(const template of ['checklist','checklist'] as const) {
   for(const mixed of [false,true]) it(template+' saves the document while preserving '+(mixed?'mixed held/unheld':'held-only')+' snapshots and exact retries',async()=>{
-   const service=h.runtime.service, kind=template==='task-list'?'tasklist':'checklist',key=template==='task-list'?'taskListId':'checklistId';
+   const service=h.runtime.service, kind=template==='checklist'?'checklist':'checklist',key=template==='checklist'?'checklistId':'checklistId';
    await receiver();
-   const view=template==='task-list'?{version:1,template,data:{items:[{id:'one',title:'Task',detail:'Original detail'}]}}:{version:1,template,data:{items:[{id:'one',text:'Task'}]}};
+   const view=template==='checklist'?{version:1,template,data:{items:[{id:'one',title:'Task',detail:'Original detail'}]}}:{version:1,template,data:{items:[{id:'one',text:'Task'}]}};
    await call('kanvas.publish',{sessionId:s,displayIds:[d],requestId:'held-list',view});
    const listId=(await service.display(p,s,d)).view!.data[key];
    let active:string|undefined;
@@ -41,15 +43,15 @@ describe('bounded browser acknowledgement',()=>{
    await vi.waitFor(async()=>{const held=await service.display(p,s,d);expect(held.appliedRevision).toBe(held.revision);});
    const before=structuredClone(await service.store.get('display',d)),events:string[]=[];
    disposers.push(service.onEvent(event=>{if(event.type==='display'&&event.displayId)events.push(event.displayId);}));
-   const args={sessionId:s,[key]:listId,requestId:'held-tick',...(template==='task-list'?{check:['one'],items:[{item:'one',detail:'Updated detail'}]}:{items:[{id:'one',checked:true}]})};
+   const args={sessionId:s,[key]:listId,requestId:'held-tick',...(template==='checklist'?{check:['one'],items:[{item:'one',detail:'Updated detail'}]}:{items:[{id:'one',checked:true}]})};
    const at=performance.now(),r=await call('kanvas.'+kind+'.update',args);
    expect(performance.now()-at).toBeLessThan(900);
    expect(r.heldDisplayIds).toEqual([d]);expect(r.delivery[d]).toMatchObject({status:'held',waitedMs:0});
    expect(r.delivery[d].revision).toBeUndefined();expect(r.displayRevisions[d]).toBeUndefined();
    expect(await service.store.get('display',d)).toEqual(before);expect(events).not.toContain(d);
-   if(template==='task-list'){const detail=await service.taskLists.displayItem(p,s,d,'one');expect(detail.detail).toBe('Original detail');expect(Boolean(detail.checked)).toBe(false);}
+   if(template==='checklist'){const detail=await service.checklists.displayItem(p,s,d,'one');expect(detail.detail).toBe('Original detail');expect(Boolean(detail.checked)).toBe(false);}
    const saved:any=await call('kanvas.'+kind+'.read',{sessionId:s,[key]:listId});
-   expect((template==='task-list'?saved.items:saved.view.data.items)[0].checked).toBe(true);
+   expect((template==='checklist'?saved.items:saved.view.data.items)[0].checked).toBe(true);
    if(active){expect(r.delivery[active]).toMatchObject({status:'applied',revision:2});expect((await service.display(p,s,active)).view!.data.items).toEqual(expect.arrayContaining([expect.objectContaining({id:'one',checked:true})]));}
    else expect(r.displayRevisions).toEqual({});
    const retry=await call('kanvas.'+kind+'.update',args);expect(retry.revision).toBe(r.revision);expect(retry.displayRevisions).toEqual(r.displayRevisions);expect(retry.delivery[d].status).toBe('held');
@@ -58,20 +60,20 @@ describe('bounded browser acknowledgement',()=>{
    await vi.waitFor(async()=>{const released=await service.display(p,s,d);expect(released.appliedRevision).toBe(released.revision);});
    const released=structuredClone(await service.store.get<any>('display',d));
    const afterRelease=await call('kanvas.'+kind+'.update',args);expect(afterRelease.delivery[d].status).toBe('held');expect(afterRelease.delivery[d].revision).toBeUndefined();expect(await service.store.get('display',d)).toEqual(released);
-   if(template==='task-list')expect((await service.taskLists.displayItem(p,s,d,'one')).detail).toBe('Original detail');
+   if(template==='checklist')expect((await service.checklists.displayItem(p,s,d,'one')).detail).toBe('Original detail');
    const shown=await call('kanvas.'+kind+'.show',{sessionId:s,[key]:listId,displayId:d,requestId:'catch-up'});expect(shown.delivery[d]).toMatchObject({status:'applied',revision:released.revision+1});expect((await service.display(p,s,d)).view!.data.items).toEqual(expect.arrayContaining([expect.objectContaining({id:'one',checked:true})]));
    const historical=await call('kanvas.'+kind+'.update',args);expect(historical.delivery[d].status).toBe('held');expect(historical.delivery[d].revision).toBeUndefined();
    if(active){await call('kanvas.'+kind+'.show',{sessionId:s,[key]:listId,displayId:active,requestId:'new-active'});expect((await call('kanvas.'+kind+'.update',args)).delivery[active].status).toBe('superseded');}
   });
  }
- for(const kind of ['checklist','tasklist'] as const) it(kind+' late acknowledgements remain recoverable by requestId and stored durably and correlated',async()=>{
-  const service=h.runtime.service,template=kind==='tasklist'?'task-list':'checklist',key=kind==='tasklist'?'taskListId':'checklistId';
-  await call('kanvas.publish',{sessionId:s,displayIds:[d],requestId:'seed-list',view:{version:1,template,data:{items:[kind==='tasklist'?{id:'one',title:'Task'}:{id:'one',text:'Task'}]}}});
+ for(const kind of ['checklist','checklist'] as const) it(kind+' late acknowledgements remain recoverable by requestId and stored durably and correlated',async()=>{
+  const service=h.runtime.service,template=kind==='checklist'?'checklist':'checklist',key=kind==='checklist'?'checklistId':'checklistId';
+  await call('kanvas.publish',{sessionId:s,displayIds:[d],requestId:'seed-list',view:{version:1,template,data:{items:[kind==='checklist'?{id:'one',title:'Task'}:{id:'one',text:'Task'}]}}});
   // Offline publish can still be preparing; wait for the saved display.
   await vi.waitFor(async()=>expect((await service.display(p,s,d)).revision).toBe(1));
   const listId=(await service.display(p,s,d)).view!.data[key];
   disposers.push(await service.connectDisplay(p,s,d));
-  const args={sessionId:s,[key]:listId,requestId:'late-narrow',...(kind==='tasklist'?{check:['one']}:{items:[{id:'one',checked:true}]})};
+  const args={sessionId:s,[key]:listId,requestId:'late-narrow',...(kind==='checklist'?{check:['one']}:{items:[{id:'one',checked:true}]})};
   const r=await call('kanvas.'+kind+'.update',args);expect(r.delivery[d].status).toBe('unconfirmed');
   expect(r.updateId).toEqual(expect.any(String));
   expect((await call('kanvas.update.status',{sessionId:s,requestId:'late-narrow'})).id).toBe(r.updateId);

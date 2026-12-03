@@ -14,18 +14,17 @@ afterEach(async()=>{await h?.close();});
 async function receiver(userId:string){const session=(await h.runtime.auth.issueBrowser(userId,{cookie:()=>{}} as unknown as Response));return {userId,browserId:session.id};}
 
 describe('live entry and registered-device authority', () => {
-    it('provisions one real home target on signup, leaves recent-session selection deliberate and retires public signup MCP', async () => {
+    it('uses root home without provisioning on signup, leaves recent-session selection deliberate and retires public signup MCP', async () => {
         h = await startHarness({ mcpProfile: "discovery" });
         const a = await h.account(), start = success(await a.request<any>('GET', '/api/start'));
-        expect(start.entry.sessionId).toEqual(expect.any(String));
+        expect(start).not.toHaveProperty('entry');expect(start.homeUrl).toBe(h.runtime.service.publicUrl+'/');
         expect(start.sessions).toEqual([]);
-        const detail = await a.detail(start.entry.sessionId);
-        expect(detail.displays[0].view).toMatchObject({ template: 'overview', data: { scope: 'account' } });
+        expect(await h.runtime.store.list('session')).toHaveLength(0);
         const session = await a.session('An explicitly chosen topic');
         await a.display(session.id);
         const after = success(await a.request<any>('GET', '/api/start'));
         expect(after.sessions[0].name).toBe('An explicitly chosen topic');
-        expect(after.entry).toEqual(start.entry);
+        expect(after.homeUrl).toEqual(start.homeUrl);
         expect((await a.request('POST', '/mcp/signup', {})).status).toBe(410);
         const catalog = listToolDefinitions('discovery');
         expect(catalog).toHaveLength(2);
@@ -57,7 +56,8 @@ describe('live entry and registered-device authority', () => {
         const a = await h.account(), b = await h.account(), p = (await receiver(a.user!.id)), p2 = (await receiver(a.user!.id)), outsider = (await receiver(b.user!.id)), s = await a.session('Device content'), display = await a.display(s.id);
         await a.submit(s.id, [display.id], fact('Retained 1.2300'));
         const service = h.runtime.service, first = (await service.devices.register(p, { installationId: 'computer', name: 'Office PC' }, 'Mozilla/5.0 Chrome/140')), second = (await service.devices.register(p2, { installationId: 'television', name: 'TV' }, 'Mozilla/5.0 Safari/604'));
-        expect(first.home!.displayId).not.toBe(second.home!.displayId);
+        expect(first.id).not.toBe(second.id);expect(first.home.viewerUrl).toBe(service.publicUrl+'/');expect(second.home).toEqual(first.home);
+        const alternative=await a.display(s.id,'Alternative target');
         expect((await service.devices.list(p)).devices).toHaveLength(2);
         expect((await service.devices.list(outsider)).devices).toHaveLength(0);
         const input = { deviceId: first.id, sessionId: s.id, displayId: display.id, expectedVersion: first.version, requestId: randomUUID() };
@@ -69,7 +69,7 @@ describe('live entry and registered-device authority', () => {
         expect(sent.device.command?.status).toBe('pending');
         await vi.waitFor(() => expect(received.at(-1)?.command?.id).toBe(sent.commandId));
         expect((await service.devices.present(p, input)).commandId).toBe(sent.commandId);
-        (await expect((async () => (await service.devices.present(p, { ...input, displayId: second.home!.displayId, sessionId: second.home!.sessionId })))()).rejects.toThrow(/different device command/));
+        (await expect((async () => (await service.devices.present(p, { ...input, displayId: alternative.id, sessionId: s.id })))()).rejects.toThrow(/different device command/));
         (await expect((async () => (await service.devices.present(outsider, input)))()).rejects.toThrow(/unavailable/));
         const current = (await service.display(p, s.id, display.id)), ack = { sessionId: s.id, displayId: display.id, renderedRevision: current.revision, commandId: sent.commandId };
         (await expect((async () => (await service.devices.report(p2, first.id, ack)))()).rejects.toThrow(/Only this device/));
@@ -93,19 +93,20 @@ describe('live entry and registered-device authority', () => {
     it('removes revoked browser authority and never exposes registered devices to session-limited grants', async () => {
         h = await startHarness();
         const a = await h.account(), p = (await receiver(a.user!.id)), service = h.runtime.service, d = (await service.devices.register(p, { installationId: 'revocable' }, 'Mozilla/5.0'));
+        const targetSession=await a.session('Receiver target'),targetDisplay=await a.display(targetSession.id);
         const stream = (await service.devices.stream(p, d.id, () => { }));
         expect((await service.devices.list(p)).devices[0].connected).toBe(true);
         (await h.runtime.store.delete('browser', p.browserId));
-        (await expect((async () => (await service.devices.report(p, d.id, { sessionId: d.home!.sessionId, displayId: d.home!.displayId, renderedRevision: 1 })))()).rejects.toThrow(/Sign in/));
+        (await expect((async () => (await service.devices.report(p, d.id, { sessionId: targetSession.id, displayId: targetDisplay.id, renderedRevision: 1 })))()).rejects.toThrow(/Sign in/));
         const other = (await receiver(a.user!.id));
         expect((await service.devices.list(other)).devices[0].connected).toBe(false);
         stream.close();
-        const limited = (await h.runtime.auth.issueToken(a.user!.id, 'Selected session only', ['read', 'publish'], [d.home!.sessionId]));
+        const limited = (await h.runtime.auth.issueToken(a.user!.id, 'Selected session only', ['read', 'publish'], [targetSession.id]));
         const principal = (await h.runtime.auth.authorize({ get: () => `Bearer ${limited.value}` } as unknown as Request));
         (await expect((async () => (await service.devices.list(principal)))()).rejects.toThrow(/account-wide/));
         (await expect((async () => (await service.devices.rename(principal, { deviceId: d.id, name: 'Not authorized', expectedVersion: d.version })))()).rejects.toThrow(/account-wide/));
-        (await expect((async () => (await service.devices.present(principal, { deviceId: d.id, sessionId: d.home!.sessionId, displayId: d.home!.displayId, expectedVersion: d.version, requestId: randomUUID() })))()).rejects.toThrow(/account-wide/));
-        denied(await (await h.account()).request('POST', `/api/devices/${d.id}/report`, { sessionId: d.home!.sessionId, displayId: d.home!.displayId, renderedRevision: 1 }));
+        (await expect((async () => (await service.devices.present(principal, { deviceId: d.id, sessionId: targetSession.id, displayId: targetDisplay.id, expectedVersion: d.version, requestId: randomUUID() })))()).rejects.toThrow(/account-wide/));
+        denied(await (await h.account()).request('POST', `/api/devices/${d.id}/report`, { sessionId: targetSession.id, displayId: targetDisplay.id, renderedRevision: 1 }));
     });
     it('discards obsolete paint telemetry without an HTTP error or a false receipt, retaining ownership enforcement', async () => {
         h = await startHarness();

@@ -92,9 +92,9 @@ import { isPickerIconUrl } from '../../src/shared/pickers.js';
 import { iconUrl } from '../../src/shared/pickers.js';
 import { iconPickerDataSchema } from '../../src/shared/pickers.js';
 import { fontPickerDataSchema } from '../../src/shared/pickers.js';
-import { projectTasks } from '../../src/shared/task-list.js';
-import { taskCustomColumns } from '../../src/shared/task-list.js';
-import { isBuiltinTaskColumn } from '../../src/shared/task-list.js';
+import { projectTasks } from '../../src/shared/checklist.js';
+import { taskCustomColumns } from '../../src/shared/checklist.js';
+import { isBuiltinTaskColumn } from '../../src/shared/checklist.js';
 import { navigate } from '../../src/shared/navigation.js';
 import { initialNavigation } from '../../src/shared/navigation.js';
 import { textScale } from '../../src/shared/reading.js';
@@ -240,7 +240,7 @@ describe("settings coverage 3", () => {
             expect(serverWebsiteUrl(false)).toBeUndefined();
             expect(serverWebsiteUrl('http://insecure.example')).toBeUndefined();
             expect(serverWebsiteUrl('javascript:alert(1)')).toBeUndefined();
-            expect(KANVAS_VERSION).toBe('0.43.0');
+            expect(KANVAS_VERSION).toBe('0.44.0');
             // Public release identity must agree in server discovery, dependency manifests and the served HTML shell.
             const packageJson = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
             const packageLock = JSON.parse(readFileSync(new URL('../../package-lock.json', import.meta.url), 'utf8'));

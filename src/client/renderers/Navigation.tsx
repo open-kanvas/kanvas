@@ -91,7 +91,7 @@ export function BrowsingProvider({view,sessionId,displayId,revision,config,enabl
   const send=(action:NavigationAction)=>{
     if(!canNavigate)return;
     inputEpoch.current++;
-    let next:NavigationState;try{next=navigate(latest.current.view,latest.current.state,action);}catch(e){setError(errorMessage(e));return;}
+    let next:NavigationState;try{const current=latest.current.view;let projected=current;if(navigationLeaf(current)?.template==='overview'){const retainedCount=(snapshot?.capabilities.pageCount??1)*48;if(current.template==='presentation'){const slides=[...(current.data.slides as ViewSpec[])],index=Number(current.data.index??0);slides[index]={...slides[index],data:{...slides[index].data,retainedCount}};projected={...current,data:{...current.data,slides}};}else projected={...current,data:{...current.data,retainedCount}};}next=navigate(projected,latest.current.state,action);}catch(e){setError(errorMessage(e));return;}
     if(local){latest.current.state=next;setState(next);setError('');return;}
     if(queue.current.length>=40){setError('Wait for the queued navigation to finish.');return;}
     if((snapshot?.version??0)===0&&!busy.current&&latest.current.state.page!==initialNavigation(navigationLeaf(view)).page&&!['page','search','reset'].includes(action.action))queue.current.push({action:{action:'page',page:latest.current.state.page+1},id:requestId(),revision});
@@ -119,7 +119,7 @@ export function BrowsingProvider({view,sessionId,displayId,revision,config,enabl
     // Public readers can page locally without a session-history controller.
     if(!enabled||!canNavigate||(!positional&&!hasPaging))return;
     const excluded=(target:EventTarget|null)=>!(target instanceof HTMLElement)||Boolean(target.closest('input,textarea,select,button,a,[contenteditable="true"],.multi-image-gallery:not(.carousel),.board-surface,.map-surface,[role="tree"],[role="treeitem"],video,iframe,[role="dialog"]'));
-    const step=(direction:-1|1)=>{const caps=navigationCapabilities(latest.current.view,latest.current.state),page=latest.current.state.page;
+    const step=(direction:-1|1)=>{const caps=navigationLeaf(latest.current.view)?.template==='overview'&&snapshot?snapshot.capabilities:navigationCapabilities(latest.current.view,latest.current.state),page=latest.current.state.page;
       if(caps.paging&&(direction<0?page>0:page+1<caps.pageCount))sendRef.current({action:'page',direction:direction<0?'previous':'next'});
       else if(![...handlers.current].some(handler=>handler(direction)))positionalRef.current?.step(direction);
     };
@@ -136,7 +136,7 @@ export function BrowsingProvider({view,sessionId,displayId,revision,config,enabl
     };
     window.addEventListener('keydown',key);const el=root.current;el?.addEventListener('touchstart',touchStart,{passive:true});el?.addEventListener('touchend',touchEnd,{passive:false});
     return()=>{window.removeEventListener('keydown',key);el?.removeEventListener('touchstart',touchStart);el?.removeEventListener('touchend',touchEnd);};
-  },[enabled,canNavigate,Boolean(positional),hasPaging]);
+  },[enabled,canNavigate,Boolean(positional),hasPaging,snapshot?.capabilities.pageCount]);
 
   useEffect(()=>{const el=root.current;if(!el||!enabled)return;let timer:ReturnType<typeof setTimeout>|undefined;
     const scroll=(event:Event)=>{if((event.target as HTMLElement)?.dataset.readingAuto==='true')return;
@@ -155,7 +155,7 @@ export function BrowsingProvider({view,sessionId,displayId,revision,config,enabl
       const scrollKey=JSON.stringify([state.scroll,state.page,snapshot?.commandId]);
       // Only this revision's navigation can move a retained reader. An old
       // request may still be draining while the new revision starts at defaults.
-      if(caps.scroll&&!nativeScrollPending.current&&scroll.dataset.readingAuto!=='true'&&scrollKey!==lastScroll.current&&((snapshot?.revision===revision&&snapshot.version>0)||(busy.current&&pendingRevision.current===revision)||local)){const x=state.scroll.x*Math.max(0,scroll.scrollWidth-scroll.clientWidth),y=state.scroll.y*Math.max(0,scroll.scrollHeight-scroll.clientHeight);if(Math.abs(scroll.scrollLeft-x)>1||Math.abs(scroll.scrollTop-y)>1){suppress.current=Date.now()+150;scroll.scrollLeft=x;scroll.scrollTop=y;}}
+      if(caps.scroll&&!nativeScrollPending.current&&scroll.dataset.readingAuto!=='true'&&scrollKey!==lastScroll.current&&((snapshot?.revision===revision&&snapshot.version>0)||(busy.current&&pendingRevision.current===revision)||local)){const x=state.scroll.x*Math.max(0,scroll.scrollWidth-scroll.clientWidth),y=state.scroll.y*Math.max(0,scroll.scrollHeight-scroll.clientHeight);if(snapshot?.action==='scroll'||snapshot?.action==='page')scroll.dispatchEvent(new Event('kanvas-explicit-scroll'));if(Math.abs(scroll.scrollLeft-x)>1||Math.abs(scroll.scrollTop-y)>1){suppress.current=Date.now()+150;scroll.scrollLeft=x;scroll.scrollTop=y;}}
       lastScroll.current=scrollKey;
       const ranges=caps.search?textRanges(el,state.query):[],highlights=caps.highlight?textRanges(el,state.highlight):[];
       const css=CSS as typeof CSS&{highlights?:Map<string,unknown>},HighlightClass=(globalThis as unknown as {Highlight?:new(...ranges:Range[])=>unknown}).Highlight;

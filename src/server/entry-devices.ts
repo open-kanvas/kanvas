@@ -33,35 +33,8 @@ export class EntryDevices {
             throw new AppError('FORBIDDEN', 'An account-wide grant is required for registered devices.', 403);
     }
     async isEntrySession(sessionId: string) { return (await this.service.store.list<Entry>('account-entry')).some(e => e.sessionId === sessionId); }
-    async existing(p: AuthPrincipal) { (await this.account(p)); const e = (await this.service.store.get<Entry>('account-entry', p.userId)); if (!e)
-        return null; try {
-        (await this.service.display(p, e.sessionId, e.displayId));
-        return this.target(e.sessionId, e.displayId);
-    }
-    catch {
-        return null;
-    } }
+    async existing(p: AuthPrincipal) { await this.account(p); return {viewerUrl: this.service.publicUrl + '/'}; }
     private target(sessionId: string, displayId: string) { return { sessionId, displayId, viewerUrl: `${this.service.publicUrl}/view/${sessionId}/${displayId}` }; }
-    async provision(p: AuthPrincipal): Promise<Awaited<Entry>> {
-        return this.service.store.atomic(async () => {
-            (await this.account(p, true));
-            const prior = (await this.service.store.get<Entry>('account-entry', p.userId));
-            if (prior) {
-                try {
-                    (await this.service.display(p, prior.sessionId, prior.displayId, 'editor'));
-                    return prior;
-                }
-                catch { /* Ended/deleted home can be explicitly recreated. */ }
-            }
-            return (await this.service.store.transaction(async () => {
-                const session = (await this.service.createSession(p, 'Home')), display = (await this.service.createDisplay(p, session.id, { name: 'Home', width: 1280, height: 800 }));
-                const entry = { id: p.userId, sessionId: session.id, displayId: display.id };
-                (await this.service.store.put('account-entry', entry));
-                (await this.service.publishHome(p, session.id, display.id));
-                return entry;
-            }));
-        });
-    }
     private async device(p: AuthPrincipal, deviceId: string, write = false) { (await this.account(p, write)); const d = (await this.service.store.get<Device>('registered-device', deviceId)); if (!d || d.ownerId !== p.userId)
         throw new AppError('NOT_FOUND', 'This registered device is unavailable.', 404); return d; }
     private async receiver(p: AuthPrincipal, deviceId: string) { if (p.receiverDeviceId) {
@@ -89,7 +62,7 @@ export class EntryDevices {
     private async public(d: Device) {
         const command = d.command ? { ...d.command, status: (await this.windows.commandSuperseded(d.command)) ? 'superseded' : d.command.status === 'pending' && d.command.expiresAt <= Date.now() ? 'expired' : d.command.status } : undefined;
         const windows = (await this.windows.listForDevice(d));
-        return { locked: await this.service.privacy.locked(d.id), id: d.id, name: d.name, location: d.location, role: d.role, tags: d.tags, defaultSessionId: d.defaultSessionId, version: d.version, context: d.context, windows, connected: (await this.online(d)), lastSeenAt: d.lastSeenAt, ...(!windows.some(w => !w.current || w.current.sessionId !== d.sessionId || w.current.displayId !== d.displayId) && d.sessionId && d.displayId ? { current: this.target(d.sessionId, d.displayId), renderedRevision: d.renderedRevision } : {}), ...(d.homeSessionId && d.homeDisplayId ? { home: this.target(d.homeSessionId, d.homeDisplayId) } : {}), command };
+        return { locked: await this.service.privacy.locked(d.id), id: d.id, name: d.name, location: d.location, role: d.role, tags: d.tags, defaultSessionId: d.defaultSessionId, version: d.version, context: d.context, windows, connected: (await this.online(d)), lastSeenAt: d.lastSeenAt, ...(!windows.some(w => !w.current || w.current.sessionId !== d.sessionId || w.current.displayId !== d.displayId) && d.sessionId && d.displayId ? { current: this.target(d.sessionId, d.displayId), renderedRevision: d.renderedRevision } : {}), home: {viewerUrl: this.service.publicUrl + '/'}, command };
     }
     async register(p: AuthPrincipal, raw: unknown, userAgent: string) {
         return this.service.store.atomic(async () => {
@@ -117,23 +90,11 @@ export class EntryDevices {
                 const context = browserContext(userAgent), stamp = now();
                 const d: Device = { id: id(), ownerId: p.userId, installation, browserId: p.browserId!, name: a.name ?? `${context.device} · ${context.browser}`, context, version: 0, createdAt: stamp, lastSeenAt: stamp };
                 // Idle account windows must be connectable even at the session quota.
-                // /start still provisions its existing Home workflow; root/console do not.
-                if (a.provisionHome)
-                    await this.ensureHome(p, d, a.name);
+                // Home is root; never provision an account-entry session.
                 await this.service.store.put('registered-device', d);
                 return await this.public(d);
             }));
         });
-    }
-    private async ensureHome(p: AuthPrincipal, d: Device, homeName?: string) {
-        if (d.homeSessionId && d.homeDisplayId)
-            return this.target(d.homeSessionId, d.homeDisplayId);
-        const entry = await this.provision(p), owned = (await this.service.store.list<Device>('registered-device')).filter(item => item.ownerId === p.userId);
-        const display = owned.some(item => item.id !== d.id && item.homeDisplayId === entry.displayId) ? await this.service.createDisplay(p, entry.sessionId, { name: homeName ?? `${d.context.device} home`, width: 1280, height: 800 }) : await this.service.publicDisplay(await this.service.display(p, entry.sessionId, entry.displayId));
-        d.homeSessionId = entry.sessionId;
-        d.homeDisplayId = display.id;
-        await this.service.publishHome(p, entry.sessionId, display.id);
-        return this.target(entry.sessionId, display.id);
     }
     async open(p: AuthPrincipal, deviceId: string) {
         return this.service.store.atomic(async () => this.service.store.transaction(async () => {
@@ -148,11 +109,7 @@ export class EntryDevices {
                     return this.target(d.defaultSessionId, displays[0].id);
                 }
             }
-            const hadHome = Boolean(d.homeSessionId && d.homeDisplayId), target = await this.ensureHome(p, d);
-            if (hadHome)
-                await this.service.publishHome(p, target.sessionId, target.displayId);
-            await this.service.store.put('registered-device', d);
-            return target;
+            return {viewerUrl: this.service.publicUrl + '/'};
         }));
     }
     async list(p: AuthPrincipal) { (await this.account(p)); return { devices: (await asyncMap((await this.service.store.list<Device>('registered-device')).filter(d => d.ownerId === p.userId), async (d) => (await this.public(d)))), note: 'Connected means an authenticated receiver stream is open. Pending targeting is not a painted-display acknowledgement.' }; }

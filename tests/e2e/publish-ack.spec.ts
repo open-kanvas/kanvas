@@ -15,8 +15,8 @@ test('publish, patch and narrow task updates return actual browser acknowledgeme
   await expect(viewer.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision','1');
   const patch=await call('kanvas.view.patch',{sessionId,displayId,requestId:'ack-patch',expectedRevision:1,operations:[{op:'set',path:'/data/text',value:'Confirmed patch'}]});
   expect(patch.data.delivery[displayId]).toMatchObject({status:'applied',revision:2});await expect(viewer.locator('.viewer-candidate')).toContainText('Confirmed patch');
-  const tasks=await call('kanvas.publish',{sessionId,displayIds:[displayId],requestId:'ack-tasks',view:{version:1,template:'task-list',data:{items:[{id:'one',title:'Task one'}]}}});expect(tasks.data.delivery[displayId].status).toBe('applied');
-  const lists=await call('kanvas.tasklist.read',{sessionId});const updated=await call('kanvas.tasklist.update',{sessionId,taskListId:lists.data.taskLists[0].id,requestId:'ack-check',check:['one']});
+  const tasks=await call('kanvas.publish',{sessionId,displayIds:[displayId],requestId:'ack-tasks',view:{version:1,template:'checklist',data:{items:[{id:'one',title:'Task one'}]}}});expect(tasks.data.delivery[displayId].status).toBe('applied');
+  const lists=await call('kanvas.checklist.read',{sessionId});const updated=await call('kanvas.checklist.update',{sessionId,checklistId:lists.data.checklists[0].id,requestId:'ack-check',check:['one']});
   expect(updated.data.delivery[displayId].status).toBe('applied');await expect(viewer.locator('tr[data-task-id="one"]')).toHaveClass(/is-done/);
   const status=await call('kanvas.update.status',{sessionId,requestId:'ack-check'});expect(status.data.id).toBe(updated.data.updateId);expect(status.data.delivery[displayId].status).toBe('applied');
   const table=await call('kanvas.publish',{sessionId,displayIds:[displayId],requestId:'nav-table',view:{version:1,template:'table',data:{columns:['Name'],rows:Array.from({length:40},(_,i)=>({Name:'Row '+i})),pageSize:20}}});
@@ -37,12 +37,12 @@ test('publish, patch and narrow task updates return actual browser acknowledgeme
 
   // Delay a real narrow-change acknowledgement beyond the budget, then release
   // that exact browser request. Status/log correlation must recover without republishing.
-  await call('kanvas.publish',{sessionId,displayIds:[displayId],requestId:'late-checklist-seed',view:{version:1,template:'checklist',data:{items:[{id:'late',text:'Late genuine receipt',checked:false}]}}});
+  await call('kanvas.publish',{sessionId,displayIds:[displayId],requestId:'late-checklist-seed',view:{version:1,template:'checklist',data:{items:[{id:'late',title:'Late genuine receipt',checked:false}]}}});
   const checklists=await call('kanvas.checklist.read',{sessionId});
   let releaseAck!:()=>void;const heldAck=new Promise<void>(resolve=>{releaseAck=resolve;});let observedAck=false;
   let ackContinued!:()=>void;const continuedAck=new Promise<void>(resolve=>{ackContinued=resolve;});
   await viewer.route('**/applied',async route=>{observedAck=true;await heldAck;await route.continue();ackContinued();});
-  const late=await call('kanvas.checklist.update',{sessionId,checklistId:checklists.data.checklists[0].id,requestId:'late-checklist',items:[{id:'late',checked:true}]});
+  const late=await call('kanvas.checklist.update',{sessionId,checklistId:checklists.data.checklists[0].id,requestId:'late-checklist',items:[{item:'late',checked:true}]});
   expect(observedAck).toBe(true);expect(late.data.delivery[displayId].status).toBe('unconfirmed');expect(late.data.updateId).toBeTruthy();
   // Finish the held handler before unroute; removing an active route can handle it twice.
   releaseAck();await continuedAck;await viewer.unroute('**/applied');

@@ -62,9 +62,9 @@ import { isPickerIconUrl } from '../../src/shared/pickers.js';
 import { iconUrl } from '../../src/shared/pickers.js';
 import { iconPickerDataSchema } from '../../src/shared/pickers.js';
 import { fontPickerDataSchema } from '../../src/shared/pickers.js';
-import { projectTasks } from '../../src/shared/task-list.js';
-import { taskCustomColumns } from '../../src/shared/task-list.js';
-import { isBuiltinTaskColumn } from '../../src/shared/task-list.js';
+import { projectTasks } from '../../src/shared/checklist.js';
+import { taskCustomColumns } from '../../src/shared/checklist.js';
+import { isBuiltinTaskColumn } from '../../src/shared/checklist.js';
 import { navigate } from '../../src/shared/navigation.js';
 import { initialNavigation } from '../../src/shared/navigation.js';
 import { textScale } from '../../src/shared/reading.js';
@@ -287,7 +287,7 @@ describe("sharing coverage 1", () => {
             denied(await guest.request('DELETE', `/api/shares/${share.id}`));
             expect((await guest.raw('/mcp', { method: 'GET', headers: { accept: 'text/event-stream' } })).status).toBe(401);
         });
-        it('keeps form submission state per guest and permits shared checkbox updates without edit authority', async () => {
+        it('keeps form submission state per guest and rejects saved-checklist changes without edit authority', async () => {
             const display = await publish({ version: 1, template: 'form', data: { fields: [{ id: 'answer', type: 'text', label: 'Private response', required: true }] } });
             const share = await invite(true), first = await approve(share, true), second = await approve(share, true);
             success(await respond(first.guest, { kind: 'form.submit', values: { answer: 'First guest answer' } }, display.revision));
@@ -295,12 +295,12 @@ describe("sharing coverage 1", () => {
             expect((await current(second.guest)).responseState!.form).toEqual({ submitted: false });
             expect((await current()).responseState!.form).toEqual({ submitted: false });
             expect(JSON.stringify(await second.guest.detail(sessionId))).not.toContain('First guest answer');
-            const checklist = await publish({ version: 1, template: 'checklist', data: { items: [{ id: 'item', text: 'Shared task', checked: false }] } });
-            const toggled = success(await respond(first.guest, { kind: 'checklist.toggle', itemId: 'item', checked: true }, checklist.revision));
-            expect(toggled.userId).toBe(first.me.user.id);
-            expect((await current(second.guest)).view!.data.items).toMatchObject([{ id: 'item', checked: true }]);
-            denied(await respond(second.guest, { kind: 'checklist.toggle', itemId: 'item', checked: false }, checklist.revision), [409]);
-            denied(await first.guest.request('PATCH', `${path()}/displays/${displayId}/view`, { expectedRevision: checklist.revision + 1, data: { items: [{ id: 'item', text: 'Unauthorized edit', checked: true }] } }));
+            const checklist=await publish({version:1,template:'checklist',data:{items:[{id:'item',title:'Shared task',checked:false}]}});
+            denied(await respond(first.guest,{kind:'checklist.toggle',itemId:'item',checked:true},checklist.revision),[400]);
+            expect((await current(second.guest)).view!.data.items).toMatchObject([{id:'item',checked:false}]);
+            denied(await first.guest.request('PATCH',path()+'/checklists/'+checklist.view!.data.checklistId,{requestId:'guest-write',check:['item']}));
+            denied(await first.guest.request('PATCH',path()+'/displays/'+displayId+'/view',{expectedRevision:checklist.revision,data:{items:[]}}));
+
         });
         it('revokes one guest independently and cascades invitation revocation to pending requests and active streams', async () => {
             await publish(fact('Revoke me'));

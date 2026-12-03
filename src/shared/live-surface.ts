@@ -1,4 +1,4 @@
-import type { ViewSpec } from './types.js';
+import type { ViewSpec, SessionConfig } from './types.js';
 
 /** Presentation metadata remains stored; none of these flags changes the payload. */
 export interface LiveSurfaceFlags {
@@ -15,15 +15,15 @@ type SurfaceView = ViewSpec & LiveSurfaceFlags;
 
 const nonempty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
-/** Utilities are opt-in, not permissions. Intrinsic response/navigation controls
+/** Inherited display flags are presentation preferences, not permissions. Intrinsic response/navigation controls
  * must still perform their own permission checks and must not use this as a gate.
  * Deck flags apply to slides unless overridden; a deck heading is never repeated
  * as a heading on every slide. */
-export function liveSurfaceOptions(view: SurfaceView, container?: SurfaceView): LiveSurfaceOptions {
+export function liveSurfaceOptions(view: SurfaceView, container?: SurfaceView, config?: Partial<SessionConfig>): LiveSurfaceOptions {
   return {
-    showTitle: view.showTitle === true && nonempty(view.title),
-    showCaption: (view.showCaption ?? container?.showCaption) === true,
-    showControls: (view.showControls ?? container?.showControls) === true,
+    showTitle: (view.showTitle ?? container?.showTitle ?? config?.showTitle ?? true) && nonempty(view.title),
+    showCaption: (view.showCaption ?? container?.showCaption ?? config?.showCaption ?? false),
+    showControls: (view.showControls ?? container?.showControls ?? config?.showControls ?? false),
   };
 }
 
@@ -31,7 +31,7 @@ export type LiveSurfaceMode = 'focus' | 'reading' | 'media' | 'interactive';
 export interface LiveSurfaceLayout { mode: LiveSurfaceMode; fullBleed: boolean }
 
 const mediaTemplates = new Set<string>(['colour','icon-picker','font-picker','welcome','split-screen','traffic-demo','satisfaction','signage','molecule','menu','menu-board','todays-special','opening-hours','back-at','closed-sign','hiring','sale-poster','health-notice','custom-sign','image-gallery','website','iframe', 'image', 'map', 'whiteboard', 'video', 'html', 'weather', 'presentation', 'now-playing']);
-const readingTemplates = new Set<string>(['markdown','monitor-stream','message-board','task-list','tool-call-details','agents','database-schema','keyboard-shortcuts','standings','tool-call-log','email','inbox','chat','cards','bookmarks','tool-inventory','tool-detail','developer','devops','code-workspace','list', 'table', 'comparison', 'code', 'transcription', 'translation', 'schedule', 'timeline', 'itinerary', 'menu', 'leaderboard', 'notifications', 'drafting']);
+const readingTemplates = new Set<string>(['markdown','monitor-stream','message-board','checklist','tool-call-details','agents','database-schema','keyboard-shortcuts','standings','tool-call-log','email','inbox','chat','cards','bookmarks','tool-inventory','tool-detail','developer','devops','code-workspace','list', 'table', 'comparison', 'code', 'transcription', 'translation', 'schedule', 'timeline', 'itinerary', 'menu', 'leaderboard', 'notifications', 'drafting']);
 const interactiveTemplates = new Set<string>(['json', 'session-topology', 'form', 'poll', 'qa', 'overview', 'settings', 'procedure', 'join']);
 
 /** How the session text size reaches a view.

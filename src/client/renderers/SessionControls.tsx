@@ -1,10 +1,10 @@
 import { VisibleOptions } from '../VisibleOptions';
 import { FormattedTime } from './Regional';
-import { AccountOverview } from './AccountOverview';
+import {useNavigation} from './Navigation';
 import { ReadingSettings } from '../ReadingSettings';
 import { RegionalSettings } from '../RegionalSettings';
 import { useMediaResource } from './readiness';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Renderer, type RendererProps } from './Renderer';
 import { api, displayPath, requestId, sessionPath } from '../api';
 import { type ViewSpec, type SessionConfig } from '../../shared/types';
@@ -23,26 +23,30 @@ export function RetainedPreview({card,props,maxHeight,previewPath}:{card:Card;pr
   const height=Math.max(90,Math.min(maxHeight,width*sourceHeight/sourceWidth)),scale=Math.min(width/sourceWidth,height/sourceHeight);
   return <div ref={frame} className="retained-preview" style={{height}} aria-hidden="true" inert>{result?.view?<div style={{width:sourceWidth,height:sourceHeight,left:(width-sourceWidth*scale)/2,top:(height-sourceHeight*scale)/2,transform:`scale(${scale})`}}><Renderer view={result.view} config={result.config} preview editable={false} actionable={false}/></div>:<p>{card.preview}</p>}</div>;
 }
-export function SessionOverview(props:RendererProps){return props.view.data.scope==='account'?<AccountOverview {...props}/>:<RetainedOverview {...props}/>;}
+export function SessionOverview(props:RendererProps){return <RetainedOverview {...props}/>;}
 function RetainedOverview(props:RendererProps){
-  const [cards,setCards]=useState<Card[]>([]),[page,setPage]=useState(0),[loaded,setLoaded]=useState(false),[showMetadata,setShowMetadata]=useState(props.view.data.showMetadata!==false);
-  const auth=useAuth(),task=useTask(),media=useMediaResource(props.preview?'ready':'pending');
+  const [cards,setCards]=useState<Card[]>([]),[page,setPage]=useState(0),[loaded,setLoaded]=useState(false),[showMetadata,setShowMetadata]=useState(props.view.data.showMetadata===true);
+  const navigation=useNavigation(),task=useTask(),media=useMediaResource(props.preview?'ready':'pending');
   const load=async()=>{if(!props.sessionId||!props.displayId)return;const result=await api<{cards:Card[]}>(`${displayPath(props.sessionId,props.displayId)}/overview`);setCards(result.cards);setLoaded(true);};
-  useEffect(()=>setShowMetadata(props.view.data.showMetadata!==false),[props.revision,props.view.data.showMetadata]);
+  useEffect(()=>setShowMetadata(props.view.data.showMetadata===true),[props.revision,props.view.data.showMetadata]);
   useEffect(()=>{if(props.preview)return;void task.run(async()=>{try{await load();}catch(error){media.fail();throw error;}});const timer=setInterval(()=>void load().catch(()=>{}),8000);return()=>clearInterval(timer);},[props.sessionId,props.displayId,props.revision,props.preview]);
   useEffect(()=>{if(loaded)media.ready();},[loaded,media.ready]);
-  const ordered=props.view.data.order==='newest'?[...cards].reverse():cards;
-  const pageCount=Math.max(1,Math.ceil(ordered.length/48)),pageIndex=Math.min(page,pageCount-1),visibleCards=ordered.slice(pageIndex*48,(pageIndex+1)*48),groups=[...new Set(visibleCards.map(c=>c.displayId))];
+  const chronological=props.view.data.order==='newest'?[...cards].reverse():cards;
+  const displayOrder=[...new Set(cards.map(c=>c.displayId))];
+  const ordered=displayOrder.flatMap(id=>chronological.filter(c=>c.displayId===id));
+  const pageCount=Math.max(1,Math.ceil(ordered.length/48)),pageIndex=Math.min(navigation?.state.page??page,pageCount-1),visibleCards=ordered.slice(pageIndex*48,(pageIndex+1)*48),groups=[...new Set(visibleCards.map(c=>c.displayId))];
+  const changePage=(next:number)=>navigation?navigation.send({action:'page',page:next+1}):setPage(next);
   const grid=props.view.data.layout!=='list',previews=props.view.data.showPreviews!==false;
   return <div className="overview-content"><ErrorNotice message={task.error}/>{!cards.length&&<p>{props.preview?'Retained views appear here in an active session.':'No retained views yet.'}</p>}<div data-navigation-scroll>{groups.map(displayId=><section key={displayId} className="retained-overview-group"><h2>{visibleCards.find(c=>c.displayId===displayId)?.displayName}</h2><div data-density={cards.length>24?'dense':cards.length>12?'medium':cards.length>4?'normal':'few'} className={grid?'retained-overview-grid':'overview-list'}>{visibleCards.filter(c=>c.displayId===displayId).map(card=><article key={`${card.displayId}:${card.revision}`} className={card.current?'current':''}>
     {previews&&<RetainedPreview card={card} props={props} maxHeight={grid?(cards.length>24?100:cards.length>12?140:240):140}/>}
-    <div className="overview-card-caption"><h3><span aria-label="View number">{ordered.indexOf(card)+1}.</span> {card.title??`View ${card.revision}`}</h3>{showMetadata&&<><span>{card.displayName} · {card.template}{card.current?' · current':''}</span><time>{<FormattedTime value={card.createdAt}/>}</time></>}</div>
+    <div className="overview-card-caption"><h3><span aria-label="View number">{ordered.indexOf(card)+1}.</span> {card.title??`View ${card.revision}`}</h3>{showMetadata&&<><span>{card.template}{card.current?' · current':''}</span><time>{<FormattedTime value={card.createdAt}/>}</time></>}</div>
     <button className="overview-open" aria-label={`Show ${card.title??`view ${card.revision}`} on ${card.displayName}`} disabled={!props.editable||task.busy} onClick={()=>void task.run(async()=>{await api(`${sessionPath(props.sessionId!)}/navigate`,{method:'POST',body:{displayIds:[card.displayId],requestId:requestId(),expectedRevisions:{[card.displayId]:card.displayRevision},revision:card.revision}});await props.onRefresh?.();await load();})}><span className="sr-only">Show this view →</span></button>
-  </article>)}</div></section>)}</div>{pageCount>1&&<nav aria-label="Overview pages"><button disabled={pageIndex===0} onClick={()=>setPage(pageIndex-1)}>Previous</button><span>Page {pageIndex+1} of {pageCount}</span><button disabled={pageIndex+1===pageCount} onClick={()=>setPage(pageIndex+1)}>Next</button></nav>}{!props.preview&&!auth.viewOnly&&<footer className="overview-account-actions"><a href="/">Home</a><button onClick={()=>void task.run(()=>auth.logout())}>Sign out of this browser</button></footer>}</div>;
+  </article>)}</div></section>)}</div>{pageCount>1&&<nav aria-label="Overview pages"><button disabled={pageIndex===0||navigation?.canNavigate===false} onClick={()=>changePage(pageIndex-1)}>Previous</button><span>Page {pageIndex+1} of {pageCount}</span><button disabled={pageIndex+1===pageCount||navigation?.canNavigate===false} onClick={()=>changePage(pageIndex+1)}>Next</button></nav>}</div>;
 
 }
-const SETTINGS_LABELS:Record<string,string>={style:'Style',theme:'Theme',accent:'Accent color',textSize:'Text size',readingFontSize:'Reading font size',readingWpm:'Reading speed',readingZoom:'Reading zoom',dateFormat:'Date format',timeFormat:'Time format',timeZone:'Time zone',numberLocale:'Number locale',unitSystem:'Weather units'};
+const SETTINGS_LABELS:Record<string,string>={style:'Color',showTitle:'Show titles',showCaption:'Show captions',showControls:'Show controls',theme:'Theme',accent:'Color',textSize:'Text size',readingFontSize:'Reading font size',readingWpm:'Reading speed',readingZoom:'Reading zoom',dateFormat:'Date format',timeFormat:'Time format',timeZone:'Time zone',numberLocale:'Number locale',unitSystem:'Weather units'};
 export function SessionSettings(props:RendererProps){
+ const colorInputId=useId();
  const [draft,setDraft]=useState(props.config),[base,setBase]=useState(props.configRevision??0),[scope,setScope]=useState('session'),[status,setStatus]=useState('');
  const [defaults,setDefaults]=useState<{revision:number;config:SessionConfig}>(),[groups,setGroups]=useState<{id:string;name:string;kind:string;role:string;revision:number;defaults:Partial<SessionConfig>}[]>([]);
  const pending=useRef<Partial<SessionConfig>>({}),[writeEpoch,setWriteEpoch]=useState(0);
@@ -107,11 +111,11 @@ export function SessionSettings(props:RendererProps){
  const selectScope=(next:string)=>{if(writing.current)return;setScope(next);setStatus('');const group=groups.find(g=>g.id===next);setDraft(next==='account'&&defaults?defaults.config:group?mergeConfig(props.config!,group.defaults):props.config);setBase(next==='account'?defaults?.revision??0:group?.revision??props.configRevision??0);};
  return <section className={'surface-settings'+(dimension==='all'?'':' settings-focused')}>
  <header className="surface-settings-heading">{typeof props.view.data.description==='string'&&<p>{props.view.data.description}</p>}
- {props.editable&&props.view.data.allowAccountDefaults!==false?<div className="settings-scope"><VisibleOptions label="Apply to" value={scope} onChange={selectScope} disabled={task.busy} options={[["session","This session"],...(defaults?[["account","All new sessions"]] as const:[]),...groups.map(g=>[g.id,`${g.kind==='team'?'Team':'Organization'}: ${g.name}`] as const)]}/><small>Changes save immediately.</small></div>:<p className="settings-permission">{props.editable?'Changes save immediately.':propose?'Ask your agent, or select an option to request a change.':'View-only screen. Ask your agent to apply changes.'}</p>}</header>
+ {props.editable&&props.view.data.allowAccountDefaults!==false?<div className="settings-scope"><VisibleOptions label="Settings scope" hideLabel value={scope} onChange={selectScope} disabled={task.busy} options={[["session","This session"],...(defaults?[["account","All new sessions"]] as const:[]),...groups.map(g=>[g.id,`${g.kind==='team'?'Team':'Organization'}: ${g.name}`] as const)]}/></div>:!props.editable&&<p className="settings-permission">{propose?'Ask your agent, or select an option to request a change.':'View-only screen. Ask your agent to apply changes.'}</p>}</header>
  <div className="surface-settings-scroll" data-navigation-scroll><fieldset disabled={!canChange} className="settings-sections">
- {(show('style')||show('theme')||show('accent'))&&<section className="settings-section"><h3>Appearance</h3>{show('style')&&<VisibleOptions label="Style preset" defaultValue="ocean" value={draft.style??'ocean'} options={STYLE_PRESETS.map(s=>[s.id,s.name])} colors={Object.fromEntries(STYLE_PRESETS.map(s=>[s.id,s.accent]))} onChange={v=>change({style:v,accent:STYLE_PRESETS.find(s=>s.id===v)!.accent})}/>}
- {show('theme')&&<VisibleOptions label="Theme" defaultValue="dark" value={draft.theme} options={[["dark","Dark"],["light","Light"],["system","Follow device"]]} onChange={v=>change({theme:v as SessionConfig['theme']})}/>}
- {show('accent')&&<Field label="Accent (default: Ocean blue)"><input type="color" value={draft.accent} onChange={e=>change({accent:e.target.value})}/></Field>}</section>}
+ {(show('style')||show('theme')||show('accent'))&&<section className="settings-section"><h3>Appearance</h3>{(show('style')||show('accent'))&&<div className="settings-color"><VisibleOptions label="Color" visual="color" defaultValue="ocean" value={STYLE_PRESETS.find(s=>s.id===draft.style&&s.accent.toLowerCase()===draft.accent.toLowerCase())?.id??'custom'} options={[...STYLE_PRESETS.map(s=>[s.id,s.name] as const),['custom','Custom']]} colors={{...Object.fromEntries(STYLE_PRESETS.map(s=>[s.id,s.accent])),custom:draft.accent}} onChange={v=>{if(v==='custom'){const input=document.getElementById(colorInputId) as HTMLInputElement|null;input?.focus();input?.click();return;}change({style:v,accent:STYLE_PRESETS.find(s=>s.id===v)!.accent});}}/><Field label="Custom color"><input id={colorInputId} type="color" value={draft.accent} onChange={e=>change({accent:e.target.value})}/></Field></div>}
+ {show('theme')&&<VisibleOptions label="Theme" visual="theme" defaultValue="dark" value={draft.theme} options={[["dark","Dark"],["light","Light"],["system","Follow device"]]} onChange={v=>change({theme:v as SessionConfig['theme']})}/>}</section>}
+ {(['showTitle','showCaption','showControls'] as const).filter(show).map(key=><section className="settings-section" key={key}><VisibleOptions label={SETTINGS_LABELS[key]} value={String(draft[key]??(key==='showTitle'))} defaultValue={String(key==='showTitle')} options={[["true","On"],["false","Off"]]} onChange={v=>change({[key]:v==='true'})}/></section>)}
  {['all','textSize','readingFontSize','readingWpm','readingZoom'].includes(dimension)&&<ReadingSettings value={draft} disabled={!canChange} change={change} dimension={dimension}/>}
  {['all','numberLocale','unitSystem','dateFormat','timeFormat','timeZone'].includes(dimension)&&<RegionalSettings value={draft} disabled={!canChange} change={change} dimension={dimension}/>}
  </fieldset></div><div className="surface-settings-status" role="status" aria-live="polite">{status}</div><ErrorNotice message={task.error}/>

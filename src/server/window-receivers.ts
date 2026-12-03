@@ -1,3 +1,5 @@
+import {linkOpenSchema,type LinkCommand} from '../shared/link-open.js';
+import {fullBrowser,type BrowserSession} from './auth.js';
 import {rawEvent} from './raw-events.js';
 import {navigationActionSchema,navigate,initialNavigation} from '../shared/navigation.js';
 import {asyncEvery,asyncFilter,asyncMap,asyncSome} from './async-collections.js';
@@ -13,7 +15,7 @@ export const windowOverviewSchema=windowPresentSchema.omit({sessionId:true,displ
 type OverviewCommand=Omit<DeviceCommand,'sessionId'|'displayId'> & {destination:'overview';overviewUrl:string;sessionId?:never;displayId?:never};
 export const windowViewportSchema=windowOverviewSchema.extend({navigation:z.union([navigationActionSchema.options[1],navigationActionSchema.options[3]])});
 type ViewportCommand=Omit<OverviewCommand,'destination'> & {destination:'viewport';viewport:{scale:number;x?:number;y?:number;deltaX?:number;deltaY?:number}};
-type WindowCommand=DeviceCommand|OverviewCommand|ViewportCommand;
+type WindowCommand=DeviceCommand|OverviewCommand|ViewportCommand|LinkCommand;
 export const connectionRedirectSchema = z.object({ connectionId: identifier.describe("Your connection: kanvas_call with operationId:\"kanvas.topology.read\" and arguments:{\u2026} connections[].id."), sessionId: identifier, displayId: identifier, requestId: identifier }).strict();
 interface RegisteredWindow {
   clientVersion?:string;id:string;deviceId:string;ownerId:string;browserId:string;tabId:string;name:string;version:number;
@@ -147,6 +149,35 @@ export class WindowReceivers {
             return { window: (await this.public(w)), commandId: command.id };
         });
     }
+    async openLink(p: AuthPrincipal, raw: unknown) {
+        const a=linkOpenSchema.parse(raw),service=this.service;
+        await service.fullAccount(p,'publish');
+        const receipt=await service.store.atomic(async()=>{
+            const w=await this.window(p,a.deviceId,a.windowId,true);
+            const browser=await service.store.get<BrowserSession>('browser',w.browserId);
+            if(!browser||!fullBrowser(browser)||browser.userId!==p.userId||browser.expiresAt<=Date.now())throw new AppError('FORBIDDEN','Only a full-account signed-in owned browser can open links.',403);
+            const key=hash(p.userId+':link:'+a.requestId),digest=hash(JSON.stringify(a));
+            const prior=await service.store.get<{digest:string;commandId:string}>('link-open-request',key);
+            if(prior){if(prior.digest!==digest)throw new AppError('REQUEST_ID_CONFLICT','Request ID used for another link.',409);return {windowId:w.id,commandId:prior.commandId};}
+            if(!await this.online(w))throw new AppError('WINDOW_OFFLINE','Open the selected owned browser first.',409);
+            const command:LinkCommand={requestKey:key,id:id(),destination:'link',url:a.url,target:a.target,issuedAt:now(),expiresAt:Date.now()+180000,status:'pending'};
+            w.command=command;w.version++;await service.store.put('registered-window',w);
+            await service.store.put('link-open-request',{id:key,userId:p.userId,digest,commandId:command.id,windowId:w.id});
+            service.store.afterCommit(()=>this.events.emit(w.id));return {windowId:w.id,commandId:command.id};
+        });
+        // A bounded wait is outside the transaction so a receiver can acknowledge.
+        for(let i=0;i<20;i++){
+            const durable=await service.store.get<any>('link-open-request',hash(p.userId+':link:'+a.requestId));
+            if(durable?.terminal)return {...receipt,...durable.terminal};
+            const w=await this.window(p,a.deviceId,a.windowId,true),c=w.command;
+            const finish=async(reason:string)=>{const terminal={status:'blocked',reason,targetUsed:'unknown'};await service.store.atomic(async()=>{const latest=await service.store.get<any>('link-open-request',hash(p.userId+':link:'+a.requestId));if(latest&&!latest.terminal){latest.terminal=terminal;await service.store.put('link-open-request',latest);}});const latest=await service.store.get<any>('link-open-request',hash(p.userId+':link:'+a.requestId));return {...receipt,...latest?.terminal};};
+            if(!c||c.id!==receipt.commandId||!('destination' in c)||c.destination!=='link')return finish('superseded');
+            if(c.expiresAt<=Date.now())return finish('expired');
+            if(c.linkStatus)return {...receipt,status:c.linkStatus,requestedTarget:c.target,targetUsed:c.targetUsed??'unknown',evidence:c.evidence};
+            await new Promise(resolve=>setTimeout(resolve,50));
+        }
+        return {...receipt,status:'unknown',reason:'receiver-unconfirmed',targetUsed:'unknown',note:'No browser acknowledgement. Retry the same requestId to observe; never issue a new ID to check.'};
+    }
     async overview(p: AuthPrincipal, raw: unknown) {
         return this.service.store.atomic(async () => {
             const a = windowOverviewSchema.parse(raw), w = await this.window(p, a.deviceId, a.windowId, true);
@@ -231,6 +262,17 @@ export class WindowReceivers {
     }
     async report(p: AuthPrincipal, deviceId: string, windowId: string, raw: unknown) {
         return this.service.store.atomic(async () => {
+            const link=z.object({destination:z.literal('link'),commandId:identifier,status:z.enum(['opened','needs_click','blocked']),targetUsed:z.enum(['tab','window','unknown']),evidence:z.enum(['isolated-context-created','fallback-visible','open-failed'])}).strict().safeParse(raw);
+            if(link.success){
+                const w=await this.window(p,deviceId,windowId,false,true),c=w.command,a=link.data;
+                const browser=await this.service.store.get<BrowserSession>('browser',w.browserId);
+                if(!browser||!fullBrowser(browser)||p.browserId!==w.browserId)throw new AppError('FORBIDDEN','Full account receiver required.',403);
+                if(!c||c.id!==a.commandId||!('destination' in c)||c.destination!=='link'||c.expiresAt<=Date.now())throw new AppError('STALE_COMMAND','This link request is no longer current.',409);
+                if(a.status==='opened'&&a.evidence!=='isolated-context-created')throw new AppError('INVALID_RECEIPT','Opening requires browser context creation evidence.');
+                if(c.linkStatus!=='opened'){c.linkStatus=a.status;c.targetUsed=a.targetUsed;c.evidence=a.evidence;}
+                if(c.linkStatus==='opened'||c.linkStatus==='blocked'){c.status='applied';c.appliedAt=now();if(c.requestKey){const prior=await this.service.store.get<any>('link-open-request',c.requestKey);if(prior&&!prior.terminal){prior.terminal={status:c.linkStatus,requestedTarget:c.target,targetUsed:c.targetUsed??'unknown',evidence:c.evidence};await this.service.store.put('link-open-request',prior);}}}
+                await this.service.store.put('registered-window',w);return {recorded:true};
+            }
             const overview = z.object({ destination: z.enum(['overview', 'viewport']), commandId: identifier.optional() }).strict().safeParse(raw);
             if (overview.success) {
                 const w = await this.window(p, deviceId, windowId, false, true), a = overview.data;

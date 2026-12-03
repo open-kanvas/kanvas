@@ -15,8 +15,6 @@ import { rosterMonths } from '../../src/shared/roster';
 import { rosterTotals } from '../../src/shared/roster';
 import { browserKind } from '../../src/shared/devices-view';
 import { deviceKind } from '../../src/shared/devices-view';
-import { checklistFocus } from '../../src/client/renderers/checklist-layout';
-import { checklistScrollDelta } from '../../src/client/renderers/checklist-layout';
 import { pieceTone } from '../../src/shared/game';
 import { gameDataSchema } from '../../src/shared/game';
 import { SignArrow } from '../../src/client/renderers/Signage';
@@ -31,14 +29,14 @@ import { ToastIcon } from '../../src/client/toast-icons';
 import { TOAST_TYPES } from '../../src/shared/viewer-experience';
 import { toastsToShow } from '../../src/shared/viewer-experience';
 import type { ToastRecord } from '../../src/shared/viewer-experience';
-import { statusColor } from '../../src/shared/task-list';
+import { statusColor } from '../../src/shared/checklist';
 import {Agents} from '../../src/client/renderers/ConnectedAgents';
 import {Colour} from '../../src/client/renderers/ColourPicker';
 import {FontPicker} from '../../src/client/renderers/FontPicker';
 import {IconPicker} from '../../src/client/renderers/IconPicker';
 import {JsonRaw} from '../../src/client/renderers/JsonRaw';
 import {JsonView} from '../../src/client/renderers/Json';
-import {TaskList} from '../../src/client/renderers/TaskList';
+import {Checklist} from '../../src/client/renderers/Checklist';
 import {ToolCallDetails} from '../../src/client/renderers/ToolCallDetails';
 import {Welcome} from '../../src/client/renderers/Welcome';
 import {themeTokenCss} from '../../src/client/renderers/CustomHtml';
@@ -90,4 +88,17 @@ const v=(template:string,data:unknown)=>validateView({version:1,template,data});
 const render=(template:string,data:unknown)=>renderToStaticMarkup(<Renderer view={v(template,data)}/>);
 describe("settings contracts",()=>{
  it('guides roster constraint elicitation and consent-based preference memory',()=>{expect(TEMPLATE_DISPLAY_GUIDANCE.roster.detail).toContain('Before the first draft');expect(TEMPLATE_DISPLAY_GUIDANCE.roster.detail).toContain('confirm them');expect(TEMPLATE_DISPLAY_GUIDANCE.roster.detail).toContain('not private shift data');});});
+});
+
+
+describe('visual display preferences',()=>{
+ it('renders a single color picker for both legacy dimensions, no radios, and all three inherited defaults',()=>{
+  for(const dimension of ['all','style','accent']){
+   const markup=renderToStaticMarkup(<Renderer view={validateView({version:1,template:'settings',data:{dimension}})} config={{theme:'dark',accent:'#38bdf8',style:'ocean'}} preview/>);
+   expect(markup.match(/data-setting="Color"/g)).toHaveLength(1);
+   expect(markup.match(/data-option="(?:neutral|lime|ocean|iris|ember|rose|sage|sand|red|amber|teal|forest|blue|magenta|slate|cocoa|custom)"/g)).toHaveLength(17);
+   expect(markup).not.toContain('type="radio"');expect(markup).not.toContain('Changes save immediately');expect(markup).not.toContain('Apply to');
+   if(dimension==='all')for(const label of ['Show titles','Show captions','Show controls'])expect(markup).toContain(label);
+  }
+ });
 });

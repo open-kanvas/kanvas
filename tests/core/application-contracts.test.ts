@@ -30,7 +30,7 @@ import { parseDataset } from '../../src/server/rendering/datasets.js';
 import { rawEvent } from '../../src/server/raw-events.js';
 import { recordHttpOperation } from '../../src/server/raw-events.js';
 import { samples } from '../../src/shared/template-examples.js';
-import { projectTasks } from '../../src/shared/task-list.js';
+import { projectTasks } from '../../src/shared/checklist.js';
 import { STREAM_BURST } from '../../src/server/monitor-streams.js';
 import { STREAM_EVENT_BYTES } from '../../src/server/monitor-streams.js';
 import { STREAM_MAX_EVENTS } from '../../src/server/monitor-streams.js';
@@ -315,7 +315,7 @@ describe("application contracts coverage 4", () => {
             expect(validateView({ template: 'welcome', data: {} } as never).data).toEqual({ line: HUMAN_INVITATION.line, examples: [...HUMAN_INVITATION.examples] });
             expect(HUMAN_INVITATION.line).toBe('Your agent can show things here while you talk.');
             expect(HUMAN_INVITATION.examples).toHaveLength(3);
-            for (const template of ['task-list', 'colour', 'icon-picker', 'font-picker', 'tool-call-details', 'agents', 'welcome'] as const)
+            for (const template of ['checklist', 'colour', 'icon-picker', 'font-picker', 'tool-call-details', 'agents', 'welcome'] as const)
                 expect(validateView(samples[template]).template).toBe(template);
             expect(() => validateView({ template: 'icon-picker', data: { icons: [{ set: 'lucide', name: 'https://evil.example/x.svg' }] } } as never)).toThrow();
             expect(() => validateView({ template: 'font-picker', data: { mode: 'samples', fonts: [{ family: 'https://evil.example', weight: 400 }] } } as never)).toThrow();
@@ -390,17 +390,11 @@ describe("application contracts coverage 6", () => {
         const respond = async (browser: Browser, value: Record<string, unknown>, revision: number, requestId = randomUUID()) => browser.request<InteractionRecord>('POST', `${path()}/respond`, { value, revision, requestId });
         const addViewer = async () => { const viewer = await h.account(); success(await owner.request('POST', `/api/sessions/${sessionId}/members`, { username: viewer.user!.username, role: 'viewer' })); return viewer; };
         const navigate = async (direction: 'back' | 'forward', displays: DisplayRecord[]) => owner.request<UpdateRecord>('POST', `/api/sessions/${sessionId}/navigate`, { direction, displayIds: displays.map(d => d.id), expectedRevisions: Object.fromEntries(displays.map(d => [d.id, d.revision])), requestId: randomUUID() });
-        it('sends checkbox changes through the durable inbox, with a stable replay and stale-edit protection', async () => {
-            const display = await publish({ version: 1, template: 'checklist', data: { items: [{ id: 'a', text: 'A real checkbox', checked: false }] } });
-            const viewer = await addViewer(), requestId = randomUUID(), value = { kind: 'checklist.toggle', itemId: 'a', checked: true };
-            const first = success(await respond(viewer, value, display.revision, requestId));
-            const replay = success(await respond(viewer, value, display.revision, requestId));
-            expect(replay.id).toBe(first.id);
-            expect(first.actionId).toBe('checklist.toggle');
-            expect(first.status).toBe('pending');
-            expect((await current()).view?.data.items).toMatchObject([{ id: 'a', checked: true }]);
-            expect((await respond(viewer, { ...value, checked: false }, display.revision)).status).toBe(409);
-            expect((await owner.detail(sessionId)).interactions).toHaveLength(1);
+        it('rejects retired intrinsic checkbox changes while preserving saved state', async () => {
+            const display=await publish({version:1,template:'checklist',data:{items:[{id:'a',title:'A real checkbox',checked:false}]}});const viewer=await addViewer(),value={kind:'checklist.toggle',itemId:'a',checked:true};
+            expect((await respond(viewer,value,display.revision)).status).toBe(400);
+            expect((await current()).view?.data.items).toMatchObject([{id:'a',checked:false}]);expect((await owner.detail(sessionId)).interactions).toHaveLength(0);
+
         });
         it('validates form values against actual fields, preserves exact strings, and keeps responses private', async () => {
             const display = await publish({ version: 1, template: 'form', data: { fields: [{ id: 'name', type: 'text', label: 'Name', required: true, maxLength: 40 }, { id: 'score', type: 'range', label: 'Score', min: 0, max: 10, step: 2 }, { id: 'agree', type: 'checkbox', label: 'Agree', required: true }] } });
@@ -482,7 +476,7 @@ describe("application contracts coverage 9", () => {
             const browser = await h.runtime.auth.issueBrowser(user.id, { cookie: () => { } } as unknown as Response), p = { userId: user.id, browserId: browser.id };
             await h.runtime.service.createSession(p, 'Existing work');
             const device = await h.runtime.service.devices.register(p, { installationId: 'quota-root', provisionHome: false }, 'Mozilla/5.0');
-            expect(device.home).toBeUndefined();
+            expect(device.home).toEqual({viewerUrl:h.runtime.service.publicUrl+'/'});
             expect((await h.runtime.service.sessions(p))).toHaveLength(1);
             expect(await h.runtime.store.get('account-entry', p.userId)).toBeUndefined();
             const window = await h.runtime.service.devices.windows.register(p, device.id, 'root-tab'), stream = await h.runtime.service.devices.windows.stream(p, device.id, window.id, () => { });
@@ -498,7 +492,7 @@ describe("application contracts coverage 9", () => {
                 stream.close();
             }
             // Navigating an existing idle receiver to a viewer must not force Home later.
-            expect((await h.runtime.service.devices.register(p, { installationId: 'quota-root' }, 'Mozilla/5.0')).home).toBeUndefined();
+            expect((await h.runtime.service.devices.register(p, { installationId: 'quota-root' }, 'Mozilla/5.0')).home).toEqual({viewerUrl:h.runtime.service.publicUrl+'/'});
             expect((await h.runtime.service.sessions(p))).toHaveLength(1);
         });
     });

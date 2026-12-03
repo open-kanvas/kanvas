@@ -1,3 +1,5 @@
+import {createContext,useContext} from 'react';
+export const MiniatureContext=createContext(false);
 import {MarkdownRenderer} from './Markdown';
 import {QrRenderer} from './Qr';
 import {Instrument} from './Instrument';
@@ -71,7 +73,7 @@ import {SessionOverview,SessionSettings} from './SessionControls';
 import {Icon} from '../icons';
 import {ChartRenderer,TableRenderer,type ChartData,type TableData} from './Chart';
 import {CodeRenderer,type CodeData} from './Code';
-import {ChecklistRenderer,ComparisonRenderer,DocumentRenderer,FactRenderer,ImageRenderer,NotificationsRenderer,NumberRenderer,VideoRenderer,WebRenderer,type ChecklistData,type DocumentData,type ImageEntry,type NotificationsData,type VideoData} from './Content';
+import {ComparisonRenderer,DocumentRenderer,FactRenderer,ImageRenderer,NotificationsRenderer,NumberRenderer,VideoRenderer,WebRenderer,type DocumentData,type ImageEntry,type NotificationsData,type VideoData} from './Content';
 import WhiteboardRenderer,{type WhiteboardData} from './Whiteboard';
 import type {MapData} from './Map';
 import {TranscriptionRenderer,TranslationRenderer} from './Text';
@@ -95,11 +97,11 @@ import {Colour} from './ColourPicker';
 import {FontPicker} from './FontPicker';
 import {IconPicker} from './IconPicker';
 import {JsonView} from './Json';
-import {TaskList} from './TaskList';
+import {Checklist} from './Checklist';
 import {ToolCallDetails} from './ToolCallDetails';
 import {Welcome} from './Welcome';
 import type {JsonData} from '../../shared/connection-views';
-import {taskListDataSchema} from '../../shared/task-list';
+import {checklistDataSchema} from '../../shared/checklist';
 import {colourDataSchema} from '../../shared/colour';
 import {fontPickerDataSchema,iconPickerDataSchema} from '../../shared/pickers';
 import {agentsDataSchema} from '../../shared/connected-agents';
@@ -145,9 +147,14 @@ class RenderBoundary extends Component<{ children: ReactNode; identity: unknown;
   render() { return this.state.failed ? <div className="content-empty" role="alert"><Icon name="refresh" size={30} /><p>This view could not be displayed.</p><span>The submitted content is saved; try another view.</span></div> : this.props.children; }
 }
 export function Renderer(props: RendererProps) {
+  const miniature=useContext(MiniatureContext);
+  if(miniature&&['video','website','iframe','web'].includes(props.view.template))return <div className="overview-static-preview"><strong>{props.view.title||props.view.template}</strong><span>Open display to view</span></div>;
+  return <RenderedView {...props}/>;
+}
+function RenderedView(props:RendererProps){
   const receiver=useDevice();
   const { view, config, preview } = props;
-  const surface = liveSurfaceOptions(view, props.containerView);
+  const surface = liveSurfaceOptions(view, props.containerView,props.config);
   const layout = liveSurfaceLayout(view);
   const hasMedia = (view.template==='table'&&(view.data.cellStyles as {indicator?:{kind:string}}[]|undefined)?.some(s=>s.indicator?.kind==='image')) || ['qr','signage','todays-special','menu-board','opening-hours','back-at','closed-sign','hiring','sale-poster','health-notice','custom-sign','itinerary','comparison','story-cards','scoreboard','standings','image-gallery','overview', 'image', 'web', 'website', 'iframe', 'document', 'video', 'product', 'profile', 'quote', 'recipe', 'leaderboard', 'menu', 'join', 'now-playing'].includes(view.template);
   const accent = config?.accent && /^#[0-9a-fA-F]{6}$/.test(config.accent) ? config.accent : undefined;
@@ -183,13 +190,13 @@ function ContentInner(props: RendererProps) {
   if((VENUE_IDS as readonly string[]).includes(view.template))return <VenueRenderer {...props}/>;
   if(view.template==='account-template')return <iframe title={view.title??'Custom template'} sandbox="" referrerPolicy="no-referrer" className="venue-poster-frame" onLoad={()=>props.onReady?.()} srcDoc={staticPreviewDocument(String(data.html??''),String(data.css??''))}/>;
   if((WORK_TEMPLATE_IDS as readonly string[]).includes(view.template))return <WorkRenderer {...props}/>;
-  const surface = liveSurfaceOptions(view, props.containerView);
+  const surface = liveSurfaceOptions(view, props.containerView,props.config);
   switch (view.template) {
     case 'scoreboard':return <Scoreboard {...props}/>;
     case 'standings':return <Standings {...props}/>;
     case 'tool-call-log':return <ToolCallLog {...props}/>;
     case 'json': return <JsonView data={data as unknown as JsonData}/>;
-    case 'task-list': return <TaskList data={taskListDataSchema.parse(data)} sessionId={props.sessionId} displayId={props.displayId}/>;
+    case 'checklist': if(!checklistDataSchema.safeParse(data).success)return <div className="content-empty" role="note"><p>Historical checklist</p><span>This pre-upgrade snapshot is retained unchanged. Create a new checklist to continue working.</span></div>;return <Checklist data={checklistDataSchema.parse(data)} sessionId={props.sessionId} displayId={props.displayId}/>;
     case 'colour': return <Colour data={colourDataSchema.parse(data)}/>;
     case 'icon-picker': return <IconPicker data={iconPickerDataSchema.parse(data)}/>;
     case 'font-picker': return <FontPicker data={fontPickerDataSchema.parse(data)}/>;
@@ -227,7 +234,7 @@ function ContentInner(props: RendererProps) {
     case 'venn': return <VennRenderer data={data as unknown as VennData}/>;
     case 'chart': return <ChartRenderer {...surface} data={data as unknown as ChartData} />;
     case 'table': return <TableRenderer {...surface} data={data as unknown as TableData} />;
-    case 'image-gallery':return <ImageGallery data={data as GalleryData}/>;
+    case 'image-gallery':return <ImageGallery data={data as GalleryData} showTitle={view.showTitle??props.containerView?.showTitle??props.config?.showTitle??true} showCaption={surface.showCaption}/>;
     case 'image': return <ImageRenderer {...surface} data={data as unknown as { images: ImageEntry[] }} />;
     case 'website':
     case 'iframe': return <IframeRenderer data={data as unknown as IframeData} preview={props.preview} sessionId={props.sessionId} displayId={props.displayId} revision={props.revision}/>;
@@ -235,7 +242,6 @@ function ContentInner(props: RendererProps) {
     case 'web': return <WebRenderer {...surface} data={data as unknown as { url: string }} sessionId={props.sessionId} displayId={props.displayId} revision={props.revision} preview={props.preview} />;
     case 'comparison': return <ComparisonRenderer {...surface} data={data as unknown as Parameters<typeof ComparisonRenderer>[0]['data']} />;
     case 'flashcards': return <FlashcardsRenderer {...props}/>;
-    case 'checklist': return <ChecklistRenderer {...surface} data={data as unknown as ChecklistData} editable={editable} revision={props.revision} onEdit={onEdit} actionable={props.actionable && !props.preview} onRespond={props.onRespond} />;
     case 'map': return <MapRenderer {...surface} data={data as unknown as MapData} onReady={props.onReady} onError={props.onError} renderIdentity={props.renderIdentity} />;
     case 'code': return <CodeRenderer {...surface} data={data as unknown as CodeData} />;
     case 'whiteboard': return <WhiteboardRenderer {...surface} data={data as unknown as WhiteboardData} editable={editable} revision={props.revision} onEdit={onEdit} onReady={props.onReady} onError={props.onError} />;
@@ -282,7 +288,7 @@ function PresentationRenderer(props: RendererProps) {
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const container = useRef<HTMLDivElement>(null);
   const canNavigate = Boolean(props.editable && (props.onRespond || props.onEdit) && props.revision !== undefined);
-  const showNavigation = !props.preview && (data.presenterPreview || liveSurfaceOptions(props.view, props.containerView).showControls);
+  const showNavigation = !props.preview && (data.presenterPreview || liveSurfaceOptions(props.view, props.containerView,props.config).showControls);
   const change = async (next: number, goLive = false) => {
     if (busy || !canNavigate || props.revision === undefined || next < 0 || next >= data.slides.length || next === (goLive ? liveIndex : index)) return;
     if (!goLive && privateIndex !== null) { setPrivateIndex(next); return; }
@@ -338,7 +344,7 @@ import './map.css';
 import './join.css';
 import './json-raw.css';
 import './tool-call-details.css';
-import './task-list.css';
+import './checklist.css';
 import './colour-picker.css';
 import './font-picker.css';
 import './connected-agents.css';

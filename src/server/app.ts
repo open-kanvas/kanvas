@@ -182,6 +182,12 @@ export async function createApp(options: AppOptions = {}) {
     const limiter = new Limiter();
     const streams = new Set<() => void | Promise<void>>();
     const browser = async (req: Request): Promise<Awaited<AuthPrincipal>> => {
+        if(req.get('authorization')?.startsWith('Bearer ksa_')) {
+            const p=await auth.authorize(req);
+            const safe = /^(GET \/api\/sessions\/[A-Za-z0-9_-]+|POST \/api\/sessions\/[A-Za-z0-9_-]+\/(submit|displays)|POST \/api\/sessions\/[A-Za-z0-9_-]+\/displays\/[A-Za-z0-9_-]+\/patch)$/.test(req.method+' '+req.path);
+            if(!safe) throw new AppError('FORBIDDEN','HTTP endpoint outside agent key scope.',403);
+            return p;
+        }
         const { principal, session } = (await auth.browser(req));
         if (unsafe(req)) {
             if (principal.captureOnly)
@@ -269,6 +275,7 @@ export async function createApp(options: AppOptions = {}) {
     const closePublic = (await mountPublicSessions(app, service, browser));
     mountSessionBrowsing(app, service, browser);
     app.get('/api/sessions/:id/displays/:displayId/tool-log', async (req, res) => send(res, (await service.toolLog.forDisplay((await browser(req)), String(req.params.id), String(req.params.displayId)))));
+    app.get('/api/sessions/:id/displays/:displayId/picture-in-picture/monitor-stream', async (req, res) => send(res, (await service.monitorStreams.forPicture((await browser(req)), String(req.params.id), String(req.params.displayId), req.query, listener => res.on('close', listener)))));
     app.get('/api/sessions/:id/displays/:displayId/monitor-stream', async (req, res) => send(res, (await service.monitorStreams.forDisplay((await browser(req)), String(req.params.id), String(req.params.displayId), req.query, listener => res.on('close', listener)))));
     app.post('/api/sessions/:id/displays/:displayId/autoplay', operation("kanvas.autoplay.control", displayArgs));
     app.get('/api/sessions/:id/displays/:displayId/autoplay', operation("kanvas.autoplay.read", displayArgs));
@@ -283,14 +290,14 @@ export async function createApp(options: AppOptions = {}) {
     mountWebsitePreview(app, new WebsitePreview(service, options.websitePreviewOptions), browser);
     mountPublicDocs(app, service.publicUrl, profile, options.docsUrl);
     mountLegal(app);
-    mountEmailSignin(app, auth, publicUrl, options.signinMailer, async (userId) => { (await service.devices.provision({ userId })); (await service.accounts.audit('account.registered', { actorId: userId, subjectId: userId })); }, async (userId) => (await service.accounts.audit('account.signed-in', { actorId: userId, subjectId: userId })));
+    mountEmailSignin(app, auth, publicUrl, options.signinMailer, async (userId) => { (await service.accounts.audit('account.registered', { actorId: userId, subjectId: userId })); }, async (userId) => (await service.accounts.audit('account.signed-in', { actorId: userId, subjectId: userId })));
     app.get('/api/start', async (req, res) => send(res, (await service.startPage((await account(req)), z.coerce.number().int().min(0).max(10000).parse(req.query.offset ?? 0)))));
     app.post('/api/sessions/:id/rename', operation("kanvas.session.rename", sessionArgs));
     app.post('/api/sessions/:id/displays/:displayId/chat', operation("kanvas.chat.append", displayArgs));
     app.post('/api/sessions/:id/displays/:displayId/selection', operation("kanvas.selection.set", displayArgs));
     const tiles = mapConfig();
     app.post('/api/sessions/:sessionId/displays/:displayId/uploads',async(req,res)=>send(res,await service.sessionUploads.upload(await browser(req),String(req.params.sessionId),String(req.params.displayId),req.body),201));
-    app.get('/api/sessions/:sessionId/displays/:displayId/task-items/:itemId',async(req,res)=>send(res,await service.taskLists.displayItem(await browser(req),String(req.params.sessionId),String(req.params.displayId),String(req.params.itemId))));
+    app.get('/api/sessions/:sessionId/displays/:displayId/checklist-items/:itemId',async(req,res)=>send(res,await service.checklists.displayItem(await browser(req),String(req.params.sessionId),String(req.params.displayId),String(req.params.itemId))));
     app.get('/api/map/config', (_req, res) => res.json({ data: tiles }));
     app.get('/healthz', (_req, res) => res.json({ status: 'ok', version: KANVAS_VERSION, mcpProfile: 'discovery' }));
     app.get('/readyz', async (_req, res) => {
@@ -317,8 +324,6 @@ export async function createApp(options: AppOptions = {}) {
             if (options.signinMailer)
                 throw new AppError('EMAIL_VERIFICATION_REQUIRED', 'Use the email sign-in flow to verify your address to sign in. Password authentication is disabled.', 403);
             const body = bodyObject(req), user = await auth[action](body);
-            if (action === 'register')
-                (await service.devices.provision({ userId: user.id }));
             (await service.accounts.audit(action === 'register' ? 'account.registered' : 'account.signed-in', { actorId: user.id, subjectId: user.id }));
             // Rotate any existing cookie to prevent retaining authority under an earlier account.
             (await auth.logout(req, res, 'replaced'));
@@ -344,8 +349,9 @@ export async function createApp(options: AppOptions = {}) {
         };
         res.set({ 'Content-Type': media.mimeType, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).send(Buffer.from(row.bytes));
     });
+    app.post('/api/link/open',operation('kanvas.link.open'));
     app.get('/api/account/details', operation("kanvas.account.details"));
-    const checklistPage = (req: Request) => z.strictObject({ offset: z.coerce.number().int().min(0).max(1000).optional(), limit: z.coerce.number().int().min(1).max(100).optional() }).parse(req.query);
+    const checklistPage = (req: Request) => z.strictObject({ offset: z.coerce.number().int().min(0).max(200).optional(), limit: z.coerce.number().int().min(1).max(200).optional(), revision:z.coerce.number().int().nonnegative().optional(), item:z.string().min(1).max(128).optional() }).parse(req.query);
     app.get('/api/sessions/:id/checklists', operation("kanvas.checklist.read", req => ({ ...sessionArgs(req), ...checklistPage(req) })));
     app.get('/api/sessions/:id/checklists/:checklistId', operation("kanvas.checklist.read", req => ({ ...sessionArgs(req), ...checklistPage(req), checklistId: String(req.params.checklistId) })));
     app.patch('/api/sessions/:id/checklists/:checklistId', operation("kanvas.checklist.update", req => ({ ...sessionArgs(req), checklistId: String(req.params.checklistId) })));
@@ -354,8 +360,12 @@ export async function createApp(options: AppOptions = {}) {
         const displayId = req.query.displayId;
         if (displayId !== undefined && (typeof displayId !== 'string' || !displayId || displayId.length > 128))
             throw new AppError('INVALID_DISPLAY', 'Supply one valid display identifier.');
-        send(res, (await service.detail((await browser(req)), String(req.params.id), displayId)));
+        const p=await browser(req);
+        send(res, p.sessionAgentKeyId ? await service.execute('kanvas.session.state',{sessionId:String(req.params.id)},p) : await service.detail(p,String(req.params.id),displayId));
     });
+    app.post('/api/sessions/:id/agent-keys',operation('kanvas.session.key.create',sessionArgs));
+    app.get('/api/sessions/:id/agent-keys',operation('kanvas.session.key.list',sessionArgs));
+    app.delete('/api/sessions/:id/agent-keys/:keyId',operation('kanvas.session.key.revoke',req=>({...sessionArgs(req),keyId:String(req.params.keyId)})));
     app.post('/api/sessions/:id/catalog', operation("kanvas.catalog.show", sessionArgs));
     app.post('/api/sessions/:id/client-context', operation("kanvas.client.context.update", sessionArgs));
     app.patch('/api/sessions/:id/config', operation("kanvas.settings.update", sessionArgs));

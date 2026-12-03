@@ -1,3 +1,5 @@
+import {receiveLink} from './link-open';
+import type {LinkCommand} from '../shared/link-open';
 import {KANVAS_VERSION} from '../shared/version';
 import {diagnostic,supportReference} from './frontend-diagnostics';
 import { Wordmark } from './icons';
@@ -7,7 +9,7 @@ import { useAuth } from './hooks';
 import { viewerTabId } from './window-identity';
 
 type Device={id:string;name:string;context?:{device:string;browser:string};home?:{sessionId:string;displayId:string};window?:{id:string;name:string;version:number;overviewScale?:number}};
-type Command={id:string;sessionId?:string;displayId?:string;destination?:'overview'|'viewport';overviewUrl?:string;viewport?:{scale:number;x?:number;y?:number;deltaX?:number;deltaY?:number}};
+type Command={id:string;sessionId?:string;displayId?:string;destination?:'overview'|'viewport'|'link';overviewUrl?:string;viewport?:{scale:number;x?:number;y?:number;deltaX?:number;deltaY?:number}};
 type Paint={sessionId:string;displayId:string;renderedRevision:number}|{destination:'overview'|'viewport'};
 const Context=createContext<{device?:Device;error?:string}>({});
 export const useDevice=()=>useContext(Context);
@@ -17,7 +19,7 @@ export function DeviceReceiver({children,suspended=false}:{children:ReactNode;su
   useEffect(()=>{
     if(suspended||!auth.user||auth.viewOnly&&!auth.receiverDeviceId||auth.captureOnly||new URLSearchParams(location.search).has('authorize'))return;
     if('serviceWorker' in navigator)void navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});
-    const viewportApplied=new Set<string>();
+    const viewportApplied=new Set<string>(),linkReceived=new Set<string>();let clearLink:(()=>void)|undefined;
     let stopped=false,stream:EventSource|undefined,timer:ReturnType<typeof setTimeout>|undefined,registered:Device|undefined;
     const report=()=>{const p=painted.current;if(!registered||!p)return;const c=command.current,match=c&&('destination' in p?c.destination===p.destination:c.sessionId===p.sessionId&&c.displayId===p.displayId);
       void api<{recorded:boolean;reason?:string}>(`/api/devices/${registered.id}${registered.window?`/windows/${registered.window.id}`:''}/report`,{method:'POST',body:{...p,...(match?{commandId:c.id}:{})}}).then(result=>{if(match&&command.current?.id===c.id&&(result.recorded||result.reason==='STALE_COMMAND'))command.current=undefined;}).catch(()=>{});
@@ -28,6 +30,12 @@ export function DeviceReceiver({children,suspended=false}:{children:ReactNode;su
       if(data.unavailable){stream?.close();setError('This device connection is unavailable. Sign in again to reconnect.');return;}
       const overview=document.querySelector<HTMLElement>('.account-overview');
       if(overview&&data.overviewScale!==undefined)overview.style.zoom=String(data.overviewScale);
+      if(data.command?.destination==='link'){
+        if(auth.viewOnly||auth.captureOnly||auth.receiverDeviceId||!registered?.window)return;
+        const c=data.command as LinkCommand;if(linkReceived.has(c.id))return;linkReceived.add(c.id);clearLink?.();
+        clearLink=receiveLink(c,r=>{void api('/api/devices/'+registered!.id+'/windows/'+registered!.window!.id+'/report',{method:'POST',body:r}).catch(()=>{});});return;
+      }
+      if(data.command){clearLink?.();clearLink=undefined;}
       if(data.command?.destination==='viewport'){
         const c=data.command;if(!overview||location.pathname!=='/')return;
         command.current=c;if(viewportApplied.has(c.id)){painted.current={destination:'viewport'};report();return;}viewportApplied.add(c.id);overview.style.zoom=String(c.viewport?.scale??1);
@@ -49,12 +57,12 @@ export function DeviceReceiver({children,suspended=false}:{children:ReactNode;su
       stream=new EventSource(`/api/devices/${registered.id}${registered.window?`/windows/${registered.window.id}`:''}/events`);stream.onmessage=event=>{try{receive(JSON.parse(event.data));
       }catch{/* A malformed stream event cannot change browser location. */}};
     }catch(e){if(!stopped){setError(errorMessage(e));timer=setTimeout(()=>void start(),8000);}}};void start();
-    return()=>{stopped=true;stream?.close();clearTimeout(timer);window.removeEventListener('kanvas:painted',ready);window.removeEventListener('kanvas:browsing',browsing);window.removeEventListener('kanvas:window-command',commandEvent);};
+    return()=>{stopped=true;clearLink?.();stream?.close();clearTimeout(timer);window.removeEventListener('kanvas:painted',ready);window.removeEventListener('kanvas:browsing',browsing);window.removeEventListener('kanvas:window-command',commandEvent);};
   },[auth.user?.id,auth.viewOnly,auth.receiverDeviceId,auth.captureOnly,suspended]);
   return <Context.Provider value={{device,error}}>{children}</Context.Provider>;
 }
 export function LiveEntry(){
   const {device,error}=useDevice(),[failure,setFailure]=useState<string>();
-  useEffect(()=>{if(!device)return;let alive=true;void api<{sessionId:string;displayId:string}>('/api/entry/open',{method:'POST',body:{deviceId:device.id}}).then(t=>{if(alive)location.replace(viewerPath(t.sessionId,t.displayId));}).catch(e=>{if(alive)setFailure(errorMessage(e));});return()=>{alive=false;};},[device?.id]);
+  useEffect(()=>{if(!device)return;let alive=true;void api<{sessionId?:string;displayId?:string;viewerUrl?:string}>('/api/entry/open',{method:'POST',body:{deviceId:device.id}}).then(t=>{if(alive)location.replace(t.viewerUrl??viewerPath(t.sessionId!,t.displayId!));}).catch(e=>{if(alive)setFailure(errorMessage(e));});return()=>{alive=false;};},[device?.id]);
   return <main className="app-loading"><Wordmark/><h1>Opening KANVAS</h1>{failure||error?<><p role="alert">{failure??error}</p><p>Support reference: {supportReference}</p><button className="button" onClick={()=>location.reload()}>Try again</button></>:<><span className="spinner"/><p>Connecting this screen…</p></>}</main>;
 }

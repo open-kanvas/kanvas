@@ -1,3 +1,4 @@
+import {pictureContent,updatePicture} from './picture-in-picture.js';
 import {sharesReadSchema,shareRevokeSchema} from '../shared/shares.js';
 import {derivedViewLabel} from '../shared/view-label.js';
 import {iconUrl,parseIconId} from '../shared/pickers.js';
@@ -539,6 +540,17 @@ export class Experience {
         }))).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.displayId.localeCompare(b.displayId));
         return { cards, limits: { entries: 1000, scope: 'session' }, note: 'All retained views. Navigation consumes no publication slots. Publishing at the fixed 1000-view session limit is refused; start a new session. Earlier views and forward history are preserved.' };
     }
+    /** Computed only; never stored in a view or accepted as publisher data. */
+    async navigationView(p: AuthPrincipal, sessionId:string, displayId:string, view:ViewSpec|null) {
+        if(displayedLeaf(view)?.template !== 'overview') return view;
+        const count=(await this.overview(p,sessionId,displayId)).cards.length;
+        if(view?.template==='presentation') {
+            const slides=[...(view.data.slides as ViewSpec[])], index=Number(view.data.index??0);
+            slides[index]={...slides[index],data:{...slides[index].data,retainedCount:count}};
+            return {...view,data:{...view.data,slides}};
+        }
+        return view?{...view,data:{...view.data,retainedCount:count}}:view;
+    }
     async overviewPreview(p: AuthPrincipal, sessionId: string, displayId: string, sourceDisplayId: string, revision: number) {
         const gallery = (await this.service.display(p, sessionId, displayId)), leaf = displayedLeaf(gallery.view);
         if (leaf?.template !== 'overview')
@@ -590,6 +602,8 @@ export function mountExperience(app:Express,experience:Experience,browser:(req:R
   app.post('/api/sessions/:id/displays/:displayId/toasts/dismiss',async (req,res)=>res.json({data:(await experience.dismiss((await browser(req)),...ids(req),req.body))}));
   app.get('/api/sessions/:id/displays/:displayId/overview',async (req,res)=>res.json({data:(await experience.overview((await browser(req)),...ids(req)))}));
   app.get('/api/sessions/:id/displays/:displayId/overview/preview',async (req,res)=>{const query=z.object({sourceDisplayId:slot,revision:z.coerce.number().int().nonnegative()}).strict().parse(req.query);res.json({data:(await experience.overviewPreview((await browser(req)),...ids(req),query.sourceDisplayId,query.revision))});});
+  app.post('/api/sessions/:id/displays/:displayId/picture-in-picture',async(req,res)=>res.json({data:await updatePicture(experience.service,await browser(req),{...req.body,sessionId:String(req.params.id),displayId:String(req.params.displayId)})}));
+  app.get('/api/sessions/:id/displays/:displayId/picture-in-picture',async(req,res)=>res.json({data:await pictureContent(experience.service,await browser(req),...ids(req))}));
   app.get('/api/sessions/:id/displays/:displayId/grid',async (req,res)=>res.json({data:(await experience.displayGrid((await browser(req)),...ids(req)))}));
   app.post('/api/sessions/:id/displays/:displayId/settings',async (req,res)=>{
     const p=(await browser(req)),[sessionId,displayId]=ids(req),a=z.object({expectedRevision:z.number().int().nonnegative().optional(),config:configPatchSchema,saveDefaults:z.boolean().default(false),defaultsRevision:z.number().int().nonnegative().optional(),scope:z.enum(['session','account','team','organization']).default('session'),groupId:slot.optional()}).strict().parse(req.body);

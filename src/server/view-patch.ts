@@ -93,6 +93,7 @@ function existingIndex(part: string, values: unknown[]): number {
 
 /** Do not cross a nested view envelope or mutate source/response authorities. */
 function assertPatchTarget(view: ViewSpec, parts: string[]): void {
+  if(view.template==='checklist')unsupported('Use kanvas.checklist.update to change named items in the saved checklist.');
   let leaf = view, relative = parts.slice(1);
   if(leaf.template==='split-screen'){
     if(relative.length===1&&relative[0]==='direction')return;
@@ -114,6 +115,7 @@ function assertPatchTarget(view: ViewSpec, parts: string[]): void {
     leaf = slides[existingIndex(relative[1], slides)];
     relative = relative.slice(3);
   }
+  if(leaf.template==='checklist')unsupported('Use kanvas.checklist.update to change named items in the saved checklist.');
   if (relative[0] === 'binding') unsupported('Source bindings are not patchable. Submit an explicit source-bound view to change the selected source or transformation.');
   if (leaf.data.binding) {
     const derived = leaf.template === 'table' ? ['rows', 'columns', 'summary'] : leaf.template === 'chart' ? ['series', 'summary'] : leaf.template === 'number' ? ['value', 'summary'] : [];
@@ -170,22 +172,6 @@ function applyOperation(view: ViewSpec, operation: ViewPatchOperation): void {
     const item=operation.action==='add'?{date:operation.date,shift:operation.shift,...(operation.person?{person:operation.person}:{})}:{...assignments[index]};
     for(const field of ['code','note'] as const){const value=operation.value?.[field];if(value===null)delete item[field];else if(value!==undefined)item[field]=value;}
     if(operation.action==='add')assignments.push(item);else assignments[index]=item;return;
-  }
-  if (operation.op === 'checklist') {
-    if (view.template !== 'checklist') unsupported('Item operations require a checklist view.');
-    const items = view.data.items as {id:string;text:string;detail?:string;checked?:boolean}[];
-    const index = items.findIndex(item => item.id === operation.itemId);
-    const {action,value,beforeId}=operation;
-    if ((action==='remove'||action==='move')&&value || (action==='remove'||action==='update')&&beforeId) unsupported('value is for add/update; beforeId is for add/move.');
-    if (action==='add' ? index>=0 : index<0) pathConflict();
-    if (action==='add' && !value?.text || action==='update' && (!value || !Object.keys(value).length)) unsupported('Add requires text; update requires text, detail or checked.');
-    if (beforeId && (beforeId===operation.itemId || !items.some(item=>item.id===beforeId))) pathConflict();
-    if(action==='remove') { items.splice(index,1); if(view.data.highlight===operation.itemId)delete view.data.highlight; return; }
-    const item=action==='add'?{id:operation.itemId,text:value!.text!}:{...items[index]};
-    if(value) { if(value.text!==undefined)item.text=value.text;if(value.checked!==undefined)item.checked=value.checked;if(value.detail===null)delete item.detail;else if(value.detail!==undefined)item.detail=value.detail; }
-    if(action==='update')items[index]=item;
-    else { if(action==='move')items.splice(index,1);const at=beforeId?items.findIndex(item=>item.id===beforeId):items.length;items.splice(at,0,item); }
-    return;
   }
   const parts = pathParts(operation.path);
   assertPatchTarget(view, parts);

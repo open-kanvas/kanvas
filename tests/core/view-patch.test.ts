@@ -233,19 +233,10 @@ describe('revision-bound partial view patches', () => {
     await errorCode(()=>f.engine.patch(owner,{...request,requestId:'stale-roster'}),'REVISION_CONFLICT');
   });
 
-  it('patches checklist IDs atomically, retains siblings, deduplicates retries and enforces CAS', async()=>{
-    await f.seed({version:1,template:'checklist',data:{items:[{id:'a',text:'Exact A',detail:'Keep A'},{id:'b',text:'Exact B',checked:true}]}});
-    const request=await f.request([{op:'checklist',action:'update',itemId:'a',value:{checked:true}},{op:'checklist',action:'add',itemId:'c',value:{text:'New C'},beforeId:'b'}]);
-    const first=await f.engine.patch(owner,request);expect(await f.engine.patch(owner,request)).toEqual(first);
-    expect((await f.read()).view!.data.items).toEqual([{id:'a',text:'Exact A',detail:'Keep A',checked:true},{id:'c',text:'New C',checked:false},{id:'b',text:'Exact B',checked:true}]);
-    await errorCode(()=>f.engine.patch(owner,{...request,requestId:'stale'}),'REVISION_CONFLICT');
-    await f.patch([{op:'checklist',action:'move',itemId:'b',beforeId:'a'},{op:'checklist',action:'remove',itemId:'c'},{op:'checklist',action:'update',itemId:'a',value:{text:'Edited A',detail:null,checked:false}}]);
-    expect((await f.read()).view!.data.items).toEqual([{id:'b',text:'Exact B',checked:true},{id:'a',text:'Edited A',checked:false}]);
-    const before=await f.read();
-    await errorCode(()=>f.patch([{op:'checklist',action:'remove',itemId:'b'},{op:'checklist',action:'update',itemId:'missing',value:{checked:true}}]),'PATCH_PATH_CONFLICT');expect(await f.read()).toEqual(before);
-    await errorCode(()=>f.patch([{op:'checklist',action:'add',itemId:'a',value:{text:'Duplicate'}}]),'PATCH_PATH_CONFLICT');
-    await f.patch([{op:'checklist',action:'remove',itemId:'b'},{op:'checklist',action:'remove',itemId:'a'}]);expect((await f.read()).view!.data.items).toEqual([]);
-    await f.seed(transcript());await errorCode(()=>f.patch([{op:'checklist',action:'remove',itemId:'a'}]),'PATCH_UNSUPPORTED');
+  it('rejects retired checklist patches and general field replacement without changing the document',async()=>{
+    await f.seed({version:1,template:'checklist',data:{items:[{id:'a',title:'Exact A',detail:'Keep A'},{id:'b',title:'Exact B',checked:true}]}});const before=await f.read();
+    for(const action of ['update','add','move','remove']){await expect(f.patch([{op:'checklist',action,itemId:'a',value:{checked:true}}] as never)).rejects.toBeTruthy();expect(await f.read()).toEqual(before);}
+    await errorCode(()=>f.patch([{op:'set',path:'/data/items',value:[]}]),'PATCH_UNSUPPORTED');expect(await f.read()).toEqual(before);
   });
 
   it('applies exact draft text edits in order, retaining the view identity, metadata, siblings and publication history', async () => {
@@ -541,12 +532,12 @@ describe("view patch coverage 2", () => {
                     if (schema.properties?.[key])
                         expect(schema.required ?? [], tool.name + ' ' + key).not.toContain(key);
             }
-            await publish('checklist', { items: [{ id: 'a', text: 'Task', checked: false }] });
+            await publish('checklist', { items: [{ id: 'a', title: 'Task', checked: false }] });
             const display = await current(), checklistId = display.view!.data.checklistId;
-            await call("kanvas.checklist.update", { sessionId: s, checklistId, items: [{ id: 'a', text: 'Task', checked: true }] });
+            await call("kanvas.checklist.update", { sessionId: s, checklistId, requestId:'narrow-edit', items: [{ item: 'a', title: 'Task', checked: true }] });
             let conflict: unknown;
             try {
-                await call("kanvas.checklist.update", { sessionId: s, checklistId, expectedRevision: 0, items: [] });
+                await call("kanvas.checklist.update", { sessionId: s, checklistId, expectedRevision: 0, requestId:'narrow-stale', items: [] });
             }
             catch (e) {
                 conflict = e;

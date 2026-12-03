@@ -21,6 +21,6 @@ function JoinContent({data,showControls=false}:{data:TemplateData<'join'>;showCo
 export function JoinRenderer(props: RendererProps) {
   const regional=useRegional();
   const {view,onReady}=props;
-  const surface=liveSurfaceOptions(view,props.containerView);
+  const surface=liveSurfaceOptions(view,props.containerView,props.config);
   return <JoinContent data={view.data as TemplateData<'join'>} showControls={surface.showControls}/>;
 }

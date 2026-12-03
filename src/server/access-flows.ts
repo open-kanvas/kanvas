@@ -255,7 +255,7 @@ export async function pairedDisplayAllowsAsset(store: Store, principal: AuthPrin
       pair.displayId !== principal.scopedDisplayId || pair.browserSessionId !== principal.browserId ||
       !pair.grantExpiresAt || pair.grantExpiresAt <= Date.now() || !browser || browser.expiresAt <= Date.now()) return false;
   const display = (await store.get<DisplayRecord>('display', principal.scopedDisplayId));
-  if (!display?.view || display.sessionId !== asset.sessionId || asset.url !== `/api/assets/${asset.id}`) return false;
+  if (!display || display.sessionId !== asset.sessionId || asset.url !== `/api/assets/${asset.id}`) return false;
   const matches = (value: unknown) => typeof value === 'string' && value === asset.url;
   const images = (value: unknown) => Array.isArray(value) && value.some(image => image && typeof image === 'object' && matches((image as Record<string, unknown>).url));
   async function referenced(view: ViewSpec, depth = 0): Promise<Awaited<boolean>> {
@@ -303,7 +303,14 @@ export async function pairedDisplayAllowsAsset(store: Store, principal: AuthPrin
   // Only public, live overlays for this exact display confer icon access.
   const overlays=await store.list<ToastRecord>('toast',asset.sessionId);
   if(overlays.some(t=>t.displayId===display.id&&!t.ownerId&&Date.parse(t.expiresAt)>Date.now()&&matches(t.icon)))return true;
-  return (await referenced(display.view));
+  if(display.view&&await referenced(display.view))return true;
+  // Only media referenced by the currently attached, same-session inset is
+  // exposed. Removing the relationship immediately revokes this route.
+  if(display.pictureInPicture){
+    const inset=await store.get<DisplayRecord>('display',display.pictureInPicture.sourceDisplayId);
+    if(inset?.sessionId===asset.sessionId&&!(inset as {archivedAt?:string}).archivedAt&&inset.view&&!inset.pictureInPicture)return referenced(inset.view);
+  }
+  return false;
 }
 
 /** Public OAuth protocol endpoints and protected human approval interfaces.

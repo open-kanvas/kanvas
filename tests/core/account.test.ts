@@ -344,14 +344,14 @@ describe("account coverage 7", () => {
                 stream.close();
             }
         });
-        it('the HTTP opt-out is accepted and explicit entry opening lazily creates one reusable Home', async () => {
+        it('the HTTP opt-out is accepted and entry opening resolves to root without provisioning Home', async () => {
             h = await startHarness();
             const a = await h.account(), initialSessions = (await h.runtime.store.list('session')).length;
             const device: any = success(await a.request('POST', '/api/devices/register', { installationId: 'idle-http', windowId: 'console-tab', provisionHome: false }));
-            expect(device.home).toBeUndefined();
+            expect(device.home).toEqual({viewerUrl:h.runtime.service.publicUrl+'/'});
             expect((await h.runtime.store.list('session'))).toHaveLength(initialSessions);
             const opened: any = success(await a.request('POST', '/api/entry/open', { deviceId: device.id }));
-            expect(opened.sessionId).toBeTruthy();
+            expect(opened).toEqual({viewerUrl:h.runtime.service.publicUrl+'/'});
             expect((await h.runtime.store.list('session'))).toHaveLength(initialSessions);
             const again: any = success(await a.request('POST', '/api/entry/open', { deviceId: device.id }));
             expect(again).toEqual(opened);
@@ -365,7 +365,7 @@ describe("account coverage 8", () => {
     let h!: Harness;
     afterEach(async () => { await h?.close(); });
     async function principal(a: Browser) { const session = await h.runtime.auth.issueBrowser(a.user!.id, { cookie: () => { } } as unknown as Response); return { userId: a.user!.id, browserId: session.id }; }
-    const view = { version: 1 as const, template: 'checklist' as const, title: 'Release tasks', data: { items: [{ id: 'a', text: 'Review', checked: false }, { id: 'b', text: 'Test', checked: false }] } };
+    const view = { version: 1 as const, template: 'checklist' as const, title: 'Release tasks', data: { items: [{ id: 'a', title: 'Review', checked: false }, { id: 'b', title: 'Test', checked: false }] } };
     describe("account contracts", () => {
         it('own account identity and quota tier are bounded to account-wide authority', async () => {
             h = await startHarness();

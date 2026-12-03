@@ -14,26 +14,27 @@ test('settings save clicks and agent updates live without changing existing sess
  await expect(form.getByRole('combobox',{name:'Apply to'})).toHaveCount(0);
  await expect(form.getByText('Current settings.',{exact:true})).toHaveCount(0);
  // Current reading default is 30px; explicit 22px selection below remains covered.
- await expect(form.getByRole('radio',{name:'30 px',exact:true})).toBeChecked();
- await form.getByRole('radio',{name:'28 px',exact:true}).check();
+ await expect(form.getByRole('button',{name:'30 px',exact:true})).toHaveAttribute('aria-pressed','true');
+ await form.getByRole('button',{name:'28 px',exact:true}).click();
  await expect.poll(async()=>(await sessionDetail(page,s)).session.config.readingFontSize).toBe(28);
- await expect(form.getByRole('radio',{name:'22 px (default)',exact:true})).toBeVisible();
- await form.getByRole('radio',{name:'22 px (default)',exact:true}).check();
+ await expect(form.getByRole('button',{name:'22 px (default)',exact:true})).toBeVisible();
+ await form.getByRole('button',{name:'22 px (default)',exact:true}).click();
  await expect.poll(async()=>(await sessionDetail(page,s)).session.config.readingFontSize).toBe(22);
- await expect(form.locator('.option-color-swatch')).toHaveCount(8);
- await form.getByRole('radio',{name:'Lime',exact:true}).check();
+ await expect(form.locator('.visual-color button')).toHaveCount(17);
+ await expect(form.locator('input[type=radio]')).toHaveCount(0);
+ await form.getByRole('button',{name:'Lime',exact:true}).click();
  await expect.poll(async()=>(await sessionDetail(page,s)).session.config.style).toBe('lime');
- await expect(form.getByRole('radio',{name:'Lime',exact:true})).toBeChecked();
+ await expect(form.getByRole('button',{name:'Lime',exact:true})).toHaveAttribute('aria-pressed','true');
  const before=(await sessionDetail(page,s)).session;
  const changed=await sessionApi(page,'/api/sessions/'+s+'/config','PATCH',{expectedRevision:before.configRevision,config:{style:'iris'}});expect(changed.status).toBe(200);
- await expect(form.getByRole('radio',{name:'Iris',exact:true})).toBeChecked();
- await form.getByRole('radio',{name:'All new sessions',exact:true}).check();
+ await expect(form.getByRole('button',{name:'Iris',exact:true})).toHaveAttribute('aria-pressed','true');
+ await form.getByRole('button',{name:'All new sessions',exact:true}).click();
  const update=await sessionApi(page,'/api/sessions/'+s+'/displays/'+d.id+'/settings','POST',{scope:'account',expectedRevision:0,config:{dateFormat:'iso'}});expect(update.status).toBe(200);
- await expect(form.getByRole('radio',{name:'Year-month-day (ISO)',exact:true})).toBeChecked();
+ await expect(form.getByRole('button',{name:'Year-month-day (ISO)',exact:true})).toHaveAttribute('aria-pressed','true');
  expect((await sessionDetail(page,s)).session.config.dateFormat).toBeUndefined();
  const newer=await createSession(page,'Uses account defaults');expect((await sessionDetail(page,newer)).session.config.dateFormat).toBe('iso');
- await form.getByRole('radio',{name:'This session',exact:true}).check();
- await expect(form.getByRole('radio',{name:'As supplied (default)',exact:true}).last()).toBeChecked();
+ await form.getByRole('button',{name:'This session',exact:true}).click();
+ await expect(form.getByRole('button',{name:'As supplied (default)',exact:true}).last()).toHaveAttribute('aria-pressed','true');
  expect((await sessionApi(page,'/api/sessions/'+s+'/displays/'+d.id+'/settings','POST',{scope:'account',expectedRevision:1,config:{dateFormat:'dmy'}})).status).toBe(200);
  await expect(form.getByRole('status')).toContainText('All new sessions updated: Date format: dmy. This session is unchanged.');
  expect((await sessionDetail(page,s)).session.config.dateFormat).toBeUndefined();
@@ -80,7 +81,7 @@ test('continuous color input persists the final value across a delayed save',asy
    await new Promise(r=>setTimeout(r,30));
   }
  });
- await expect(form.getByRole('radio',{name:'This session',exact:true})).toBeDisabled();
+ await expect(form.getByRole('button',{name:'This session',exact:true})).toBeDisabled();
  await expect.poll(async()=>(await sessionDetail(page,s)).session.config.accent).toBe('#aabbcc');
  await expect(color).toHaveValue('#aabbcc');
  expect(requests.length).toBe(2);expect(requests.map(x=>x.expectedRevision)).toEqual([0,1]);expect(requests.at(-1)!.config.accent).toBe('#aabbcc');

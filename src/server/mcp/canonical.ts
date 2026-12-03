@@ -1,3 +1,6 @@
+import {pictureTools} from '../picture-in-picture.js';
+import {sessionAgentKeyTools} from '../session-agent-keys.js';
+import {linkOpenTools} from '../link-open.js';
 import {interactionsOperations} from './operation-domains/interactions.js';
 import {archiveOperations} from './operation-domains/archive.js';
 import {helpOperations} from './operation-domains/help.js';
@@ -30,7 +33,6 @@ import {inviteEmailTools} from '../invite-email.js';
 import {guidanceTools} from '../agent-guidance.js';
 import {diagnosticTools} from '../frontend-diagnostics.js';
 import {flashcardTools} from '../flashcards.js';
-import {checklistTools} from '../checklists.js';
 
 import {randomUUID} from 'node:crypto';
 
@@ -43,7 +45,7 @@ import {homeTools} from './home-tools.js';
 
 import {invitationTools} from './invitation-tools.js';
 import {z} from 'zod';
-import {taskListTools} from '../task-lists.js';
+import {checklistTools} from '../checklists.js';
 import {agentTools} from '../agents.js';
 import {frictionTools} from '../friction.js';
 import {monitorStreamTools} from '../monitor-streams.js';
@@ -83,6 +85,8 @@ export interface Definition {
 }
 
 const definitions: readonly Definition[] = [
+  ...sessionAgentKeyTools,
+  ...linkOpenTools,
   ...interactionsOperations,
   ...venueTools,
   ...customTools,
@@ -95,7 +99,6 @@ const definitions: readonly Definition[] = [
   ...diagnosticTools,
   ...flashcardTools,
   ...checklistTools,
-  ...taskListTools,
   ...agentTools,
   ...frictionTools,
   ...monitorStreamTools,
@@ -120,6 +123,7 @@ const definitions: readonly Definition[] = [
   ...feedbackOperations,
   ...reportsOperations,
   ...sessionOperations,
+  ...pictureTools,
   ...sessionHistoryOperations,
   ...sessionEndOperations,
   ...displayOperations,

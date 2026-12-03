@@ -56,16 +56,16 @@ describe('navigation, saved pins and task-focused Help', () => {
         expect((await browserState(owner, 'phone')).state.scale).toBe(1.4);
     });
     it('re-showing an updated same checklist retains identity and local scroll; a different checklist resets', async () => {
-        await owner.submit(s, [d], { version: 1, template: 'checklist', data: { items: [{ id: 'one', text: 'Original', checked: false }] } });
+        await owner.submit(s, [d], { version: 1, template: 'checklist', data: { items: [{ id: 'one', title: 'Original', checked: false }] } });
         const before = (await owner.detail(s)).displays[0], checklistId = before.view!.data.checklistId;
         success(await owner.request('POST', `${path()}/navigation`, { tabId: 'reading-window', requestId: randomUUID(), expectedRevision: before.revision, navigation: { action: 'scroll', y: .8 } }));
-        await call("kanvas.checklist.update", { sessionId: s, checklistId, expectedRevision: 0, requestId: randomUUID(), items: [{ id: 'one', text: 'Original', checked: true }] });
+        await call("kanvas.checklist.update", { sessionId: s, checklistId, expectedRevision: 0, requestId: randomUUID(), items: [{ item: 'one', title: 'Original', checked: true }] });
         // Save alone now refreshes the displayed checklist; no re-show is needed.
         const after = (await owner.detail(s)).displays[0];
         expect(after.navigationRoot).toBe(before.navigationRoot);
         expect((await browserState(owner, 'reading-window')).state.scroll.y).toBe(.8);
         expect((await browserState(owner, 'other-window')).state.scroll.y).toBe(0);
-        await owner.submit(s, [d], { version: 1, template: 'checklist', data: { items: [{ id: 'new', text: 'Different checklist', checked: false }] } });
+        await owner.submit(s, [d], { version: 1, template: 'checklist', data: { items: [{ id: 'new', title: 'Different checklist', checked: false }] } });
         expect((await browserState(owner, 'reading-window')).state.scroll.y).toBe(0);
     });
     it('in-place patches retain navigation identity/state; a new submission resets even the same template', async () => {

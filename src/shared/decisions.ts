@@ -10,7 +10,7 @@ export const decisionSettingsSchema=z.strictObject({
  checkinSeconds:seconds.default(300),checkinMiss:z.enum(['paused','stopped','missed']).default('paused'),graceSeconds:z.number().int().min(0).max(86400).default(30),
  delivery:z.strictObject({quiet:deliverySchema.default('list'),normal:deliverySchema.default('notice'),urgent:deliverySchema.default('push')}).default({quiet:'list',normal:'notice',urgent:'push'}),
  quietStart:z.number().int().min(0).max(23).default(22),quietEnd:z.number().int().min(0).max(23).default(7),notificationContent:z.boolean().default(false),
- checkinSchedule:checkinScheduleSchema.nullable().optional(),allowedAcknowledgerIds:z.array(ident).max(20).nullable().optional(),escalationAgentId:ident.nullable().optional(),escalationName:z.string().trim().min(1).max(80).nullable().optional(),expectedReportSeconds:seconds.nullable().optional(),
+ checkinSchedule:checkinScheduleSchema.nullable().optional(),allowedAcknowledgerIds:z.array(ident).max(20).nullable().optional(),escalationAgentId:ident.nullable().optional(),escalationUserId:ident.nullable().optional(),escalationName:z.string().trim().min(1).max(80).nullable().optional(),expectedReportSeconds:seconds.nullable().optional(),
 });
 export type DecisionSettings=z.infer<typeof decisionSettingsSchema>;
 export const decisionSettingsPatch=decisionSettingsSchema.partial();

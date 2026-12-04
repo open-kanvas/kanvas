@@ -32,6 +32,7 @@ test('uniform mixed cards preserve geometry, full names, metadata and every disp
  expect(await cards.evaluateAll(es=>es.every(e=>{const c=e.getBoundingClientRect();return [...e.querySelectorAll('.overview-card-actions a,.overview-card-actions button,.overview-sharing')].every(x=>{const r=x.getBoundingClientRect();return r.top>=c.top&&r.bottom<=c.bottom&&r.left>=c.left&&r.right<=c.right;});}))).toBe(true);
  const card=cards.filter({has:page.locator('h2',{hasText:longName})});
  await expect(card.locator('.overview-displays>li')).toHaveCount(3);
+ expect(await cards.locator('.overview-static-preview').evaluateAll(es=>es.every(e=>e.getBoundingClientRect().height<=e.parentElement!.getBoundingClientRect().height+1))).toBe(true);
  await expect(card.locator('h2 a')).toHaveAccessibleName(longName);
  expect(await card.locator('h2 a').evaluate(e=>e.getBoundingClientRect().height<=parseFloat(getComputedStyle(e).lineHeight)*3+1)).toBe(true);
  for(const metadata of await card.locator('header p').all())expect(await metadata.evaluate(e=>e.clientHeight<=parseFloat(getComputedStyle(e).lineHeight)+1)).toBe(true);

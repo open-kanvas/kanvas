@@ -6,6 +6,7 @@ import {createDisplay,createSession,expect,openViewer,publishPrepared,register,s
 test('source commands control every inset receiver once and preserve the main view',async({page},info)=>{
  await register(page);const session=await createSession(page,'Inset playback'),host=await createDisplay(page,session,'Host'),second=await createDisplay(page,session,'Other host'),source=await createDisplay(page,session,'Source');
  const root='/api/sessions/'+session+'/displays/',src=root+source.id;
+ // sample.mp4 is a three-frame, 0.12-second native clip; targets must be in range.
  const upload=await sessionApi<any>(page,'/api/sessions/'+session+'/assets','POST',{name:'inset.mp4',mimeType:'video/mp4',base64:(await readFile(new URL('../rendering/fixtures/sample.mp4',import.meta.url))).toString('base64')});expect(upload.status).toBe(201);
  await publishPrepared(page,session,[host.id,second.id],{version:1,template:'fact',data:{text:'Main content stays'}});
  await publishPrepared(page,session,[source.id],{version:1,template:'video',data:{url:upload.data.url,muted:true,loop:true}});
@@ -15,15 +16,15 @@ test('source commands control every inset receiver once and preserve the main vi
  const command=async(value:Record<string,unknown>)=>{const sent=await sessionApi<any>(page,src+'/video-control','POST',{requestId:randomUUID(),command:value});expect(sent.status).toBe(200);await expect.poll(async()=> (await sessionApi<any>(page,src+'/video-status?commandId='+sent.data.id)).data?.status).toBe('applied');return sent.data.id;};
  await command({action:'play'});for(const v of videos)await expect(v).toHaveJSProperty('paused',false);
  await command({action:'pause'});for(const v of videos)await expect(v).toHaveJSProperty('paused',true);
- await command({action:'seek',time:.2});for(const v of videos)await expect.poll(()=>v.evaluate(e=>(e as HTMLVideoElement).currentTime)).toBeCloseTo(.2,1);
+ await command({action:'seek',time:.04});for(const v of videos)await expect.poll(()=>v.evaluate(e=>(e as HTMLVideoElement).currentTime)).toBeCloseTo(.04,3);
  await command({action:'volume',value:.3});for(const v of videos)await expect(v).toHaveJSProperty('volume',.3);
  await command({action:'unmute'});for(const v of videos)await expect(v).toHaveJSProperty('muted',false);
  await command({action:'mute'});for(const v of videos)await expect(v).toHaveJSProperty('muted',true);
- const id=await command({action:'skip',value:.2});for(const v of videos)await expect.poll(()=>v.evaluate(e=>(e as HTMLVideoElement).currentTime)).toBeCloseTo(.4,1);
+ const id=await command({action:'skip',value:.04});for(const v of videos)await expect.poll(()=>v.evaluate(e=>(e as HTMLVideoElement).currentTime)).toBeCloseTo(.08,3);
  // Trigger repeat host reads while the applied command is still deliverable.
  for(const p of [a,b])await p.evaluate(sessionId=>{for(let i=0;i<3;i++)window.dispatchEvent(new CustomEvent('kanvas:session-change',{detail:{sessionId}}));},session);
- await expect.poll(()=>videos[0].evaluate(e=>(e as HTMLVideoElement).currentTime)).toBeCloseTo(.4,1);
- await a.waitForTimeout(2200);for(const v of videos)expect(await v.evaluate(e=>(e as HTMLVideoElement).currentTime)).toBeCloseTo(.4,1);
+ await expect.poll(()=>videos[0].evaluate(e=>(e as HTMLVideoElement).currentTime)).toBeCloseTo(.08,3);
+ await a.waitForTimeout(2200);for(const v of videos)expect(await v.evaluate(e=>(e as HTMLVideoElement).currentTime)).toBeCloseTo(.08,3);
  for(const p of [a,b])await expect(p.locator('.viewer-candidate')).toContainText('Main content stays');
  await info.attach('native-inset-receivers',{body:JSON.stringify({commandId:id,sourceDisplayId:source.id,hostDisplayIds:[host.id,second.id],directSourceReceivers:0,viewport:a.viewportSize()}),contentType:'application/json'});
  await info.attach('native-inset',{body:await a.screenshot(),contentType:'image/png'});

@@ -25,7 +25,7 @@ function SessionCard({session:s}:{session:OverviewData['sessions'][number]}){
  const previews=s.displays.slice(0,3),remaining=Math.max(0,s.displayCount-previews.length);
  const agents=s.agentConnections?.map(c=>(c.selfReported.agent??c.inferred.clientName??'Agent')+' · '+(c.started?'started':'joined')+(c.selfReported.model?' · '+c.selfReported.model:'')+' (unverified)').join('; ');
  const activity=new Date(s.lastActivityAt).toLocaleString();
- const close=(element:HTMLElement)=>{setDetails(false);trigger.current?.focus();};
+ const close=()=>{setDetails(false);requestAnimationFrame(()=>trigger.current?.focus());};
  return <section className="overview-session" aria-labelledby={'session-title-'+s.id}>
   <header inert={details}>
    <h2 id={'session-title-'+s.id}><a href={s.displays[0]?.viewerUrl??s.workspaceUrl} title={s.name}>{s.name}</a></h2>
@@ -35,9 +35,9 @@ function SessionCard({session:s}:{session:OverviewData['sessions'][number]}){
   </header>
   <div className="overview-display-slot" inert={details}>{s.displayCount>0?<ul className="overview-displays">{previews.map(d=><li key={d.id}><a href={d.viewerUrl} title={d.name} aria-label={'Open '+d.name+' in '+s.name}><FirstViewPreview view={d.preview} config={d.config} width={d.width} height={d.height}/><span className="overview-display-name"><span>{d.name}</span><span aria-hidden="true">↗</span></span></a></li>)}</ul>:<a className="overview-no-display" href={s.workspaceUrl}>No displays yet<span>Open session ↗</span></a>}</div>
   <footer className="overview-card-actions" inert={details}><button type="button" ref={trigger} className="overview-details-toggle" aria-expanded={details} aria-controls={'session-details-'+s.id} aria-label={'Session details for '+s.name} onClick={()=>setDetails(!details)}>Details</button>{remaining>0&&<a className="overview-more-displays" href={s.workspaceUrl} aria-label={'See all '+s.displayCount+' displays in '+s.name}>+{remaining} more</a>}</footer>
-  <div ref={panel} tabIndex={-1} hidden={!details} className="overview-card-details" id={'session-details-'+s.id} role="region" aria-label={'Session details for '+s.name} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();close(event.currentTarget);}else if(event.key==='Tab'){const links=event.currentTarget.querySelectorAll<HTMLElement>('a[href],button');const first=links[0],last=links[links.length-1];if(event.shiftKey&&(document.activeElement===first||document.activeElement===event.currentTarget)){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}}>
+  <div ref={panel} tabIndex={-1} hidden={!details} className="overview-card-details" id={'session-details-'+s.id} role="region" aria-label={'Session details for '+s.name} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();close();}else if(event.key==='Tab'){const links=event.currentTarget.querySelectorAll<HTMLElement>('a[href],button');const first=links[0],last=links[links.length-1];if(event.shiftKey&&(document.activeElement===first||document.activeElement===event.currentTarget)){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}}>
    <h3>{s.name}</h3><p><time dateTime={s.lastActivityAt}>{activity}</time></p>{agents&&<p>{agents}</p>}{s.createdBy&&<p>Created by {s.createdBy}</p>}
-   <ul>{s.displays.map(d=><li key={d.id}><a href={d.viewerUrl}>{d.name}</a></li>)}</ul><a href={s.workspaceUrl}>Open session · all {s.displayCount} displays</a><button type="button" onClick={event=>close(event.currentTarget)}>Close details</button>
+   <ul>{s.displays.map(d=><li key={d.id}><a href={d.viewerUrl}>{d.name}</a></li>)}</ul><a href={s.workspaceUrl}>Open session · all {s.displayCount} displays</a><button type="button" onClick={event=>close()}>Close details</button>
   </div>
   {s.sharing&&<SharingBadge level={s.sharing}/>}
  </section>;

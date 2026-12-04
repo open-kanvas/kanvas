@@ -350,3 +350,46 @@ describe('report redaction sensitive-span boundaries', () => {
         expect(redactReportText('https://example.com/in/overview#this-is-a-long-readable-anchor-for-the-document')).toBe('https://example.com/in/overview#this-is-a-long-readable-anchor-for-the-document');
     });
 });
+
+describe('sensitive URL punctuation persisted boundaries', () => {
+    const canary = 'fixtureSecretCanary';
+    const cases = [
+        ['[x](https://example.test/?token=prefix(' + canary + '))', '[x](https://example.test/?token=[redacted])'],
+        ['https://user:prefix(' + canary + ')@example.test/path', 'https://[redacted]@example.test/path'],
+        ['[x](https://u:prefix(a(' + canary + '))tail@EXAMPLE.test:443/a_(b)#gallery).', '[x](https://[redacted]@EXAMPLE.test:443/a_(b)#gallery).'],
+        ['[x](https://example.test/?token=prefix(a(' + canary + '))tail&normal=(x(y))#gallery).', '[x](https://example.test/?token=[redacted]&normal=(x(y))#gallery).'],
+        ['[x](https://example.test/?access_token=(prefix(' + canary + '))tail).', '[x](https://example.test/?access_token=[redacted]).'],
+        ['[x](https://example.test/#token=prefix[' + canary + '(nested)]suffix).', '[x](https://example.test/#token=[redacted]).'],
+        ['[x](https://example.test/?token=prefix)tail' + canary + ')', '[x](https://example.test/?token=[redacted]'],
+        ['[x](https://example.test/?token=prefix(a(' + canary + ')),;!$*+=:@/tail).', '[x](https://example.test/?token=[redacted]).'],
+        ['https://u:prefix(' + canary + ")!$&'+,;=:@example.test/path", 'https://[redacted]@example.test/path'],
+        ['[x](https://example.test/?token=prefix%28' + canary + '%29).', '[x](https://example.test/?token=[redacted]).'],
+        ['[x](https://example.test/?token=prefix(' + canary + ')).', '[x](https://example.test/?token=[redacted]).'],
+    ];
+    it.each(cases)('redacts the complete sensitive span while retaining outside syntax: %s', (input, output) => {
+        expect(redactReportText(input)).toBe(output);
+        expect(redactReportText(input)).not.toContain(canary);
+        expect(redactReportText(output)).toBe(output);
+    });
+    it('keeps every adversarial secret out of actual submit, persisted records, read and patch/review histories', async () => {
+        const h = await startHarness();
+        try {
+            const owner = await h.account(), principal = { userId: owner.user!.id };
+            for (const [index, [description, expected]] of cases.entries()) {
+                const submitted = await h.runtime.service.execute('kanvas.feedback.submit', { requestId: 'punctuation-' + index, title: 'Synthetic punctuation boundary', description }, principal) as ReportRecord;
+                expect(submitted.description).toBe(expected);
+                expect(submitted.redaction).toMatchObject({ changed: true, fields: ['description'] });
+                expect(JSON.stringify(submitted)).not.toContain(canary);
+                expect(await h.runtime.store.get('report', submitted.id)).toEqual(submitted);
+                const patched = await h.runtime.service.execute('kanvas.report.patch', { reportId: submitted.id, expectedRevision: 0, description, note: description }, principal) as ReportRecord;
+                expect(patched.description).toBe(expected); expect(patched.history[0].note).toBe(expected);
+                const reviewed = await h.runtime.service.execute('kanvas.report.update', { reportId: submitted.id, expectedRevision: 1, status: 'investigating', note: description }, principal) as ReportRecord;
+                expect(reviewed.history[1].note).toBe(expected); expect(JSON.stringify(reviewed)).not.toContain(canary);
+                expect(await h.runtime.store.get('report', submitted.id)).toEqual(reviewed);
+            }
+            const page = await h.runtime.service.reports.read(principal, { allAccounts: false, kind: 'all', status: 'all', limit: 20 });
+            expect(page.reports).toHaveLength(cases.length);
+            expect(JSON.stringify(page)).not.toContain(canary);
+        } finally { await h.close(); }
+    });
+});

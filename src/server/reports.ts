@@ -20,11 +20,31 @@ interface Access {
 }
 const identity = (p: AuthPrincipal) => p.tokenId ? `token:${p.tokenId}` : `user:${p.userId}`;
 const canonical = (value: unknown): string => JSON.stringify(value, (_key, child: unknown) => child && typeof child === 'object' && !Array.isArray(child) ? Object.fromEntries(Object.entries(child).sort(([a], [b]) => a.localeCompare(b))) : child);
+/** Keep only unbalanced closing Markdown delimiters outside a sensitive value.
+ * Balanced/nested punctuation is legal URL data and must be removed with the
+ * secret, including any following suffix. No benign URL is parsed or rewritten. */
+function redactSensitiveValue(value: string): string {
+    const stack: string[] = [];
+    let boundary = value.length;
+    for (let index = 0; index < value.length; index++) {
+        const char = value[index];
+        if (char === '(' || char === '[') stack.push(char);
+        else if (char === ')' || char === ']') {
+            const opener = char === ')' ? '(' : '[';
+            if (stack.at(-1) === opener) stack.pop();
+            else if (boundary === value.length) boundary = index;
+        }
+    }
+    // Only formatting closers and sentence punctuation may survive. An
+    // unmatched closer followed by arbitrary text is ambiguous: redact it all.
+    const suffix = value.slice(boundary);
+    return '[redacted]' + (/^[)\].,;!?]*$/.test(suffix) ? suffix : '');
+}
 /** Best-effort secret removal, not permission to include raw private logs.
  * Match sensitive spans only; never parse/re-serialize a benign URL. */
 export function redactReportText(value: string): string {
     return value
-        .replace(/(\/\/)(?!\[redacted\]@)[^\s/<>"'\x60\[\]()]+@/g, '$1[redacted]@')
+        .replace(/(\/\/)(?!\[redacted\]@)[^\s/<>"\x60?#]+@/g, '$1[redacted]@')
         .replace(/(\/in\/)[A-Za-z0-9_%.-]{32,}/gi, '$1[redacted]')
         .replace(/\bksa_[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[redacted]')
         .replace(/\bBearer\s+[^\s"'<>\x60\[\]()]+/gi, 'Bearer [redacted]')
@@ -32,11 +52,11 @@ export function redactReportText(value: string): string {
         .replace(/([?&#][^\s=&#<>"'\x60\[\]()]+=|#)([A-Za-z0-9_-]{32,})(?=[\s&#<>"'\x60\[\]().,;!?]|$)/g, (match, prefix: string, token: string) =>
             /^(?:[A-Fa-f0-9]{32,}|(?=[A-Za-z0-9_-]*[A-Z])(?=[A-Za-z0-9_-]*[a-z])(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9_-]{32,})$/.test(token) ? prefix + '[redacted]' : match)
         .replace(/#eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '#[redacted]')
-        .replace(/([?&#])([^\s=&#<>"'\x60\[\]()]+)=([^\s&#<>"'\x60\[\]()]+)/g, (match, separator: string, key: string) => {
+        .replace(/([?&#])([^\s=&#<>"'\x60\[\]()]+)=([^\s&#<>"\x60]+)/g, (match, separator: string, key: string, value: string) => {
             let decoded: string;
             try { decoded = decodeURIComponent(key); } catch { return match; }
             return /^(?:token|key|secret|code|signature|sig|auth|authorization|password|client_secret|access_token|refresh_token|api[_-]?key|invite|proof|credential|x-amz-(?:signature|credential|security-token)|x-goog-(?:signature|credential))$/i.test(decoded)
-                ? separator + key + '=[redacted]' : match;
+                ? separator + key + '=' + redactSensitiveValue(value) : match;
         })
         .replace(/((?:["']?)(?:authorization|cookie|set-cookie|password|client_secret|access_token|refresh_token|api[_-]?key)(?:["']?)\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}<>\x60\[\]()&#]+)/gi, '$1[redacted]');
 }

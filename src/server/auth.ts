@@ -15,7 +15,7 @@ export interface User { id: string; username: string; displayName: string; avata
 export interface AuthPrincipal extends Principal { nativeDeviceId?: string; nativeViewOnly?: boolean; nativeViewExpiresAt?: number; nativeTargetVersion?:number; sessionAgentKeyId?: string; sessionAgentSessionId?: string; browserId?: string; receiverDeviceId?: string; scopedSessionId?: string; scopedDisplayId?: string; pairingId?: string; captureOnly?: boolean; oauthAccessId?: string; interactive?: boolean; participantId?: string }
 export interface BrowserSessionPolicy { idleDays?: number; absoluteDays?: number; renewalHours?: number; freshMinutes?: number }
 export const fullBrowser = (session: BrowserSession) => !session.scopedSessionId && !session.scopedDisplayId && !session.pairingId && !session.captureOnly && !session.receiverDeviceId;
-export interface BrowserSession { publicId?: string; lastActiveAt?: string; idleExpiresAt?: number; absoluteExpiresAt?: number; authenticatedAt?: number; renewedAt?: number; device?: string; browser?: string; origin?: string; createdAt?: string; id: string; receiverDeviceId?: string; userId: string; csrf: string; expiresAt: number; scopedSessionId?: string; scopedDisplayId?: string; pairingId?: string; captureOnly?: boolean; interactive?: boolean }
+export interface BrowserSession { nativeApp?:{name:string;model?:string;platform:'phone'|'tv'}; publicId?: string; lastActiveAt?: string; idleExpiresAt?: number; absoluteExpiresAt?: number; authenticatedAt?: number; renewedAt?: number; device?: string; browser?: string; origin?: string; createdAt?: string; id: string; receiverDeviceId?: string; userId: string; csrf: string; expiresAt: number; scopedSessionId?: string; scopedDisplayId?: string; pairingId?: string; captureOnly?: boolean; interactive?: boolean }
 /** The stable client connection, not an individual rotating credential. Legacy
  * publisher/OAuth tokens without resource keep their original hash and expiry. */
 export interface Token { id: string; userId: string; agentId: string; name: string; hash: string; scopes: string[]; sessionIds?: string[]; expiresAt: number; createdAt: string; lastUsedAt?: string; revoked?: boolean; clientId?: string; resource?: string; refreshExpiresAt?: number; refreshIdleExpiresAt?: number }
@@ -59,6 +59,9 @@ export class Auth {
         if(fullBrowser(session))await this.store.put('browser-closed',{id:browserId,reason,closedAt:Date.now()});
       }
       await this.store.delete('browser',browserId);
+      for(const d of await this.store.list<import('./native-devices.js').NativeDevice>('native-device'))if(d.browserId===browserId){
+        d.revokedAt=Date.now();await this.store.put('native-device',d);await this.store.delete('native-registration',d.id);await this.store.delete('native-view',d.id);
+      }
       await this.store.db.prepare("DELETE FROM documents WHERE kind='push-subscription' AND value::jsonb->>'browserId'=?").run(browserId);
       this.store.afterCommit(()=>this.browserRevocations.emit(browserId));
     });
@@ -165,6 +168,9 @@ export class Auth {
   }
   async issueBrowser(userId: string, response: Response, scope?: Pick<BrowserSession,'scopedSessionId'|'scopedDisplayId'|'pairingId'|'captureOnly'|'interactive'|'receiverDeviceId'>, request?:Request): Promise<BrowserSession> {
     return this.store.atomic(async () => {
+      // Replacing this client's cookie revokes its old native capability binding.
+      const previous=request?.cookies?.[this.cookieName];
+      if(typeof previous==='string'&&(await this.store.get<BrowserSession>('browser',hash(previous)))?.nativeApp)await this.revokeBrowser(hash(previous),'sign-in-replaced');
       const cookie=opaque(),time=Date.now();
       const session:BrowserSession={id:hash(cookie),createdAt:now(),userId,csrf:opaque(),expiresAt:time+7*86400000,...scope};
       if(fullBrowser(session))Object.assign(session,{publicId:id(),lastActiveAt:now(),authenticatedAt:time,renewedAt:time,idleExpiresAt:time+this.policy.idleMs,absoluteExpiresAt:time+this.policy.absoluteMs,expiresAt:time+this.policy.idleMs,...this.metadata(request)});

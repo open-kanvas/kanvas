@@ -1,5 +1,5 @@
-import {NativeHome} from "./NativeHome";
-import {NativeDevice} from "./NativeDevice";
+import {DeviceLogin} from "./DeviceLogin";
+import {NativeLifecycle} from "./NativeLifecycle";
 import {DevicePrivacyBoundary} from './DevicePrivacy';
 import {parseKioskRoute} from '../shared/satisfaction';
 import {SatisfactionKiosk,KioskUnavailable} from './SatisfactionKiosk';
@@ -30,6 +30,8 @@ function Router({ emailToken }: { emailToken?: string }) {
   if(emailToken&&!parseKioskRoute(window.location.pathname))return <EmailConfirmation token={emailToken}/>;
   const viewer = parseViewerRoute(window.location.pathname), authorize = new URLSearchParams(window.location.search).get('authorize');
   if (auth.loading) return <main className="app-loading"><Wordmark /><span className="spinner" /><span>Opening your space…</span></main>;
+  // Legacy restricted installations recover through normal full-account code sign-in.
+  if(window.KanvasNative&&(!auth.user||auth.nativeViewOnly||auth.viewOnly||auth.captureOnly||auth.receiverDeviceId))return <DeviceLogin/>;
   const kiosk=parseKioskRoute(window.location.pathname);
   if(kiosk)return auth.user&&!auth.captureOnly&&(!auth.viewOnly||auth.sessionId===kiosk.sessionId&&auth.displayId===kiosk.displayId)?<SatisfactionKiosk {...kiosk}/>:<KioskUnavailable/>;
   if (!auth.user && auth.error) return <main className="app-loading"><Wordmark /><h1>Couldn’t open your workspace.</h1><p role="alert">{auth.error}</p><button className="button button-primary" onClick={() => void auth.refresh().catch(() => {})}>Try connecting again</button></main>;
@@ -59,7 +61,7 @@ function Router({ emailToken }: { emailToken?: string }) {
   // and installed apps use the live start page, /start.
   if(auth.viewOnly&&auth.sessionId&&!auth.displayId){window.location.replace(`/session/${encodeURIComponent(auth.sessionId)}`);return <main className="app-loading">Opening approved session…</main>;}
   if(window.location.pathname==='/console')return <Workspace/>;
-  if(window.location.pathname==='/')return auth.nativeViewOnly?<NativeHome/>:<Overview/>;
+  if(window.location.pathname==='/')return <Overview/>;
   if(['/start','/home'].includes(window.location.pathname)){window.location.replace('/');return <Overview/>;}
   if (window.location.pathname !== '/') return <main className="app-loading"><Wordmark /><h1>This page is not here.</h1><a href="/">Return to your workspace</a></main>;
   return <Workspace />;
@@ -75,4 +77,4 @@ function AccountBoundary({emailToken}:{emailToken?:string}) {
 export default function App() {
   const [emailToken,setEmailToken]=useState(initialEmailToken);
   useEffect(()=>{const changed=()=>{const token=takeEmailFragment();if(token)setEmailToken(token);};window.addEventListener('hashchange',changed);return()=>window.removeEventListener('hashchange',changed);},[]);
-  return <DevicePrivacyBoundary><AuthProvider><NativeDevice/>{!parseKioskRoute(window.location.pathname)&&<ReauthenticationPrompt/>}<Suspense fallback={<main className="app-loading"><Wordmark /><span className="spinner" /></main>}><AccountBoundary emailToken={emailToken}/></Suspense></AuthProvider></DevicePrivacyBoundary>; }
+  return <DevicePrivacyBoundary><AuthProvider><NativeLifecycle/>{!parseKioskRoute(window.location.pathname)&&<ReauthenticationPrompt/>}<Suspense fallback={<main className="app-loading"><Wordmark /><span className="spinner" /></main>}><AccountBoundary emailToken={emailToken}/></Suspense></AuthProvider></DevicePrivacyBoundary>; }

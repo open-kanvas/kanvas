@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { SessionEvent } from '../shared/types';
 import { api, ApiError, authGeneration, confirmAuth, errorMessage, sessionPath, setCsrfToken, type SessionDetail, type User } from './api';
 
-interface AuthState { nativeDeviceId?:string;nativeViewOnly?:boolean; user: User | null; loading: boolean; previouslyAuthenticated?: boolean; signoutReason?:string; error?: string | null; receiverDeviceId?:string; viewOnly?: boolean; captureOnly?: boolean; interactive?: boolean; sessionId?: string; displayId?: string; refresh: () => Promise<void>; logout: () => Promise<void> }
+interface AuthState { browserSessionId?:string; nativeDeviceId?:string;nativeViewOnly?:boolean; user: User | null; loading: boolean; previouslyAuthenticated?: boolean; signoutReason?:string; error?: string | null; receiverDeviceId?:string; viewOnly?: boolean; captureOnly?: boolean; interactive?: boolean; sessionId?: string; displayId?: string; refresh: () => Promise<void>; logout: () => Promise<void> }
 const AuthContext = createContext<AuthState>({ user: null, loading: true, refresh: async () => {}, logout: async () => {} });
 export const useAuth = () => useContext(AuthContext);
 const returningScreenKey = 'kanvas:authenticated-before';
@@ -19,7 +19,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
   const [previouslyAuthenticated, setPreviouslyAuthenticated] = useState(returningScreen);
-  const [scope, setScope] = useState<{ nativeDeviceId?:string;nativeViewOnly?:boolean; receiverDeviceId?:string; viewOnly?: boolean; captureOnly?: boolean; interactive?: boolean; sessionId?: string; displayId?: string }>({});
+  const [scope, setScope] = useState<{ browserSessionId?:string; nativeDeviceId?:string;nativeViewOnly?:boolean; receiverDeviceId?:string; viewOnly?: boolean; captureOnly?: boolean; interactive?: boolean; sessionId?: string; displayId?: string }>({});
   const [signoutReason,setSignoutReason]=useState<string>();
   const [authError, setAuthError] = useState<string | null>(null);
   const apply = useCallback((value:Awaited<ReturnType<typeof confirmAuth>>)=>{
@@ -27,7 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if(value.state){
       const state=value.state;setPreviouslyAuthenticated(true);setSignoutReason(undefined);
       try{sessionStorage.setItem(returningScreenKey,'true');}catch{/* Per-tab hint only. */}
-      setUser(state.user);setScope({nativeDeviceId:state.nativeDeviceId,nativeViewOnly:state.nativeViewOnly,receiverDeviceId:state.receiverDeviceId,viewOnly:state.viewOnly,captureOnly:state.captureOnly,interactive:state.interactive,sessionId:state.sessionId,displayId:state.displayId});setAuthError(null);
+      setUser(state.user);setScope({browserSessionId:state.browserSessionId,nativeDeviceId:state.nativeDeviceId,nativeViewOnly:state.nativeViewOnly,receiverDeviceId:state.receiverDeviceId,viewOnly:state.viewOnly,captureOnly:state.captureOnly,interactive:state.interactive,sessionId:state.sessionId,displayId:state.displayId});setAuthError(null);
     }else{setUser(null);setScope({});setAuthError(null);setSignoutReason(value.reason);}
     setLoading(false);
   },[]);

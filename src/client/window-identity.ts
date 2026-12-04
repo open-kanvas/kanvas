@@ -1,3 +1,4 @@
+import {getNativeCapabilities} from './native-bridge';
 /** Non-secret tab address shared by navigation, presence and the device receiver.
  * sessionStorage survives reloads; an origin lock prevents duplicated tabs from
  * sharing the copied address. Authority still comes from the browser session. */
@@ -7,6 +8,10 @@ export const viewerTabId=()=>identity??=crypto.randomUUID();
 const storageKey='kanvas-window-identity';
 export function initializeWindowIdentity():Promise<void>{
   return initialized??= (async()=>{
+    // One Android activity/WebView; stable across process restarts. The server
+    // scopes this address to the authenticated account and device.
+    const native=await getNativeCapabilities().catch(()=>undefined);
+    if(native){identity='native-'+native.installationId;return;}
     let candidate:string|undefined;
     try{const stored=sessionStorage.getItem(storageKey);if(stored&&/^[A-Za-z0-9_-]{1,128}$/.test(stored))candidate=stored;}catch{/* Storage may be disabled. */}
     candidate??=viewerTabId();

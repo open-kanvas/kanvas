@@ -2085,6 +2085,8 @@ export class KanvasService implements McpService {
             case "kanvas.archive.restore": return this.archive.restore(principal, a);
             case "kanvas.archive.delete.request": return this.archive.requestDelete(principal, a);
             case "kanvas.archive.delete.confirm": return this.archive.confirmDelete(principal, a);
+            case "kanvas.pointer.control": return await this.devices.windows.pointerControl(principal,a);
+            case "kanvas.pointer.read": return await this.devices.windows.pointerRead(principal,a);
             case "kanvas.pointing.configure": return (await this.pointing.configure(principal, a));
             case "kanvas.pointing.read": return (await this.pointing.read(principal, a));
             case "kanvas.autoplay.control": return (await this.autoplay.control(principal, a));

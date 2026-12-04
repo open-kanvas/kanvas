@@ -4,7 +4,7 @@ Open a display on a signed-in or interactively paired phone, open **Display cont
 
 - **Mirror:** contain-fitted live miniature. Tap the image, not the letterbox. Native passive templates are supported. Remote/embedded or unsupported previews explicitly direct you to Trackpad rather than load third-party pages. Resource/URL/credential-bearing preview data is blocked before rendering. Currently fact, table, chart, number, code, text/markdown, checklist, clock/timer, quote and JSON previews.
 - **Trackpad:** drag on the touch surface; lifting leaves the cursor there. Tap to mark, hold or double-tap to pin. No clicks or scrolling reach content.
-- **Air prototype:** tap Enable motion (permission requested only by that gesture). Hold toward the centre and tap Calibrate / recentre. Relative yaw/pitch changes move the cursor with smoothing and adjustable sensitivity. Recentre when it drifts. Denied/unavailable/missing readings offer Mirror/Trackpad. This does not locate a physical screen. Physical Android/iPhone sensor quality, permissions and latency remain device acceptance work.
+- **Air prototype:** select Air to request motion permission immediately from that gesture. Hold toward the centre: the first usable finite reading centres automatically. Calibrate / recentre remains optional. Relative yaw/pitch changes move the cursor with smoothing and adjustable sensitivity. Recentre when it drifts. Denied/unavailable/missing readings offer Mirror/Trackpad. This does not locate a physical screen. Physical Android/iPhone sensor quality, permissions and latency remain device acceptance work.
 
 ## Security and lifecycle
 
@@ -17,3 +17,11 @@ Only tap/pin resolves on target DOM into existing semantic anchors. Expired/stal
 ## Verification
 
 tests/core/remote-pointer.test.ts covers coordinates, orientation math (not hardware proof), authority, guest scope, revocation, stale requests, expiry and limits. tests/e2e/remote-pointer.spec.ts uses two real Chromium pages and touch pointer events: target semantic resolution, letterbox/rotation/CSS zoom, trackpad lift-off, selected read-only TV resolution, synchronized target zoom, permission fallback and mock orientation cleanup. Fixture end-to-end latency is local-browser evidence, never physical sub-100 ms assurance.
+
+## Agent operations and native interface
+
+Use kanvas.devices.read to select an authenticated owned phone device/window, then kanvas.pointer.read to discover permitted display receiver IDs and observe the command receipt. kanvas.pointer.control takes deviceId, windowId, sessionId, displayId, receiverId, action (enable/disable/mode/recentre), optional mode (mirror/trackpad/air), requestId and optional expectedVersion. No native enrollment identity is used: core registered-device/browser/window authorization is the interface for normal signed-in native wrappers too. Installation metadata is not authentication.
+
+Accepted/pending is not applied. Remote Air always requires a phone gesture, even on platforms with no explicit requestPermission API; then it waits for a finite reading. Receipts distinguish pending-consent, waiting-motion, applied, refused and unavailable. Same requestId observes without issuing again. Commands expire in three minutes, revalidate authority and exact receiver, and a disconnected receiver must be rediscovered. No synthetic content clicks.
+
+The tools:true Point button belongs to the live, ready display viewer and requires canPoint; it is not a second Point button in the phone remote surface or account overview. Source inspection does not establish the reported historical disconnect cause. Actual reconnect and setting changes are covered in browser fixtures. Hardware gyro/OS prompts and WAN reliability still need physical acceptance.

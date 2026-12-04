@@ -30,7 +30,7 @@ export function SettingsPanel({ detail, reload, editable, owner, onEnded }: Pane
 
     </form><aside className="settings-preview"><span className="aside-label">A feel for the surface</span><div className={`settings-preview-surface theme-${draft.theme === 'light' ? 'light' : 'dark'}`}><Renderer view={preview} config={draft} preview /></div><div className="panel-note"><Icon name="screen" size={17} /><span>Each viewer still adapts to its own available space. Changing settings does not change anyone’s access.</span></div></aside></div>
     {owner && <SessionGroupContext key={detail.session.id} sessionId={detail.session.id} reload={reload}/>}
-    {!dirty && <AccountDefaults config={detail.session.config}/>}
+    {!dirty && <AccountDefaults config={detail.session.config} sessionId={detail.session.id}/>}
     {owner && <div className="end-session-section"><div><h3>End this session</h3><p>Disconnect its displays and stop new content and interactions. Saved content remains in the session record.</p></div><Button variant="danger" disabled={task.busy} onClick={() => { if (window.confirm(`End “${detail.session.name}” and disconnect its viewers? This cannot be undone.`)) void task.run(async () => { await api(`${sessionPath(detail.session.id)}/end`, { method: 'POST', body: {} }); onEnded(); }); }}>End session</Button></div>}
   </section>;
 }

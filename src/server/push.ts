@@ -1,3 +1,4 @@
+import {deliverPersonEscalation} from './decision-person-escalation.js';
 import {notificationContentSchema,decisionActions,type DecisionItem} from '../shared/decisions.js';
 import webpush from 'web-push';
 import {z} from 'zod';
@@ -46,6 +47,8 @@ export class SessionPush{
   catch(e){const status=(e as {statusCode?:number}).statusCode;if(status===404||status===410){await this.service.store.atomic(()=>this.service.store.delete('push-subscription',target.id));return 'disabled';}return 'failed';}
  }
  enqueueDecision(item:DecisionItem){if(!this.options||this.active.size>=4)return;const task=this.decision(item).catch(()=>{}).finally(()=>this.active.delete(task));this.active.add(task);}
+ enqueuePersonEscalation(item:DecisionItem){if(this.active.size>=4)return;const task=this.personEscalation(item).then(()=>{}).catch(()=>{}).finally(()=>this.active.delete(task));this.active.add(task);}
+ async personEscalation(item:DecisionItem){return deliverPersonEscalation(this.service,this.options,item);}
  async decision(item:DecisionItem){
   const options=this.options;if(!options)return;
   const targets=await this.service.store.atomic(async()=>{

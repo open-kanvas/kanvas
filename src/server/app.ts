@@ -374,6 +374,7 @@ export async function createApp(options: AppOptions = {}) {
     app.post('/api/sessions/:id/decisions/:itemId/withdraw',operation('kanvas.decision.withdraw',req=>({...sessionArgs(req),itemId:String(req.params.itemId)})));
     app.post('/api/sessions/:id/decisions/:itemId/checkpoint',operation('kanvas.decision.checkpoint',req=>({...sessionArgs(req),itemId:String(req.params.itemId)})));
     app.post('/api/decision-notification-action',async(req,res)=>send(res,await service.decisions.browserAction(await browser(req),req.body)));
+    app.get('/api/sessions/:id/decision-escalation-recipients',async(req,res)=>send(res,await service.decisions.escalationRecipients(await browser(req),String(req.params.id))));
     app.get('/api/decision-settings',async(req,res)=>send(res,await service.decisions.configuration(await browser(req))));
     app.put('/api/decision-settings',async(req,res)=>send(res,await service.decisions.configure(await browser(req),req.body)));
     app.post('/api/decision-policies',async(req,res)=>send(res,await service.decisions.policy(await browser(req),req.body)));

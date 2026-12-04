@@ -8,6 +8,7 @@ interface DecisionItem {
   id:string; sessionId:string; kind:'decision'|'hold'|'checkin'; title:string; preview?:string;
   options?:string[]; status:string; deadlineAt:number; revision:number; createdAt:number;
   answer?:string; answeredBy?:{kind:string;id:string;name?:string};
+  personEscalation?:{recipientName:string;status:string;reason:string;accepted:number};
   acknowledgementCount?:number; policyName?:string; creator?:{name:string}; urgency?:'quiet'|'normal'|'urgent'; direction?:'human'|'agent'; finishedAt?:number;
   settings:{delivery:'list'|'notice'|'push'|{quiet:string;normal:string;urgent:string};deliveryMode?:'list'|'notice'|'push';graceSeconds?:number;escalationName?:string}; escalatedAt?:number;
 }
@@ -24,7 +25,8 @@ function DecisionCard({item,now,canAnswer,busy,answer}:{item:DecisionItem;now:nu
   const pending=item.status==='pending';
   const disabled=!canAnswer||busy||!pending||answerDeadline(item)<=now;
   return <article className="needs-you-card">
-    <div className="needs-you-meta"><span>{item.kind==='checkin'?'Check-in':item.kind==='hold'?'Hold':'Decision'}</span><span>{pending?(item.kind==='checkin'&&item.deadlineAt<=now&&answerDeadline(item)>now?'Grace period · '+remaining(answerDeadline(item),now):remaining(item.deadlineAt,now)):item.status}</span>{item.escalatedAt&&<strong>Escalated{item.settings.escalationName?' · '+item.settings.escalationName:''}</strong>}</div>
+    <div className="needs-you-meta"><span>{item.kind==='checkin'?'Check-in':item.kind==='hold'?'Hold':'Decision'}</span><span>{pending?(item.kind==='checkin'&&item.deadlineAt<=now&&answerDeadline(item)>now?'Grace period · '+remaining(answerDeadline(item),now):remaining(item.deadlineAt,now)):item.status}</span>{item.escalatedAt&&<strong>{item.personEscalation?'Escalation to '+item.personEscalation.recipientName+' · '+item.personEscalation.status:'Escalation requested'}{item.settings.escalationName?' · '+item.settings.escalationName:''}</strong>}</div>
+    {item.personEscalation&&<p className="needs-you-meta">{item.personEscalation.reason}. Notification is not an answer or proof of human receipt.</p>}
     <h3>{item.title}</h3>{item.creator&&<p className="needs-you-meta">Asked by {item.creator.name}{item.policyName?' · Policy: '+item.policyName:''}{item.acknowledgementCount&&item.acknowledgementCount>1?' · '+item.acknowledgementCount+' routine acknowledgements':''}</p>}{item.preview&&<p className="needs-you-preview">{item.preview}</p>}
     {pending?<>{!canAnswer?<p className="needs-you-readonly">Read only. Answer from the owner’s signed-in device; display access does not grant approval rights.</p>:<fieldset disabled={disabled} className="needs-you-answer"><legend className="sr-only">Answer {item.title}</legend>
       {item.kind==='hold'?<div className="needs-you-actions"><Button variant="danger" onClick={()=>void answer(item,'stopped')}>Stop</Button><Button variant="secondary" onClick={()=>void answer(item,'released')}>Release</Button></div>:item.kind==='checkin'?<div className="needs-you-actions">{item.direction!=='agent'&&<Button onClick={()=>void answer(item,'acknowledged')}>I’m here · acknowledge</Button>}<Button variant="danger" onClick={()=>void answer(item,'stopped')}>Stop</Button>{item.direction==='agent'&&<p>Waiting for the agent’s progress report.</p>}</div>:<>

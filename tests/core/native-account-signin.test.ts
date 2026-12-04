@@ -1,8 +1,9 @@
 import {afterEach,expect,it} from 'vitest';
-import {generateKeyPairSync,randomUUID} from 'node:crypto';
+import {generateKeyPairSync,randomUUID,sign} from 'node:crypto';
 import {startHarness,success,type Harness,type Browser} from './harness';
 import {hash,type BrowserSession} from '../../src/server/auth';
 import {loginRead,loginDecide} from '../../src/server/device-login';
+import {nativeSigningText} from ../../src/server/native-devices;
 import {appAuthTools} from '../../src/server/browser-auth';
 let h:Harness;const retained:Harness[]=[];afterEach(async()=>{await h?.close();for(const r of retained.splice(0))await r.close();});
 const principal=(b:Browser)=>({userId:b.user!.id,browserId:hash(b.cookies.get('kanvas')!)});
@@ -46,4 +47,25 @@ it('a copied installation ID cannot bind an old capability to a new sign-in or k
 it('replacing an app browser sign-in revokes the old binding without authenticating by installation ID',async()=>{
  h=await startHarness();const owner=await h.account(),other=await h.account(),d=await bind(owner),cookie=owner.cookies.get('kanvas')!;
  await h.runtime.auth.issueBrowser(other.user!.id,{cookie:()=>{}} as any,undefined,{cookies:{kanvas:cookie},get:()=>''} as any);await expect(h.runtime.native.current(d.deviceId)).rejects.toThrow();expect(await h.runtime.store.get('browser',hash(cookie))).toBeUndefined();
+});
+
+it(key possession under a new cookie retires stale grants, push and actions after cleared-cookie account change,async()=>{
+ const deliveries:unknown[]=[];h=await startHarness({nativeOptions:{transport:{send:async(_t,p)=>{deliveries.push(p);return{id:receipt};}}}});
+ const old=await h.account(),next=await h.account(),keys=generateKeyPairSync(ec,{namedCurve:prime256v1}),spki=keys.publicKey.export({type:spki,format:der}).toString(base64),token=stable-physical-installation-token;
+ const enroll=async(b:Browser)=>success(await b.request<any>(POST,/api/native/enroll,{publicKey:spki,installationId:stable-id,type:phone,name:App,confirm:true}));
+ const proof=async(b:Browser,d:any,purpose:string,payload:Record<string,unknown>,privateKey=keys.privateKey)=>{
+  const digest=hash(JSON.stringify(payload)),c=success(await b.request<any>(GET,/api/native/challenge?+new URLSearchParams({deviceId:d.deviceId,purpose,digest})));
+  return b.request(POST,/api/native/prove,{deviceId:d.deviceId,challengeId:c.challengeId,purpose,payload,signature:sign(sha256,Buffer.from(nativeSigningText({id:c.challengeId,nonce:c.nonce,purpose,digest})),privateKey).toString(base64)});
+ };
+ const one=await enroll(old);success(await proof(old,one,register-push,{token}));await h.runtime.store.put(native-action,{id:stale-action,deviceId:one.deviceId});
+ old.cookies.clear();const two=await enroll(next);
+ // Public key and installation ID alone cannot revoke another account.
+ expect((await h.runtime.native.current(one.deviceId)).ownerId).toBe(old.user!.id);
+ expect((await proof(next,two,settings,{},generateKeyPairSync(ec,{namedCurve:prime256v1}).privateKey)).status).toBe(401);
+ expect((await h.runtime.native.current(one.deviceId)).ownerId).toBe(old.user!.id);
+ success(await proof(next,two,settings,{}));await expect(h.runtime.native.current(one.deviceId)).rejects.toThrow();
+ expect(await h.runtime.store.get(native-registration,one.deviceId)).toBeUndefined();expect(await h.runtime.store.get(native-action,stale-action)).toBeUndefined();
+ success(await proof(next,two,register-push,{token}));
+ await h.runtime.native.push.notify({ownerId:old.user!.id,sessionId:old-session,displayId:old-display,itemId:old-item,revision:1,deadlineAt:Date.now()+60000,kind:decision,actions:[],notificationContent:true,notification:{body:OLD_ACCOUNT_PRIVATE}});
+ expect(deliveries).toEqual([]);expect((await h.runtime.native.current(two.deviceId)).ownerId).toBe(next.user!.id);
 });

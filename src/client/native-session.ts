@@ -16,6 +16,9 @@ export function attachNativeSession(auth:NativeAuth,signal:AbortSignal):Promise<
   if(!current())return;
   await nativeCall('bind',{deviceId:result.deviceId});
   if(!current()){await nativeCall('forget-binding');return;}
+  // Prove the key under the actual cookie now; copied metadata cannot revoke.
+  try{await nativeCall('settings');}catch(error){await nativeCall('forget-binding');throw error;}
+  if(!current()){await nativeCall('forget-binding');return;}
   return {...native,deviceId:result.deviceId};
  });
  lifecycle=operation;return operation;

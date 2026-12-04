@@ -12,8 +12,9 @@ export class SessionUploads{
  constructor(private readonly s:KanvasService){}
  async upload(p:AuthPrincipal,sessionId:string,displayId:string,raw:unknown){
   const a=viewerUploadSchema.parse(raw);
-  if(!p.browserId||p.captureOnly||p.scopedSessionId&&!p.interactive)throw new AppError('FORBIDDEN','This screen cannot upload files.',403);
+  if((!p.browserId&&!p.nativeDeviceId)||p.captureOnly||p.scopedSessionId&&!p.interactive)throw new AppError('FORBIDDEN','This screen cannot upload files.',403);
   return this.s.store.atomic(async()=>{
+   if(p.nativeDeviceId)await this.s.access(p,sessionId,'owner');
    const display=await this.s.display(p,sessionId,displayId);
    this.s.assertRevision(a.revision,display.revision);
    const actor=p.participantId??p.userId,key=hash(actor+':'+sessionId+':'+displayId+':'+a.requestId),digest=hash(JSON.stringify(a));

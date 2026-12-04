@@ -1,3 +1,4 @@
+import {currentNative,type NativeDevice} from "./native-devices.js";
 import {retargetReceiver} from './screen-enrollment.js';
 import {asyncFilter,asyncMap} from './async-collections.js';
 import {EventEmitter} from 'node:events';
@@ -12,7 +13,7 @@ import {AppError,id,now} from './store.js';
 
 const identifier=z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 export const devicePresentSchema=z.object({deviceId:identifier.optional(),match:z.object({name:z.string().max(100).optional(),location:z.string().max(160).optional(),tag:z.string().max(80).optional()}).strict().optional(),sessionId:identifier,displayId:identifier,expectedVersion:z.number().int().nonnegative().optional(),requestId:identifier}).strict();
-export const deviceRenameSchema=z.object({deviceId:identifier,name:z.string().trim().min(1).max(100).optional(),location:z.string().trim().max(160).nullable().optional(),role:z.string().trim().max(160).nullable().optional(),tags:z.array(z.string().trim().min(1).max(80)).max(24).optional(),defaultSessionId:identifier.nullable().optional(),expectedVersion:z.number().int().nonnegative().optional()}).strict();
+export const deviceRenameSchema=z.object({deviceId:identifier.optional(),nativeDeviceId:identifier.optional(),bootEnabled:z.boolean().optional(),name:z.string().trim().min(1).max(100).optional(),location:z.string().trim().max(160).nullable().optional(),role:z.string().trim().max(160).nullable().optional(),tags:z.array(z.string().trim().min(1).max(80)).max(24).optional(),defaultSessionId:identifier.nullable().optional(),expectedVersion:z.number().int().nonnegative().optional()}).strict().refine(a=>Boolean(a.deviceId)!==Boolean(a.nativeDeviceId),"Choose exactly one browser device or native installation");
 interface Entry {id:string;sessionId:string;displayId:string}
 export interface DeviceCommand {id:string;sessionId:string;displayId:string;issuedAt:string;expiresAt:number;status:'pending'|'applied';appliedAt?:string;renderedRevision?:number;windowIds?:string[]}
 export interface Device {id:string;ownerId:string;installation:string;browserId:string;name:string;location?:string;role?:string;tags?:string[];defaultSessionId?:string;context:ReturnType<typeof browserContext>;homeSessionId?:string;homeDisplayId?:string;version:number;createdAt:string;lastSeenAt:string;sessionId?:string;displayId?:string;renderedRevision?:number;command?:DeviceCommand}
@@ -112,10 +113,15 @@ export class EntryDevices {
             return {viewerUrl: this.service.publicUrl + '/'};
         }));
     }
-    async list(p: AuthPrincipal) { (await this.account(p)); return { devices: (await asyncMap((await this.service.store.list<Device>('registered-device')).filter(d => d.ownerId === p.userId), async (d) => (await this.public(d)))), note: 'Connected means an authenticated receiver stream is open. Pending targeting is not a painted-display acknowledgement.' }; }
+    async list(p: AuthPrincipal) { (await this.account(p)); return { nativeInstallations:(await this.service.store.list<NativeDevice>("native-device")).filter(d=>d.ownerId===p.userId&&!d.revokedAt&&d.expiresAt>Date.now()).map(d=>({nativeDeviceId:d.id,name:d.name,type:d.type,bootEnabled:d.bootEnabled,expiresAt:d.expiresAt})), devices: (await asyncMap((await this.service.store.list<Device>('registered-device')).filter(d => d.ownerId === p.userId), async (d) => (await this.public(d)))), note: 'Connected means an authenticated receiver stream is open. Pending targeting is not a painted-display acknowledgement.' }; }
+    async rename(p: AuthPrincipal, raw: {nativeDeviceId:string;bootEnabled:boolean}):Promise<{nativeDeviceId:string;bootEnabled:boolean;note:string}>;
+    async rename(p: AuthPrincipal, raw: unknown):Promise<Awaited<ReturnType<EntryDevices["public"]>>>;
     async rename(p: AuthPrincipal, raw: unknown) {
         return this.service.store.atomic(async () => {
-            const a = deviceRenameSchema.parse(raw), d = (await this.device(p, a.deviceId, true));
+            const a = deviceRenameSchema.parse(raw);
+            if(a.nativeDeviceId){await this.account(p,true);const d=await currentNative(this.service.auth,a.nativeDeviceId);if(d.ownerId!==p.userId||d.type!=='tv'||a.bootEnabled===undefined||Object.keys(a).some(k=>!['nativeDeviceId','bootEnabled'].includes(k)))throw new AppError('INVALID_ARGUMENT','Native TV update accepts only nativeDeviceId and bootEnabled.');d.bootEnabled=a.bootEnabled;await this.service.store.put('native-device',d);await this.service.store.put('audit-event',{id:id(),at:now(),type:'account.native.startup',actorId:p.agentId??p.userId,subjectId:d.id,details:{bootEnabled:d.bootEnabled}});return {nativeDeviceId:d.id,bootEnabled:d.bootEnabled,note:'The TV applies this preference on its next foreground settings sync. Android permission remains user-controlled; background start is best effort.'};}
+            if(a.bootEnabled!==undefined)throw new AppError('INVALID_ARGUMENT','bootEnabled requires a native TV installation.');
+            const d = await this.device(p, a.deviceId!, true);
             this.service.assertRevision(a.expectedVersion, d.version);
             if (a.name !== undefined)
                 d.name = a.name;

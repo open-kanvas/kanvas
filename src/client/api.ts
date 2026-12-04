@@ -21,7 +21,7 @@ export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); this.name = 'ApiError'; }
 }
 
-export interface BrowserAuthState { user:User; csrfToken:string; browserSessionId?:string; expiresAt?:number; freshUntil?:number; receiverDeviceId?:string;viewOnly?:boolean; captureOnly?:boolean; interactive?:boolean; sessionId?:string; displayId?:string }
+export interface BrowserAuthState { nativeDeviceId?:string; nativeViewOnly?:boolean; user:User; csrfToken:string; browserSessionId?:string; expiresAt?:number; freshUntil?:number; receiverDeviceId?:string;viewOnly?:boolean; captureOnly?:boolean; interactive?:boolean; sessionId?:string; displayId?:string }
 let csrfToken = '';
 let generation = 0;
 let confirmedIdentity:string|undefined;
@@ -49,11 +49,11 @@ export function confirmAuth():Promise<Confirmation|undefined> {
       const result:Confirmation={generation,state:null,reason:payload?.error?.message??'Sign in again to continue.'};
       window.dispatchEvent(new CustomEvent('kanvas:auth-confirmed',{detail:result}));return result;
     }
-    if(!response.ok||!payload?.data?.user?.id||typeof payload.data.csrfToken!=='string')throw new ApiError(response.status,'auth_unavailable','Sign-in could not be checked. Your workspace is still open; try again shortly.');
+    if(!response.ok||!payload?.data?.user?.id||(!payload.data.nativeViewOnly&&typeof payload.data.csrfToken!=='string'))throw new ApiError(response.status,'auth_unavailable','Sign-in could not be checked. Your workspace is still open; try again shortly.');
     const state=payload.data as BrowserAuthState;
     const identity=state.browserSessionId??state.user.id;
     if(confirmedIdentity!==undefined&&confirmedIdentity!==identity)advanceAuthGeneration();
-    confirmedIdentity=identity;setCsrfToken(state.csrfToken,!state.viewOnly&&!state.captureOnly);
+    confirmedIdentity=identity;setCsrfToken(state.csrfToken??'',!state.nativeViewOnly&&!state.viewOnly&&!state.captureOnly);
     const result:Confirmation={generation,state};
     window.dispatchEvent(new CustomEvent('kanvas:auth-confirmed',{detail:result}));return result;
   })();

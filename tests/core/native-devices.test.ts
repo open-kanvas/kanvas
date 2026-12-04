@@ -1,0 +1,147 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {generateKeyPairSync,sign,randomUUID} from 'node:crypto';
+import {startHarness,success,denied,PNG,type Harness,type Browser} from './harness';
+import {AppError} from '../../src/server/store.js';
+import {hash,type BrowserSession} from '../../src/server/auth.js';
+import {nativeSigningText,type NativeDevice} from '../../src/server/native-devices.js';
+import {fcmTransport,notificationEnvelope,type NativeEnvelope,type NativeNotification} from '../../src/server/native-push.js';
+let h:Harness;afterEach(async()=>{await h?.close();});
+function key(){const k=generateKeyPairSync('ec',{namedCurve:'prime256v1'});return {...k,spki:k.publicKey.export({format:'der',type:'spki'}).toString('base64')};}
+async function enroll(b:Browser,type='phone'){const k=key(),d=success(await b.request<any>('POST','/api/native/enroll',{publicKey:k.spki,type,name:'Test device',confirm:true}));return {...k,...d};}
+async function proof(d:any,purpose:string,payload:any={}){const digest=hash(JSON.stringify(payload));const c=success(await h.browser().request<any>('GET','/api/native/challenge?'+new URLSearchParams({deviceId:d.deviceId,purpose,digest})));return {deviceId:d.deviceId,challengeId:c.challengeId,purpose,payload,signature:sign('sha256',Buffer.from(nativeSigningText({id:c.challengeId,nonce:c.nonce,purpose,digest})),d.privateKey).toString('base64')};}
+async function invoke(d:any,purpose:string,payload:any={}){return h.browser().request<any>('POST','/api/native/prove',await proof(d,purpose,payload));}
+const notice=(ownerId:string):NativeNotification=>({ownerId,sessionId:'session',displayId:'display',itemId:'item',revision:7,deadlineAt:Date.now()+300000,kind:'decision',actions:['approved','denied']});
+it('requires explicit current browser consent and CSRF, restricts P256 and owner device management',async()=>{
+ h=await startHarness();const owner=await h.account(),other=await h.account(),k=key(),a={publicKey:k.spki,type:'phone',name:'Phone',confirm:true};
+ denied(await owner.request('POST','/api/native/enroll',a,{csrf:null}));expect((await owner.request('POST','/api/native/enroll',{...a,confirm:false})).status).toBe(400);
+ const wrong=generateKeyPairSync('ec',{namedCurve:'secp384r1'}).publicKey.export({format:'der',type:'spki'}).toString('base64');expect((await owner.request('POST','/api/native/enroll',{...a,publicKey:wrong})).status).toBe(400);
+ const d=await enroll(owner);denied(await other.request('DELETE','/api/native/devices/'+d.deviceId));denied(await owner.request('DELETE','/api/native/devices/'+d.deviceId,undefined,{csrf:null}));
+ const list=success(await owner.request<any>('GET','/api/native/devices'));expect(list.devices).toHaveLength(1);expect(JSON.stringify(list)).not.toContain(d.spki);
+ const browserId=hash(owner.cookies.get('kanvas')!);const b=(await h.runtime.store.get<BrowserSession>('browser',browserId))!;b.expiresAt=Date.now()-1;await h.runtime.store.put('browser',b);
+ expect((await owner.request('POST','/api/native/enroll',a)).status).toBe(401);expect(success(await invoke(d,'settings')).deviceId).toBe(d.deviceId);
+});
+it('binds proof to nonce, payload digest, purpose and device; consumes once with concurrent replay',async()=>{
+ h=await startHarness();const owner=await h.account(),d=await enroll(owner),other=await enroll(owner);const p=await proof(d,'settings');
+ expect((await h.browser().request('POST','/api/native/prove',{...p,payload:{bootEnabled:true}})).status).toBe(401);
+ expect((await h.browser().request('POST','/api/native/prove',{...p,purpose:'bootstrap'})).status).toBe(401);
+ expect((await h.browser().request('POST','/api/native/prove',{...p,deviceId:other.deviceId})).status).toBe(401);
+ const outcomes=await Promise.all([h.browser().request('POST','/api/native/prove',p),h.browser().request('POST','/api/native/prove',p)]);expect(outcomes.map(x=>x.status).sort()).toEqual([200,401]);
+ const expired=await proof(d,'settings'),c=await h.runtime.store.get<any>('native-challenge',expired.challengeId);c.expiresAt=Date.now()-1;await h.runtime.store.put('native-challenge',c);expect((await h.browser().request('POST','/api/native/prove',expired)).status).toBe(401);
+ const bad=await proof(d,'set-settings',{bootEnabled:true});expect((await h.browser().request('POST','/api/native/prove',bad)).status).toBe(403);expect((await h.browser().request('POST','/api/native/prove',bad)).status).toBe(401);
+});
+it('denies grants on per-device/account revocation and absent accounts',async()=>{
+ h=await startHarness();const owner=await h.account(),d=await enroll(owner),d2=await enroll(owner);const p=await proof(d,'settings');success(await owner.request('DELETE','/api/native/devices/'+d.deviceId));expect((await h.browser().request('POST','/api/native/prove',p)).status).toBe(401);
+ success(await owner.request('DELETE','/api/native/devices'));await expect(proof(d2,'settings')).rejects.toThrow();
+ const d3=await enroll(owner),p3=await proof(d3,'settings');await h.runtime.store.db.prepare('DELETE FROM users WHERE id=?').run(owner.user!.id);expect((await h.browser().request('POST','/api/native/prove',p3)).status).toBe(401);
+});
+it('keeps scoped TV bound to original pairing and refuses phone actions or other sessions',async()=>{
+ h=await startHarness();const owner=await h.account(),session=await owner.session(),display=await owner.display(session.id),guest=h.browser();
+ const b=await h.runtime.auth.issueBrowser(owner.user!.id,{cookie:(name:string,value:string)=>guest.cookies.set(name,value)} as any,{scopedSessionId:session.id,scopedDisplayId:display.id,pairingId:'pairing'});guest.csrf=b.csrf;
+ const pair={id:'pairing',ownerId:owner.user!.id,sessionId:session.id,displayId:display.id,browserSessionId:b.id,status:'approved',grantExpiresAt:Date.now()+3600000};await h.runtime.store.put('pairing',pair);
+ expect((await guest.request('POST','/api/native/enroll',{publicKey:key().spki,type:'phone',name:'x',confirm:true})).status).toBe(403);
+ const d=await enroll(guest,'tv');expect(success(await invoke(d,'set-settings',{bootEnabled:true})).bootEnabled).toBe(true);expect((await invoke(d,'register-push',{token:'registration-token-abcdefghijklmnop'})).status).toBe(403);
+ const viewer=h.browser();success(await viewer.request('POST','/api/native/prove',await proof(d,'bootstrap')));expect((await viewer.detail(session.id)).session.id).toBe(session.id);const another=await owner.session();denied(await viewer.request('GET','/api/sessions/'+another.id));
+ pair.grantExpiresAt=Date.now()-1;await h.runtime.store.put('pairing',pair);expect((await viewer.request('GET','/api/sessions/'+session.id)).status).toBe(401);await expect(proof(d,'settings')).rejects.toThrow();
+});
+it('bootstraps a separate read-only view cookie, not browser owner authority, and rechecks revocation',async()=>{
+ h=await startHarness();const owner=await h.account(),d=await enroll(owner),session=await owner.session(),viewer=h.browser();success(await viewer.request('POST','/api/native/prove',await proof(d,'bootstrap')));
+ const me=success(await viewer.request<any>('GET','/api/auth/me'));expect(me).toMatchObject({nativeViewOnly:true,nativeDeviceId:d.deviceId});expect(me.csrfToken).toBeUndefined();expect((await viewer.detail(session.id)).session.id).toBe(session.id);success(await viewer.request('GET','/api/sessions'));
+ expect((await viewer.request('POST','/api/sessions',{name:'No'})).status).toBe(401);expect((await viewer.request('GET','/api/tokens')).status).toBe(401);expect((await viewer.request('GET','/api/native/devices')).status).toBe(401);
+ await h.runtime.native.revoke(owner.user!.id,d.deviceId);expect((await viewer.request('GET','/api/sessions/'+session.id)).status).toBe(401);
+});
+it('registers actual device tokens while explicitly reporting provider unconfigured',async()=>{
+ h=await startHarness();const owner=await h.account(),d=await enroll(owner);expect(success(await invoke(d,'register-push',{token:'real-registration-token-abcdefghijklmnop'}))).toMatchObject({registered:true,configured:false,state:'unconfigured'});
+ expect(await h.runtime.native.push.notify(notice(owner.user!.id))).toEqual({state:'unconfigured',sent:0});
+});
+it('keeps content generic by default and sends explicit privacy-gated content with per-device action grants',async()=>{
+ const deliveries:{token:string;payload:NativeEnvelope}[]=[],answer=vi.fn(async(p,args)=>({done:true,revision:args.expectedRevision+1}));
+ h=await startHarness({nativeOptions:{transport:{send:async(token,payload)=>{deliveries.push({token,payload});return {id:'provider-receipt'};}},answer}});const owner=await h.account(),d=await enroll(owner),other=await enroll(owner);
+ success(await invoke(d,'register-push',{token:'device-token-abcdefghijklmnop'}));await h.runtime.native.push.notify({...notice(owner.user!.id),sessionId:(await owner.session()).id,notification:{title:'PRIVATE',body:'SECRET'}});
+ expect(deliveries).toHaveLength(1);const payload=deliveries[0].payload;expect(JSON.stringify(payload)).not.toContain('SECRET');expect(payload.title).toBe('Kanvas needs you');expect(payload.deviceId).toBe(d.deviceId);expect(payload.contentAllowed).toBe(false);expect(payload.expiresAt).toBeGreaterThan(Date.now());expect(payload.expiresAt).toBeLessThanOrEqual(Date.now()+300000);expect(payload.actionToken).toBeTruthy();expect(payload.url).not.toContain(payload.actionToken!);
+ expect((await invoke(other,'action',{token:payload.actionToken,outcome:'approved'})).status).toBe(409);
+ const action={token:payload.actionToken,outcome:'approved'};success(await invoke(d,'action',action));success(await invoke(d,'action',action));expect(answer).toHaveBeenCalledTimes(1);expect(answer.mock.calls[0][0]).toMatchObject({nativeDeviceId:d.deviceId});expect(answer.mock.calls[0][0].browserId).toBeUndefined();
+ expect((await invoke(d,'action',{...action,outcome:'denied'})).status).toBe(409);
+ const explicit=notificationEnvelope({...notice(owner.user!.id),urgency:'quiet',notificationContent:true,notification:{title:'Review update',body:'Ready to review'}},d.deviceId);expect(explicit).toMatchObject({deviceId:d.deviceId,contentAllowed:true,urgency:'quiet',title:'Review update',body:'Ready to review'});
+ expect(notificationEnvelope({...notice(owner.user!.id),notificationContent:true,notification:{body:'password secret'}},d.deviceId).body).toBe('Open Kanvas to review this request.');
+});
+it('shares validated media and untrusted text to owned session inbox with idempotency',async()=>{
+ h=await startHarness();const owner=await h.account(),d=await enroll(owner),session=await owner.session(),display=await owner.display(session.id),revision=(await owner.detail(session.id)).displays[0].revision;
+ const text={sessionId:session.id,displayId:display.id,revision,requestId:randomUUID(),text:'https://example.test/untrusted'};const result=success(await invoke(d,'share',text));expect(success(await invoke(d,'share',text))).toEqual(result);
+ expect((await invoke(d,'share',{...text,text:'changed'})).status).toBe(409);
+ const upload={sessionId:session.id,displayId:display.id,revision,requestId:randomUUID(),name:'photo.png',mimeType:'image/png',base64:PNG};expect(success(await invoke(d,'share',upload))).toMatchObject({assetId:expect.any(String)});
+ expect((await invoke(d,'share',{...upload,requestId:randomUUID(),base64:Buffer.from('not png').toString('base64')})).status).toBe(400);
+ const other=await h.account(),foreign=await other.session();denied(await invoke(d,'share',{...text,sessionId:foreign.id,requestId:randomUUID()}));
+ expect((await owner.detail(session.id)).interactions.map(i=>i.actionId)).toEqual(expect.arrayContaining(['native.share','assets.upload']));
+});
+it('implements HTTP-v1 with injectable credential provider and sanitized provider failures',async()=>{
+ const fetcher=vi.fn(async()=>new Response(JSON.stringify({name:'projects/test/messages/1'}),{status:200})),transport=fcmTransport({projectId:'test-project',accessToken:async()=> 'private-access',fetch:fetcher as any});
+ const payload=notificationEnvelope({...notice('owner'),urgency:'urgent'},'native-device');expect(await transport.send('registration',payload)).toEqual({id:'projects/test/messages/1'});const [url,options]=fetcher.mock.calls[0] as any;expect(url).toBe('https://fcm.googleapis.com/v1/projects/test-project/messages:send');expect(JSON.parse(options.body).message).toMatchObject({token:'registration',android:{priority:'HIGH'},data:{payload:JSON.stringify(payload)}});
+ const broken=fcmTransport({projectId:'test-project',accessToken:async()=> 'private',fetch:(async()=>new Response('PRIVATE PROVIDER BODY',{status:403})) as any});await expect(broken.send('token',payload)).rejects.toMatchObject({code:'NATIVE_PUSH_FAILED'});
+});
+
+
+it('rechecks disabled and rebound receiver pairing, never promotes a scoped TV grant',async()=>{
+ h=await startHarness();const owner=await h.account(),session=await owner.session(),display=await owner.display(session.id),guest=h.browser();
+ const b=await h.runtime.auth.issueBrowser(owner.user!.id,{cookie:(name:string,value:string)=>guest.cookies.set(name,value)} as any,{scopedSessionId:session.id,scopedDisplayId:display.id,pairingId:'bound-pairing'});guest.csrf=b.csrf;
+ const pair={id:'bound-pairing',ownerId:owner.user!.id,sessionId:session.id,displayId:display.id,browserSessionId:b.id,status:'approved',grantExpiresAt:Date.now()+3600000};await h.runtime.store.put('pairing',pair);
+ const d=await enroll(guest,'tv'),pending=await proof(d,'settings');pair.status='revoked';await h.runtime.store.put('pairing',pair);expect((await h.browser().request('POST','/api/native/prove',pending)).status).toBe(401);
+ pair.status='approved';pair.browserSessionId='replacement-browser';await h.runtime.store.put('pairing',pair);expect((await h.browser().request('POST','/api/native/prove',pending)).status).toBe(401);
+});
+it('does not resurrect expired browser authentication when native viewing is present',async()=>{
+ h=await startHarness();const owner=await h.account(),d=await enroll(owner);success(await owner.request('POST','/api/native/prove',await proof(d,'bootstrap')));
+ const b=(await h.runtime.store.get<BrowserSession>('browser',hash(owner.cookies.get('kanvas')!)))!;b.expiresAt=Date.now()-1;await h.runtime.store.put('browser',b);
+ expect((await owner.request('GET','/api/auth/me')).status).toBe(401);expect((await owner.request('GET','/api/sessions')).status).toBe(401);
+});
+it('expires bounded action tokens, preserves item revision CAS and limits challenge exhaustion',async()=>{
+ const payloads:NativeEnvelope[]=[],answer=vi.fn(async()=>{throw new AppError('REVISION_CONFLICT','changed',409);});
+ h=await startHarness({nativeOptions:{transport:{send:async(_t,p)=>{payloads.push(p);return {id:'receipt'};}},answer}});const owner=await h.account(),d=await enroll(owner);success(await invoke(d,'register-push',{token:'registration-token-abcdefghijklmn'}));await h.runtime.native.push.notify({...notice(owner.user!.id),sessionId:(await owner.session()).id});
+ expect((await invoke(d,'action',{token:payloads[0].actionToken,outcome:'approved'})).status).toBe(409);expect(answer).toHaveBeenCalledOnce();
+ const grant=await h.runtime.store.get<any>('native-action',hash(payloads[0].actionToken!));expect(grant.usedAt).toBeUndefined();grant.expiresAt=Date.now()-1;await h.runtime.store.put('native-action',grant);
+ expect((await invoke(d,'action',{token:payloads[0].actionToken,outcome:'approved'})).status).toBe(409);expect(answer).toHaveBeenCalledOnce();
+ for(let i=0;i<10;i++)await proof(d,'settings');const result=await h.browser().request('GET','/api/native/challenge?'+new URLSearchParams({deviceId:d.deviceId,purpose:'settings',digest:hash('{}')}));expect(result.status).toBe(429);
+});
+
+
+it('keeps native viewers separately identified and closes revoked live delivery',async()=>{
+ h=await startHarness();const owner=await h.account(),session=await owner.session(),display=await owner.display(session.id),d=await enroll(owner),viewer=h.browser();success(await viewer.request('POST','/api/native/prove',await proof(d,'bootstrap')));
+ const controller=new AbortController();const stream=await viewer.raw('/api/sessions/'+session.id+'/events?displayId='+display.id+'&tabId=native-test',{}, {signal:controller.signal});expect(stream.status).toBe(200);const reader=stream.body!.getReader();expect((await reader.read()).done).toBe(false);
+ await h.runtime.native.revoke(owner.user!.id,d.deviceId);h.runtime.service.emit({type:'update',sessionId:session.id,displayId:display.id});
+ let ended=false;for(let i=0;i<5;i++){const chunk=await reader.read();if(chunk.done){ended=true;break;}}expect(ended).toBe(true);controller.abort();
+});
+
+
+it('rejects foreign origin enrollment, unknown purposes, invalid signatures and expired device grants',async()=>{
+ h=await startHarness();const owner=await h.account(),k=key();expect((await owner.request('POST','/api/native/enroll',{publicKey:k.spki,type:'phone',name:'Phone',confirm:true},{origin:'https://evil.test'})).status).toBe(403);
+ const d=await enroll(owner);expect((await h.browser().request('GET','/api/native/challenge?'+new URLSearchParams({deviceId:d.deviceId,purpose:'owner-token',digest:hash('{}')}))).status).toBe(400);
+ const p=await proof(d,'settings');expect((await h.browser().request('POST','/api/native/prove',{...p,signature:sign('sha256',Buffer.from('wrong'),key().privateKey).toString('base64')})).status).toBe(401);
+ const record=(await h.runtime.store.get<NativeDevice>('native-device',d.deviceId))!;record.expiresAt=Date.now()-1;await h.runtime.store.put('native-device',record);expect((await h.browser().request('POST','/api/native/prove',p)).status).toBe(401);
+});
+
+
+it('checks finite native view lifetime on retained principals without renewing the grant',async()=>{
+ h=await startHarness();const owner=await h.account(),d=await enroll(owner),session=await owner.session();
+ await expect(h.runtime.auth.assertCurrent({userId:owner.user!.id,nativeDeviceId:d.deviceId,nativeViewOnly:true,nativeViewExpiresAt:Date.now()-1},'read',session.id)).rejects.toMatchObject({code:'NATIVE_UNAUTHORIZED'});
+ await expect(h.runtime.auth.assertCurrent({userId:owner.user!.id,nativeDeviceId:d.deviceId,nativeViewOnly:true,nativeViewExpiresAt:Date.now()+60000},'publish',session.id)).rejects.toMatchObject({code:'FORBIDDEN'});
+ await expect(h.runtime.auth.assertCurrent({userId:owner.user!.id,nativeDeviceId:d.deviceId,browserId:'fabricated'},'read',session.id)).rejects.toMatchObject({code:'FORBIDDEN'});
+});
+
+
+it('binds native shared upload to current owner even when a native id is forged or view-only',async()=>{
+ h=await startHarness();const owner=await h.account(),other=await h.account(),d=await enroll(owner),session=await owner.session(),display=await owner.display(session.id);const upload={requestId:randomUUID(),revision:(await owner.detail(session.id)).displays[0].revision,name:'photo.png',mimeType:'image/png',base64:PNG};
+ await expect(h.runtime.service.sessionUploads.upload({userId:other.user!.id,nativeDeviceId:d.deviceId},session.id,display.id,upload)).rejects.toMatchObject({code:'FORBIDDEN'});
+ await expect(h.runtime.service.sessionUploads.upload({userId:owner.user!.id,nativeDeviceId:d.deviceId,nativeViewOnly:true,nativeViewExpiresAt:Date.now()+60000},session.id,display.id,upload)).rejects.toMatchObject({code:'FORBIDDEN'});
+});
+
+
+it('keeps action token authorization private to the enrolled owner and revocation invalidates issued actions',async()=>{
+ const payloads:NativeEnvelope[]=[],answer=vi.fn(async()=>({ok:true}));h=await startHarness({nativeOptions:{transport:{send:async(_t,p)=>{payloads.push(p);return {id:'receipt'};}},answer}});
+ const owner=await h.account(),d=await enroll(owner);success(await invoke(d,'register-push',{token:'registered-phone-token-abcdefghijkl'}));await h.runtime.native.push.notify({...notice(owner.user!.id),sessionId:(await owner.session()).id});const action={token:payloads[0].actionToken,outcome:'approved'},signed=await proof(d,'action',action);
+ success(await owner.request('DELETE','/api/native/devices/'+d.deviceId));expect((await h.browser().request('POST','/api/native/prove',signed)).status).toBe(401);expect(answer).not.toHaveBeenCalled();expect((await h.runtime.native.push.notify(notice(owner.user!.id))).sent).toBe(0);
+});
+
+
+it('enforces browser owner TV settings and rejects scoped or other-account settings changes',async()=>{
+ h=await startHarness();const owner=await h.account(),other=await h.account(),tv=await enroll(owner,'tv'),phone=await enroll(owner);const path='/api/native/devices/'+tv.deviceId+'/settings';
+ success(await owner.request('PATCH',path,{bootEnabled:true}));expect(success(await invoke(tv,'settings')).bootEnabled).toBe(true);
+ denied(await other.request('PATCH',path,{bootEnabled:false}));denied(await owner.request('PATCH',path,{bootEnabled:false},{csrf:null}));expect((await owner.request('PATCH','/api/native/devices/'+phone.deviceId+'/settings',{bootEnabled:true})).status).toBe(403);
+});

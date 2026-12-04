@@ -1,3 +1,5 @@
+import {deliverNativeDecision} from './native-decision-delivery.js';
+import {NativeDevices,mountNativeDevices,type NativeOptions} from './native-devices.js';
 import {LimitError} from './limit-errors.js';
 import {eventContext,markFailure,noteRecordingFailure,telemetryRecordingHealth} from './raw-events.js';
 import {eventIngress} from './event-ingress.js';
@@ -58,6 +60,7 @@ export interface OAuthDiagnostic {
     };
 }
 export interface AppOptions {
+    nativeOptions?: NativeOptions;
     /** Host lifecycle callback, installed before runtime ownership acquisition. */
     onOwnershipLost?: () => void;
     pushOptions?: PushOptions;
@@ -155,6 +158,8 @@ export async function createApp(options: AppOptions = {}) {
         throw error;
     }
     service.accounts.serviceAdmins = new Set(options.serviceAdmins ?? []);
+    const native = new NativeDevices(service,{...options.nativeOptions,answer:options.nativeOptions?.answer??((p,args)=>service.decisions.answer(p,args))});
+    service.decisions.setNativeDelivery(item=>deliverNativeDecision(native,item));
     const app = express();
     app.disable('x-powered-by');
     app.set('trust proxy', 'loopback');
@@ -190,6 +195,10 @@ export async function createApp(options: AppOptions = {}) {
             const decisionSafe=/^(GET \/api\/sessions\/[A-Za-z0-9_-]+\/decisions|POST \/api\/sessions\/[A-Za-z0-9_-]+\/decisions(?:\/[A-Za-z0-9_-]+\/(?:answer|withdraw|checkpoint))?)$/.test(req.method+' '+req.path);
             if(!safe&&!decisionSafe) throw new AppError('FORBIDDEN','HTTP endpoint outside agent key scope.',403);
             return p;
+        }
+        // Independent read-only native viewer; never an owner browser fallback.
+        if(req.cookies?.[native.cookieName] && !req.cookies?.[auth.cookieName] && req.method==='GET' && /^\/api\/(sessions(?:\/[A-Za-z0-9_-]+(?:\/events|\/displays\/[A-Za-z0-9_-]+(?:\/history|\/filmstrip(?:\/[A-Za-z0-9_-]+)?|\/pointing|\/autoplay|\/video-status)?)?)?|assets\/[A-Za-z0-9_-]+)$/.test(req.path)){
+            return {...await native.viewer(req),nativeViewOnly:true};
         }
         const { principal, session } = (await auth.browser(req));
         if (unsafe(req)) {
@@ -277,6 +286,7 @@ export async function createApp(options: AppOptions = {}) {
     app.use(['/api/diagnostics', '/api/push'], express.json({ limit: '16kb', strict: true }));
     app.use(express.json({ limit: '15mb', strict: true }));
     app.use(express.urlencoded({ extended: false, limit: '16kb', parameterLimit: 24 }));
+    mountNativeDevices(app,native);
     const closePublic = (await mountPublicSessions(app, service, browser));
     mountSessionBrowsing(app, service, browser);
     app.get('/api/sessions/:id/displays/:displayId/tool-log', async (req, res) => send(res, (await service.toolLog.forDisplay((await browser(req)), String(req.params.id), String(req.params.displayId)))));
@@ -318,6 +328,7 @@ export async function createApp(options: AppOptions = {}) {
     app.post('/api/auth/activity', async (req, res) => send(res, await auth.activity(req, res)));
     app.get('/api/auth/sessions', async (req, res) => send(res, await service.browserAuth.list(await account(req), {})));
     app.post('/api/auth/sessions/revoke', async (req, res) => send(res, await service.browserAuth.revoke(await account(req, 'publish'), req.body)));
+    app.get('/api/auth/me', async (req,res,next)=>{if(!req.cookies?.[native.cookieName]||req.cookies?.[auth.cookieName])return next();const p={...await native.viewer(req),nativeViewOnly:true};send(res,{user:p.scopedSessionId?{id:'native-viewer',username:'guest',displayName:'Guest viewer'}:await auth.user(p.userId),nativeDeviceId:p.nativeDeviceId,nativeViewOnly:true,...(p.scopedSessionId?{viewOnly:true,interactive:false,sessionId:p.scopedSessionId,displayId:p.scopedDisplayId}:{})});});
     app.get('/api/auth/me', async (req, res) => {
         const { principal, session } = (await auth.browser(req));
         const user = principal.scopedSessionId ? { id: principal.participantId ?? (principal.scopedDisplayId ? 'capture' : 'session-viewer'), username: 'guest', displayName: principal.captureOnly ? 'Visual inspection' : principal.scopedDisplayId ? 'Guest viewer' : 'Session viewer' } : required((await auth.user(principal.userId)));
@@ -516,7 +527,7 @@ export async function createApp(options: AppOptions = {}) {
         const displayId = typeof req.query.displayId === 'string' ? req.query.displayId : principal.scopedDisplayId;
         if (displayId)
             (await service.display(principal, sessionId, displayId));
-        limiter.take(`stream:${principal.browserId}`, 60, 60000, 'stream');
+        limiter.take(`stream:${principal.nativeDeviceId??principal.browserId}`, 60, 60000, 'stream');
         const pointerOnly=req.query.remotePointer==='true';
         const receiving = displayId && !principal.captureOnly && !pointerOnly ? (await service.experience.receiving.connect(principal, sessionId, displayId, typeof req.query.tabId === 'string' ? req.query.tabId : undefined, req.get('user-agent') ?? '', req.get('accept-language'), await requestContext(req))) : undefined;
         res.status(200).set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
@@ -576,7 +587,7 @@ export async function createApp(options: AppOptions = {}) {
             }
         }, 15000);
         heartbeat.unref();
-        const unsubscribeRevocation = auth.onBrowserRevoked(principal.browserId!, () => { void finish(); });
+        const unsubscribeRevocation = principal.browserId ? auth.onBrowserRevoked(principal.browserId, () => { void finish(); }) : () => {};
         streams.add(finish);
         req.on('close', () => { void finish().catch(() => { }); });
         // Setup above crosses asynchronous registration boundaries after headers
@@ -627,7 +638,7 @@ export async function createApp(options: AppOptions = {}) {
         res.status(known.status).json({ error: { code: known.code, message: known.message.slice(0, 700), ...('currentRevision' in known && Number.isSafeInteger(known.currentRevision) ? { currentRevision: known.currentRevision } : {}), ...(known instanceof LimitError ? { limit: known.limitDetails } : {}), ...(error instanceof InputError ? { issues: error.issues, ...error.guidance } : error instanceof z.ZodError ? { issues: validationIssues(error) } : {}) } });
     });
     let closing = false;
-    return { app, store, auth, service, telemetryRecordingHealth, async close() {
+    return { app, store, auth, service, native, telemetryRecordingHealth, async close() {
             if (closing)
                 return;
             closing = true;

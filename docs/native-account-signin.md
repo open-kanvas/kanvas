@@ -39,3 +39,6 @@ Existing kanvas.browser.auth.list/revoke also covers app browser sign-ins.
 
 Legacy cleanup is explicit per-ID DELETE /api/native/devices/:id. It disables
 only that enrollment; no automatic upgrade, account deletion or feedback closure.
+
+### Account transitions and proof of possession
+A new enrollment does not revoke any matching public key: public keys and installation metadata are not secrets. The wrapper immediately invokes signed settings after binding. Only a valid signature under the new exact browser cookie retires older grants using that key, including push registrations, action grants and challenges. No account or browser privilege is minted by this transition. Copying an installation ID or public key cannot revoke another installation.

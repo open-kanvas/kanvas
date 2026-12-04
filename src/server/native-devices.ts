@@ -75,14 +75,14 @@ export class NativeDevices{
    const d=await this.current(a.deviceId),c=await this.store.get<Challenge>('native-challenge',a.challengeId);
    if(!c||c.deviceId!==d.id||c.purpose!==a.purpose||c.expiresAt<=Date.now()||c.digest!==hash(JSON.stringify(a.payload)))throw denied();
    let valid=false;try{valid=verify('sha256',Buffer.from(nativeSigningText(c),'utf8'),createPublicKey({key:Buffer.from(d.publicKey,'base64'),type:'spki',format:'der'}),base64(a.signature,256));}catch{}
-   if(!valid)throw denied();await this.store.delete(native-challenge,c.id);
+   if(!valid)throw denied();await this.store.delete('native-challenge',c.id);
    // Only possession of the installation key AND the current browser binding
    // authorizes retiring old grants. Copied public metadata at enroll cannot.
-   const stale=(await this.store.list<NativeDevice>(native-device)).filter(old=>old.id!==d.id&&old.publicKey===d.publicKey&&!old.revokedAt);
+   const stale=(await this.store.list<NativeDevice>('native-device')).filter(old=>old.id!==d.id&&old.publicKey===d.publicKey&&!old.revokedAt);
    for(const old of stale){
-    old.revokedAt=Date.now();await this.store.put(native-device,old);
-    await this.store.delete(native-registration,old.id);await this.store.delete(native-view,old.id);
-    for(const kind of [native-action,native-challenge])for(const item of await this.store.list<{id:string;deviceId:string}>(kind))if(item.deviceId===old.id)await this.store.delete(kind,item.id);
+    old.revokedAt=Date.now();await this.store.put('native-device',old);
+    await this.store.delete('native-registration',old.id);await this.store.delete('native-view',old.id);
+    for(const kind of ['native-action','native-challenge'])for(const item of await this.store.list<{id:string;deviceId:string}>(kind))if(item.deviceId===old.id)await this.store.delete(kind,item.id);
    }
   });
   return this.store.atomic(async()=>{

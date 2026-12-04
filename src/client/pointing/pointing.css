@@ -13,3 +13,6 @@
 /* Reduced motion must not fast-forward a temporary mark to transparent.
  * Keep it still and visible until the same server expiry removes it. */
 @media(prefers-reduced-motion:reduce){.semantic-pointer.is-fading{animation:none}}
+
+/* Keep opt-in pointing controls above the persistent native device affordance. */
+body:has(.native-panel) .pointing-tools{bottom:calc(76px + env(safe-area-inset-bottom,0px))}

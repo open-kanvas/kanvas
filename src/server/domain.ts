@@ -1,3 +1,4 @@
+import {DecisionChannel} from './decisions.js';
 import {readPicture,updatePicture} from './picture-in-picture.js';
 import {SessionAgentKeys, assertSessionAgentOperation, agentView} from './session-agent-keys.js';
 import {waitForDelivery, deliveryForUpdate} from './publish-delivery.js';
@@ -146,6 +147,7 @@ export function referencedAssets(value: unknown): Set<string> {
 /** The same ACL, ordering and validation boundary serves HTTP and MCP. */
 export class KanvasService implements McpService {
     readonly sessionAgentKeys = new SessionAgentKeys(this);
+    readonly decisions = new DecisionChannel(this);
     readonly push: SessionPush;
     readonly diagnostics: FrontendDiagnostics;
     readonly flashcards: Flashcards;
@@ -196,6 +198,7 @@ export class KanvasService implements McpService {
     private closed = false;
     constructor(readonly store: Store, readonly auth: Auth, readonly interpreter: Interpreter = createInterpreter(), readonly publicUrl = 'http://127.0.0.1:8787', monitoringOptions?: MonitoringOptions, publishSetupEnabled = true, pushOptions?: PushOptions) {
         this.push = new SessionPush(this, pushOptions);
+        this.decisions.start();
         this.diagnostics = new FrontendDiagnostics(this);
         this.flashcards = new Flashcards(this);
         this.guidance = new AgentGuidance(this);
@@ -2002,17 +2005,23 @@ export class KanvasService implements McpService {
         return error;
     }
     async execute(name: string, raw: unknown, principal: AuthPrincipal): Promise<unknown> {
-        if (principal.sessionAgentKeyId) return this.sessionAgentKeys.execute(name, raw, principal);
+        if (principal.sessionAgentKeyId) {
+            const result = name.startsWith('kanvas.decision.') ? await this.decisions.execute(name,principal,raw) : await this.sessionAgentKeys.execute(name, raw, principal);
+            const sessionId=principal.sessionAgentSessionId!;
+            return result && typeof result==='object' ? {...result,decisionOutcomes:await this.decisions.outcomes(principal,sessionId),decisionEscalations:await this.decisions.escalations(principal,sessionId)} : result;
+        }
+        if(name.startsWith('kanvas.decision.'))return this.decisionPiggyback(principal,raw,await this.decisions.execute(name,principal,raw));
         const result = await this.executeOperation(name, raw, principal);
         const definition = MCP_TOOLS.find(tool => tool.name === name);
-        if (!definition || definition.readOnly) return result;
+        if (!definition || definition.readOnly) return this.decisionPiggyback(principal,raw,result);
         const confirmed = await this.confirmPublication(result);
         // Revocation may occur during the bounded wait. Do not return fresh
         // display names or receipt metadata after the caller loses access.
         if (confirmed && typeof confirmed === 'object' && 'sessionId' in confirmed && typeof confirmed.sessionId === 'string' && 'delivery' in confirmed)
             await this.access(principal, confirmed.sessionId);
-        return confirmed;
+        return this.decisionPiggyback(principal,raw,confirmed);
     }
+    private async decisionPiggyback(p:AuthPrincipal,raw:unknown,result:unknown){const sessionId=(raw as {sessionId?:unknown})?.sessionId;if(!p.browserId&&typeof sessionId==='string'&&result&&typeof result==='object'&&!Array.isArray(result)){const items=await this.store.list<{id:string}>('decision-item',sessionId);if(items.length)return {...result,decisionOutcomes:await this.decisions.outcomes(p,sessionId),decisionEscalations:await this.decisions.escalations(p,sessionId)};}return result;}
     private async executeOperation(name: string, raw: unknown, principal: AuthPrincipal): Promise<unknown> {
         attribute(principal);
         const event = eventContext.getStore();
@@ -2386,6 +2395,7 @@ export class KanvasService implements McpService {
         return row ? (await this.store.get<UpdateRecord>('update', row.result_id)) : undefined;
     }
     async close(): Promise<void> {
+        await this.decisions.close();
         await this.experience.receiving.close();
         await this.friction.close();
         this.monitorStreams.close();

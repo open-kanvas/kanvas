@@ -55,4 +55,23 @@ describe('cooperative decision channel',()=>{
  success(await owner.request('POST','/api/sessions/'+session.id+'/decisions/'+item.id+'/answer',{requestId:'deny-in-flight',expectedRevision:0,outcome:'denied'}));release();await pending;expect(sent).toHaveLength(1);expect(await s.store.list('decision-browser-action')).toHaveLength(1);
  });
 
+ it('denies real capture and scoped paired cookies private decisions while retaining owner/member and key access',async()=>{
+  const {h,s,p,owner,session,display,agent,key}=await setup();const policy=(await s.decisions.policy(p,{name:'Private policy',rules:'fixture-account-private-policy',settings:{escalationName:'fixture-contact'}})).policy;await s.decisions.grant(p,{sessionId:session.id,keyId:key.keyId,policyId:policy.id});const item=(await s.decisions.create(agent,create(session.id,{preview:'fixture-private-preview'}))).item;
+  for(const captureOnly of [true,false]){
+   const viewer=h.browser(),pairingId=randomUUID();let cookie='';const browser=await s.auth.issueBrowser(p.userId,{cookie:(_name:string,value:string)=>{cookie=value;}} as never,{scopedSessionId:session.id,scopedDisplayId:display.id,pairingId,captureOnly});await s.store.put('pairing',{id:pairingId,ownerId:p.userId,sessionId:session.id,displayId:display.id,status:'approved',browserSessionId:browser.id,grantExpiresAt:Date.now()+60000});viewer.cookies.set(s.auth.cookieName,cookie);
+   for(const route of ['/api/sessions/'+session.id+'/decisions','/api/decision-settings']){const response=await viewer.request('GET',route);expect(response.status).toBe(403);const body=JSON.stringify(response);for(const secret of ['fixture-private-preview','fixture-account-private-policy','fixture-contact'])expect(body).not.toContain(secret);}
+   // A retained principal cannot escape by removing flags locally: auth refreshes them from the actual cookie grant.
+   await expect(s.decisions.read({userId:p.userId,browserId:browser.id},{sessionId:session.id,itemId:item.id})).rejects.toMatchObject({code:'FORBIDDEN'});
+  }
+  const ownerRead:any=success(await owner.request('GET','/api/sessions/'+session.id+'/decisions'));expect(ownerRead.items[0].preview).toBe('fixture-private-preview');expect(ownerRead.items[0].policyRules).toBe('fixture-account-private-policy');
+  const member=await h.account();await s.addMember(p,session.id,member.user!.username,'viewer');const memberRead:any=success(await member.request('GET','/api/sessions/'+session.id+'/decisions'));expect(memberRead.canAnswer).toBe(false);expect(memberRead.items[0].id).toBe(item.id);expect((await s.decisions.read(agent,{sessionId:session.id})).items.map(x=>x.id)).toEqual([item.id]);
+ });
+ it('denies canonical native read-only and receiver principals private decisions and account policies',async()=>{
+  const {s,p,session,agent}=await setup();await s.decisions.create(agent,create(session.id,{preview:'private native fixture'}));
+  // Native cookie authentication is supplied by the separately integrated adapter; these server-only flags must fail closed here.
+  for(const flags of [{nativeDeviceId:'native-fixture',nativeViewOnly:true},{receiverDeviceId:'receiver-fixture'},{scopedDisplayId:'display-fixture'},{captureOnly:true}]){
+   const principal={...p,...flags};await expect(s.decisions.read(principal,{sessionId:session.id})).rejects.toMatchObject({code:'FORBIDDEN'});await expect(s.decisions.configuration(principal)).rejects.toMatchObject({code:'FORBIDDEN'});
+  }
+ });
+
 });

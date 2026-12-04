@@ -160,6 +160,8 @@ export async function createApp(options: AppOptions = {}) {
     app.set('trust proxy', 'loopback');
     app.use(eventIngress);
     app.use((req, res, next) => {
+        // Live pointer transport is deliberately absent from request history.
+        if(/^\/api\/sessions\/[^/]+\/displays\/[^/]+\/remote-pointer(?:\/[^/]+){0,2}$/.test(req.path)){next();return;}
         const started = performance.now(), context = eventContext.getStore()!;
         res.on('finish', () => eventContext.run(context, async () => {
             const category = req.path.startsWith('/mcp') ? 'agent' : req.path.startsWith('/api/auth/') || req.path.startsWith('/oauth/') ? 'account' : req.path.startsWith('/api/') ? 'api' : 'page';
@@ -258,8 +260,10 @@ export async function createApp(options: AppOptions = {}) {
                 throw new AppError('CROSS_ORIGIN', 'Cross-origin requests are not accepted.', 403);
             if (unsafe(req) && req.get('sec-fetch-site') === 'cross-site')
                 throw new AppError('CROSS_ORIGIN', 'Cross-site requests are not accepted.', 403);
-            if (unsafe(req))
-                limiter.take(`write:${req.ip}`, 600, 60000, 'write');
+            if (unsafe(req)){
+                if(/^\/api\/sessions\/[^/]+\/displays\/[^/]+\/remote-pointer(?:\/[^/]+){0,2}$/.test(req.path))limiter.take('remote-pointer:'+req.ip,2400,60000,'pointer');
+                else limiter.take('write:'+req.ip,600,60000,'write');
+            }
             next();
         }
         catch (error) {
@@ -403,6 +407,11 @@ export async function createApp(options: AppOptions = {}) {
     app.post('/api/sessions/:id/displays/:displayId/video-control', operation("kanvas.video.control", displayArgs));
     app.get('/api/sessions/:id/displays/:displayId/video-status', operation("kanvas.video.status", req => ({ ...displayArgs(req), ...(req.query.commandId ? { commandId: req.query.commandId } : {}) })));
     app.post('/api/sessions/:id/displays/:displayId/video-commands/:commandId/result', async (req, res) => send(res, (await service.videoAcknowledge((await browser(req)), String(req.params.id), String(req.params.displayId), String(req.params.commandId), bodyObject(req)))));
+    app.get('/api/sessions/:id/remote-pointer/targets',async(req,res)=>send(res,await service.remotePointing.targets(await browser(req),String(req.params.id))));
+    app.get('/api/sessions/:id/displays/:displayId/remote-pointer/geometry/:receiverId',async(req,res)=>send(res,await service.remotePointing.geometry(await browser(req),String(req.params.id),String(req.params.displayId),String(req.params.receiverId))));
+    app.post('/api/sessions/:id/displays/:displayId/remote-pointer/geometry/:receiverId',async(req,res)=>send(res,await service.remotePointing.geometry(await browser(req),String(req.params.id),String(req.params.displayId),String(req.params.receiverId),bodyObject(req))));
+    app.post('/api/sessions/:id/displays/:displayId/remote-pointer',async(req,res)=>send(res,await service.remotePointing.move(await browser(req),String(req.params.id),String(req.params.displayId),bodyObject(req))));
+    app.post('/api/sessions/:id/displays/:displayId/remote-pointer/:requestId',async(req,res)=>send(res,await service.remotePointing.resolve(await browser(req),String(req.params.id),String(req.params.displayId),String(req.params.requestId),bodyObject(req))));
     app.post('/api/sessions/:id/pointing', async (req, res) => send(res, await service.pointing.configure(await browser(req), { ...bodyObject(req), sessionId: String(req.params.id) })));
     app.get('/api/sessions/:id/displays/:displayId/pointing', async (req, res) => send(res, (await service.pointing.read((await browser(req)), { sessionId: String(req.params.id), displayId: String(req.params.displayId) }))));
     app.put('/api/sessions/:id/displays/:displayId/pointing', async (req, res) => send(res, (await service.pointing.write((await browser(req)), String(req.params.id), String(req.params.displayId), bodyObject(req)))));
@@ -507,15 +516,18 @@ export async function createApp(options: AppOptions = {}) {
         if (displayId)
             (await service.display(principal, sessionId, displayId));
         limiter.take(`stream:${principal.browserId}`, 60, 60000, 'stream');
-        const receiving = displayId && !principal.captureOnly ? (await service.experience.receiving.connect(principal, sessionId, displayId, typeof req.query.tabId === 'string' ? req.query.tabId : undefined, req.get('user-agent') ?? '', req.get('accept-language'), await requestContext(req))) : undefined;
+        const pointerOnly=req.query.remotePointer==='true';
+        const receiving = displayId && !principal.captureOnly && !pointerOnly ? (await service.experience.receiving.connect(principal, sessionId, displayId, typeof req.query.tabId === 'string' ? req.query.tabId : undefined, req.get('user-agent') ?? '', req.get('accept-language'), await requestContext(req))) : undefined;
         res.status(200).set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
         res.flushHeaders();
         res.write(': connected\n\n');
-        const targetWindow = displayId ? (await service.devices.windows.forTab(principal, typeof req.query.tabId === 'string' ? req.query.tabId : undefined)) : undefined;
+        const targetWindow = displayId && !pointerOnly ? (await service.devices.windows.forTab(principal, typeof req.query.tabId === 'string' ? req.query.tabId : undefined)) : undefined;
         const windowReceiver = targetWindow ? (await service.devices.windows.stream(principal, targetWindow.deviceId, targetWindow.id, data => res.write(`event: window-command\ndata: ${JSON.stringify(data)}\n\n`))) : undefined;
+        const pointerReceiver=displayId&&!pointerOnly&&!principal.captureOnly?service.remotePointing.register(principal,sessionId,displayId):undefined;
+        if(pointerReceiver)res.write('event: pointer-receiver\ndata: '+JSON.stringify({receiverId:pointerReceiver.id,sessionId,displayId})+'\n\n');
         let closed = false;
-        const disconnectDisplay = displayId && !principal.captureOnly ? (await service.connectDisplay(principal, sessionId, displayId)) : () => { };
-        const disconnect = async () => { windowReceiver?.close(); receiving?.disconnect(); (await disconnectDisplay()); };
+        const disconnectDisplay = displayId && !principal.captureOnly && !pointerOnly ? (await service.connectDisplay(principal, sessionId, displayId)) : () => { };
+        const disconnect = async () => { pointerReceiver?.close(); windowReceiver?.close(); receiving?.disconnect(); (await disconnectDisplay()); };
         const finish = async () => {
             if (closed)
                 return;
@@ -544,9 +556,10 @@ export async function createApp(options: AppOptions = {}) {
                 (await finish());
                 return;
             }
-            if (principal.scopedDisplayId && (event.displayId && event.displayId !== displayId || !['display', 'config', 'update', 'membership', 'identify', 'toast', 'pointing'].includes(event.type)))
+            if (principal.scopedDisplayId && (event.displayId && event.displayId !== displayId || !['display', 'config', 'update', 'membership', 'identify', 'toast', 'pointing', 'remote-pointer'].includes(event.type)))
                 return;
-            const safe = { type: event.type, sessionId, ...(event.displayId ? { displayId: event.displayId } : {}), ...(event.revision !== undefined ? { revision: event.revision } : {}), ...(event.type === 'identify' && event.data && typeof event.data === 'object' ? { identify: event.data } : {}) };
+            if(event.type==='remote-pointer'&&(pointerOnly||principal.captureOnly||!displayId||event.displayId!==displayId))return;
+            const safe = { ...(event.type==='remote-pointer'?{data:service.remotePointing.envelope(event.data,pointerReceiver?.id)}:{}), type: event.type, sessionId, ...(event.displayId ? { displayId: event.displayId } : {}), ...(event.revision !== undefined ? { revision: event.revision } : {}), ...(event.type === 'identify' && event.data && typeof event.data === 'object' ? { identify: event.data } : {}) };
             if (!res.write(`event: change\ndata: ${JSON.stringify(safe)}\n\n`))
                 (await finish());
         });
@@ -599,7 +612,7 @@ export async function createApp(options: AppOptions = {}) {
                 return res.redirect(302, `/console?session=${req.query.session}`);
             next();
         });
-        app.get(['/', '/connect', '/console', '/start', '/session/:sessionId', '/view/:sessionId/:displayId', '/kiosk/:sessionId/:displayId', '/join/:shareId', '/welcome/:invitationId'], (_req, res) => res.sendFile('index.html', { root: staticDirectory, dotfiles: 'deny' }));
+        app.get(['/', '/connect', '/console', '/start', '/session/:sessionId', '/view/:sessionId/:displayId', '/pointer/:sessionId/:displayId', '/kiosk/:sessionId/:displayId', '/join/:shareId', '/welcome/:invitationId'], (_req, res) => res.sendFile('index.html', { root: staticDirectory, dotfiles: 'deny' }));
     }
     app.use((_req, _res, next) => { markFailure('ROUTE_NOT_FOUND'); next(new AppError('NOT_FOUND', 'This endpoint is unavailable.', 404)); });
     app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {

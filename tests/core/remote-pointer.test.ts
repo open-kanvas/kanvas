@@ -1,0 +1,56 @@
+import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
+import {startHarness,success,denied,fact,type Harness,type Browser} from './harness.js';
+import {airPoint,mirrorPoint,relativePoint,safePointerMirror} from '../../src/shared/remote-pointer.js';
+import type {SessionEvent} from '../../src/shared/types.js';
+describe('phone pointer coordinate mechanics',()=>{
+ it('rejects letterboxes and maps scaled or rotated portrait/landscape viewports',()=>{
+  expect(mirrorPoint(150,50,{left:0,top:0,width:300,height:500},1200,800)).toBeUndefined();
+  expect(mirrorPoint(150,250,{left:0,top:0,width:300,height:500},1200,800)).toEqual({x:.5,y:.5});
+  expect(mirrorPoint(200,100,{left:50,top:0,width:300,height:200},1200,800)).toEqual({x:.5,y:.5});
+  expect(mirrorPoint(300,150,{left:0,top:0,width:600,height:300},800,1200)).toEqual({x:.5,y:.5});
+ });
+ it('retains trackpad coordinates across lift-off and clamps edges',()=>{const p=relativePoint({x:.5,y:.5},60,-100,300,500);expect(p).toEqual({x:.7,y:.3});expect(relativePoint(p,0,0,300,500)).toEqual(p);expect(relativePoint(p,1000,-1000,300,500)).toEqual({x:1,y:0});});
+ it('smooths relative orientation, wraps yaw and recentres; not real gyro proof',()=>{expect(airPoint({alpha:359,beta:10},{alpha:1,beta:10},{x:.5,y:.5}).x).toBeCloseTo(.488333);expect(airPoint({alpha:20,beta:40},{alpha:20,beta:40},{x:.5,y:.5})).toEqual({x:.5,y:.5});});
+});
+describe('ephemeral phone pointer permissions and resolution',()=>{
+ let h:Harness,a:Browser,s:string,d:string,path:string,events:SessionEvent[],off:()=>void,receiverId:string;
+ beforeEach(async()=>{h=await startHarness();a=await h.account();s=(await a.session()).id;d=(await a.display(s)).id;await a.submit(s,[d],fact('Remote semantic target'));path='/api/sessions/'+s+'/displays/'+d+'/remote-pointer';const browser=(await h.runtime.store.list<any>('browser')).find(b=>b.userId===a.user!.id);receiverId=h.runtime.service.remotePointing.register({userId:a.user!.id,browserId:browser.id},s,d)!.id;events=[];off=h.runtime.service.onEvent(e=>{events.push(e);});});afterEach(async()=>{off?.();await h?.close();});
+ const move={revision:1,x:.4,y:.6,action:'move',sentAt:1000};
+ const resolved={revision:1,anchor:{kind:'text',key:'12345678',occurrence:0,start:0,end:6},target:{label:'Remote'}};
+ const pending=()=>events.filter(e=>e.type==='remote-pointer').at(-1)!.data as any;
+ it('streams movement without history, stored pointers or agent notifications, then resolves exactly one semantic commit',async()=>{const svc=h.runtime.service,p={userId:a.user!.id},before=JSON.stringify(await svc.display(p,s,d)),heard:unknown[]=[];const unsub=svc.subscribe(p,e=>heard.push(e));
+ success(await a.request('POST',path,move));expect(await svc.pointing.forAgent(p,'test',s)).toBeUndefined();expect((await svc.pointing.read(p,{sessionId:s,displayId:d})).pointers).toEqual([]);expect(JSON.stringify(await svc.display(p,s,d))).toBe(before);expect(heard).toEqual([]);
+ success(await a.request('POST',path,{...move,receiverId,action:'tap'}));const request=pending();expect(request).not.toHaveProperty('principal');expect(Object.keys(request).sort()).toEqual(["action","color","id","receivedAt","receiverId","requestId","revision","sentAt","x","y"].sort());
+ success(await a.request('POST',path+'/'+request.requestId,{...resolved,receiverId}));expect((await a.request('POST',path+'/'+request.requestId,{...resolved,receiverId})).status).toBe(404);
+ expect((await svc.pointing.read(p,{sessionId:s,displayId:d})).pointers[0].color).toBe(request.color);
+ const block=await svc.pointing.forAgent(p,'test',s) as any;expect(block.events).toHaveLength(1);expect(block.events[0]).toMatchObject({displayId:d,point:{x:.4,y:.6},target:{label:'Remote'},pinned:false});expect(Date.parse(block.events[0].at)).toBeGreaterThan(Date.now()-5000);unsub();});
+ it('denies other accounts, cross-session targets, agents, and disabled pointing',async()=>{const b=await h.account();denied(await b.request('POST',path,move));const other=(await a.session()).id;expect((await a.request('POST','/api/sessions/'+other+'/displays/'+d+'/remote-pointer',move)).status).toBe(404);await expect(h.runtime.service.remotePointing.move({userId:a.user!.id},s,d,move)).rejects.toMatchObject({code:'FORBIDDEN'});success(await a.request('POST','/api/sessions/'+s+'/pointing',{enabled:false,confirm:true}));denied(await a.request('POST',path,move));expect(success(await a.request<any>('GET','/api/sessions/'+s+'/remote-pointer/targets')).targets).toEqual([]);});
+ it('rechecks origin revocation and stale revisions at resolution',async()=>{const b=await h.account();success(await a.request('POST','/api/sessions/'+s+'/members',{username:b.user!.username,role:'viewer'}));success(await b.request('POST',path,{...move,receiverId,action:'pin'}));const id=pending().requestId;success(await a.request('DELETE','/api/sessions/'+s+'/members/'+b.user!.id));denied(await a.request('POST',path+'/'+id,{...resolved,receiverId}));success(await a.request('POST',path,{...move,receiverId,action:'tap'}));const stale=pending().requestId;await a.submit(s,[d],fact('Replaced'));expect((await a.request('POST',path+'/'+stale,{...resolved,receiverId})).status).toBe(409);expect((await a.request('POST',path,move)).status).toBe(409);});
+ it('binds resolution to chosen browser and atomically consumes concurrent replies',async()=>{
+ const b=await h.account();success(await a.request('POST','/api/sessions/'+s+'/members',{username:b.user!.username,role:'viewer'}));success(await a.request('POST',path,{...move,receiverId,action:'tap'}));const id=pending().requestId;
+ expect(h.runtime.service.remotePointing.envelope(pending(),'different')).not.toHaveProperty('requestId');denied(await b.request('POST',path+'/'+id,{...resolved,receiverId}));
+ const results=await Promise.all([a.request('POST',path+'/'+id,{...resolved,receiverId}),a.request('POST',path+'/'+id,{...resolved,receiverId,target:{label:'Different'}})]);expect(results.map(r=>r.status).sort()).toEqual([200,404]);expect(((await h.runtime.service.pointing.forAgent({userId:a.user!.id},'race',s)) as any).events).toHaveLength(1);
+ });
+ it('bounds movement and rejects fabricated coordinate/authority fields',async()=>{expect((await a.request('POST',path,{...move,x:2})).status).toBe(400);expect((await a.request('POST',path,{...move,principal:'owner'})).status).toBe(400);const results=await Promise.all(Array.from({length:45},()=>a.request('POST',path,move)));expect(results.some(r=>r.status===429)).toBe(true);});
+ it('expires unresolved commits instead of replaying them',async()=>{success(await a.request('POST',path,{...move,receiverId,action:'tap'}));const id=pending().requestId;const now=Date.now();vi.spyOn(Date,'now').mockReturnValue(now+4000);try{expect((await a.request('POST',path+'/'+id,{...resolved,receiverId})).status).toBe(404);}finally{vi.restoreAllMocks();}});
+});
+describe('paired phone permission boundary',()=>{
+ let h:Harness;afterEach(async()=>{await h?.close();});
+ it('permits approved interactive guests only on their assigned display and revokes outstanding commits',async()=>{
+ h=await startHarness();const a=await h.account(),s=(await a.session()).id,d=(await a.display(s)).id,other=(await a.display(s)).id;await a.submit(s,[d],fact('Guest target'));
+ const share=success(await a.request<any>('POST','/api/sessions/'+s+'/shares',{displayId:d,allowInteraction:true,expiresInHours:1}));
+ const pair=async(interactive:boolean)=>{const guest=h.browser(),p=success(await guest.request<any>('POST','/api/pairings',{shareId:share.id,deviceName:'Phone',requestedInteractive:interactive}));success(await a.request('POST','/api/pairings/'+p.id+'/decision',{approve:true,interactive}));success(await guest.request('GET','/api/pairings/'+p.id+'/status'));guest.csrf=success(await guest.request<any>('GET','/api/auth/me')).csrfToken;return{guest,p};};
+ const readonly=await pair(false),interactive=await pair(true);const browser=(await h.runtime.store.list<any>('browser')).find(b=>b.userId===a.user!.id&&!b.pairingId);const receiverId=h.runtime.service.remotePointing.register({userId:a.user!.id,browserId:browser.id},s,d)!.id;const path='/api/sessions/'+s+'/displays/'+d+'/remote-pointer',motion={revision:1,x:.5,y:.5,action:'tap',receiverId,sentAt:Date.now()};denied(await readonly.guest.request('POST',path,motion));
+ expect(success(await interactive.guest.request<any>('GET','/api/sessions/'+s+'/remote-pointer/targets')).targets.map((x:any)=>x.id)).toEqual([d]);denied(await interactive.guest.request('POST','/api/sessions/'+s+'/displays/'+other+'/remote-pointer',motion));
+ let requestId='';const off=h.runtime.service.onEvent(e=>{if(e.type==='remote-pointer')requestId=(e.data as any).requestId;});success(await interactive.guest.request('POST',path,motion));expect(requestId).toBeTruthy();success(await a.request('DELETE','/api/shares/'+share.id));denied(await a.request('POST',path+'/'+requestId,{receiverId,revision:1,anchor:{kind:'point',x:.5,y:.5}}),[401,403,404]);denied(await interactive.guest.request('POST',path,motion),[401,403,404]);off();
+ });
+});
+
+it('never mounts credential-bearing or external media inside a mirror',()=>{
+ expect(safePointerMirror({template:'table',data:{rows:[['Normal',2]]}})).toBe(true);
+ for(const data of [{rows:[['https://private.invalid/?token=secret']]},{image:{url:'https://example.org/photo.png'}},{token:'credential'},{image:{url:'/private/photo'}},{text:'![image](/api/private-image)'}])expect(safePointerMirror({template:'table',data})).toBe(false);
+ for(const template of ['html','website','iframe','video','split-screen'])expect(safePointerMirror({template,data:{}})).toBe(false);
+});
+it('a selected view-only TV resolves an authorized phone without gaining permission to point',async()=>{
+ const h=await startHarness();try{const a=await h.account(),s=(await a.session()).id,d=(await a.display(s)).id;await a.submit(s,[d],fact('TV target'));const share=success(await a.request<any>('POST','/api/sessions/'+s+'/shares',{displayId:d,expiresInHours:1})),tv=h.browser(),pair=success(await tv.request<any>('POST','/api/pairings',{shareId:share.id,deviceName:'Read only TV'}));success(await a.request('POST','/api/pairings/'+pair.id+'/decision',{approve:true}));success(await tv.request('GET','/api/pairings/'+pair.id+'/status'));tv.csrf=success(await tv.request<any>('GET','/api/auth/me')).csrfToken;const browser=(await h.runtime.store.list<any>('browser')).find(b=>b.pairingId===pair.id);const receiver=h.runtime.service.remotePointing.register({userId:a.user!.id,browserId:browser.id},s,d)!;let id='';const off=h.runtime.service.onEvent(e=>{if(e.type==='remote-pointer')id=(e.data as any).requestId;});const path='/api/sessions/'+s+'/displays/'+d+'/remote-pointer',motion={revision:1,x:.5,y:.5,action:'tap',receiverId:receiver.id,sentAt:Date.now()};success(await a.request('POST',path,motion));success(await tv.request('POST',path+'/'+id,{receiverId:receiver.id,revision:1,anchor:{kind:'point',x:.5,y:.5}}));denied(await tv.request('POST',path,motion));expect(((await h.runtime.service.pointing.forAgent({userId:a.user!.id},'tv',s)) as any).events[0]).toMatchObject({by:a.user!.displayName,resolvedBy:expect.any(String)});off();receiver.close();}finally{await h.close();}
+});

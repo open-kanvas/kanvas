@@ -14,6 +14,7 @@ import { EmailConfirmation, takeEmailFragment } from './EmailSignin';
 import { Overview } from './Overview';
 import { Welcome } from './Welcome';
 const initialEmailToken = typeof window === 'undefined' ? undefined : takeEmailFragment();
+const RemotePointer=lazy(()=>import('./pointing/RemotePointer').then(module=>({default:module.RemotePointer})));
 const Viewer = lazy(() => import('./Viewer').then(module => ({ default: module.Viewer })));
 const Workspace = lazy(() => import('./Workspace').then(module => ({ default: module.Workspace })));
 
@@ -45,6 +46,8 @@ function Router({ emailToken }: { emailToken?: string }) {
   if(sessionEntry)return <SessionEntry sessionId={sessionEntry[1]}/>;
   if(viewer&&!auth.viewOnly)return <SessionEntry {...viewer}/>;
   if (!auth.user) return <AuthScreen viewer={viewer} />;
+  const pointer=/^\/pointer\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)\/?$/.exec(window.location.pathname);
+  if(pointer&&!auth.captureOnly)return <RemotePointer sessionId={pointer[1]} displayId={pointer[2]}/>;
   if (auth.viewOnly && auth.sessionId && auth.displayId && (!viewer || viewer.sessionId !== auth.sessionId || viewer.displayId !== auth.displayId)) {
     window.location.replace(viewerPath(auth.sessionId, auth.displayId)); return <main className="app-loading"><span className="spinner" />Opening the approved display…</main>;
   }

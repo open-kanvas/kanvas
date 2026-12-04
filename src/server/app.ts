@@ -197,8 +197,17 @@ export async function createApp(options: AppOptions = {}) {
             return p;
         }
         // Independent read-only native viewer; never an owner browser fallback.
-        if(req.cookies?.[native.cookieName] && !req.cookies?.[auth.cookieName] && req.method==='GET' && /^\/api\/(sessions(?:\/[A-Za-z0-9_-]+(?:\/events|\/displays\/[A-Za-z0-9_-]+(?:\/history|\/filmstrip(?:\/[A-Za-z0-9_-]+)?|\/pointing|\/autoplay|\/video-status)?)?)?|assets\/[A-Za-z0-9_-]+)$/.test(req.path)){
+        if(req.cookies?.[native.cookieName] && !req.cookies?.[auth.cookieName] && req.method==='GET' && /^\/api\/(sessions(?:\/[A-Za-z0-9_-]+(?:\/events|\/displays\/[A-Za-z0-9_-]+(?:\/picture-in-picture(?:\/monitor-stream)?|\/history|\/filmstrip(?:\/[A-Za-z0-9_-]+)?|\/pointing|\/autoplay|\/video-status)?)?)?|assets\/[A-Za-z0-9_-]+)$/.test(req.path)){
             return {...await native.viewer(req),nativeViewOnly:true};
+        }
+        // Native display replies need the same live cookie AND an opaque SSE receiver capability.
+        // No CSRF-less general writes, pointer initiation, settings or owner commands are admitted.
+        const receive=/^\/api\/sessions\/([A-Za-z0-9_-]+)\/displays\/([A-Za-z0-9_-]+)\/remote-pointer\/(?:geometry\/([A-Za-z0-9_-]+)|([A-Za-z0-9_-]+))$/.exec(req.path);
+        if(req.method==='POST'&&receive&&req.cookies?.[native.cookieName]&&!req.cookies?.[auth.cookieName]){
+            if(req.get('origin')!==new URL(publicUrl).origin)throw new AppError('FORBIDDEN','Same-origin native receive reply required.',403);
+            const p={...await native.viewer(req),nativeViewOnly:true},receiverId=receive[3]??req.body?.receiverId;
+            if(typeof receiverId!=='string')throw new AppError('FORBIDDEN','Receiver capability required.',403);
+            await service.remotePointing.authorizeNativeReceive(p,receive[1],receive[2],receiverId);return p;
         }
         const { principal, session } = (await auth.browser(req));
         if (unsafe(req)) {

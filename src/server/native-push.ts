@@ -34,21 +34,25 @@ export class NativePush {
   const registrations=await this.devices.store.list<Registration>('native-registration');if(registrations.some(r=>r.token===token&&r.id!==d.id))throw new AppError('TOKEN_IN_USE','This push registration belongs to another device.',409);
   await this.devices.store.put('native-registration',{id:d.id,ownerId:d.ownerId,token,updatedAt:Date.now()});return {registered:true,...this.status()};
  }
- async notify(n:NativeNotification){
+ async notify(n:NativeNotification,revalidate?:()=>Promise<NativeNotification|undefined>){
   if(!this.transport)return {state:'unconfigured' as const,sent:0};
   if(!Number.isSafeInteger(n.revision)||n.revision<0||n.deadlineAt<=Date.now()||n.actions.some(a=>!Object.hasOwn(labels,a)))throw new AppError('INVALID_NOTIFICATION','Invalid bounded native notification.');
   let sent=0,failed=0;for(const r of (await this.devices.store.list<Registration>('native-registration')).filter(r=>r.ownerId===n.ownerId)){
    let payload:NativeEnvelope|undefined;
    try{payload=await this.devices.store.atomic(async()=>{
     const d=await this.devices.current(r.id),registration=await this.devices.store.get<Registration>('native-registration',r.id);if(!registration||registration.token!==r.token)return;if(d.ownerId!==n.ownerId||d.type!=='phone'||d.sessionId)return;
-    const envelope=notificationEnvelope(n,d.id);
+    const current=revalidate?await revalidate():n;if(!current)return;const envelope=notificationEnvelope(current,d.id);
     if(envelope.actions.length&&this.devices.options.answer){
      const grants=await this.devices.store.list<ActionGrant>('native-action');for(const grant of grants)if(grant.expiresAt<=Date.now())await this.devices.store.delete('native-action',grant.id);
      if(grants.filter(g=>g.deviceId===d.id&&g.expiresAt>Date.now()).length>=100)throw new AppError('LIMIT_REACHED','Too many pending native actions.',429);
      const token=opaque();await this.devices.store.put('native-action',{id:hash(token),deviceId:d.id,ownerId:d.ownerId,sessionId:n.sessionId,itemId:n.itemId,revision:n.revision,expiresAt:envelope.expiresAt,actions:envelope.actions.map(a=>a.action)});envelope.actionToken=token;
     }else envelope.actions=[];
     return envelope;
-   });if(payload){await this.transport.send(r.token,payload);sent++;}}catch{failed++;}
+   });if(payload){
+    // Recheck immediately before each provider invocation, including after another device send waits.
+    if(revalidate){const current=await this.devices.store.atomic(revalidate);if(!current)continue;const refreshed=notificationEnvelope(current,r.id);payload={...refreshed,actions:payload.actions,actionToken:payload.actionToken};}
+    await this.devices.current(r.id);await this.transport.send(r.token,payload);sent++;
+   }}catch{failed++;}
   }return {state:'configured' as const,sent,failed};
  }
  async action(p:NativeOwnerPrincipal,raw:unknown){

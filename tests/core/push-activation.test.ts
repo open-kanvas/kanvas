@@ -68,3 +68,7 @@ it('rejects malformed/external click destinations before invoking launch',()=>{
  for(const path of ['https://evil.test/view/a/b','//evil.test/view/a/b','/view/a/b?redirect=x','/view/a/b#x','/'])expect(click(events,path).pending).toBeUndefined();
  expect(clients.openWindow).not.toHaveBeenCalled();
 });
+
+it('reserves review synchronously and tolerates action-window failure',async()=>{
+ for(const broken of [false,true]){const clients={openWindow:vi.fn(()=>{if(broken)throw new Error('window blocked');return Promise.resolve(null);}),matchAll:vi.fn(async()=>[])},{events}=worker(clients);let pending:Promise<void>|undefined;events.notificationclick({action:'approved',notification:{data:{url:'/view/session/display',actionToken:'opaque-browser-proof'},close:vi.fn()},waitUntil:(p:Promise<void>)=>pending=p});expect(clients.openWindow).toHaveBeenCalledOnce();await expect(pending).resolves.toBeUndefined();}
+});

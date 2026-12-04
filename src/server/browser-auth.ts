@@ -16,22 +16,22 @@ export class BrowserAuth {
  constructor(readonly service:KanvasService){}
  private async rows(userId:string):Promise<BrowserSession[]>{return (await this.service.store.db.prepare("SELECT value FROM documents WHERE kind='browser' AND value::jsonb->>'userId'=?").all(userId)).map(row=>JSON.parse(String(row.value)) as BrowserSession);}
 
- async list(p:AuthPrincipal,raw:unknown){
+ async list(p:AuthPrincipal,raw:unknown,appsOnly=false){
   browserListSchema.parse(raw);await accountAuthority(this.service,p);
   const rows:BrowserSession[]=[];
-  for(const row of await this.rows(p.userId))if(full(row)&&row.expiresAt>Date.now()){
+  for(const row of await this.rows(p.userId))if(full(row)&&row.expiresAt>Date.now()&&(!appsOnly||row.nativeApp)){
     const b=row.publicId?row:await this.service.auth.migrateBrowser(row.id);
     if(b&&b.expiresAt>Date.now())rows.push(b);
   }
   const devices=(await this.service.store.db.prepare("SELECT value FROM documents WHERE kind='registered-device' AND value::jsonb->>'ownerId'=?").all(p.userId)).map(row=>JSON.parse(String(row.value)) as {ownerId:string;browserId?:string;name:string;lastSeenAt:string});
-  return {browsers:rows.map(b=>({id:publicId(b),createdAt:b.createdAt??null,lastActiveAt:b.lastActiveAt??b.createdAt??null,expiresAt:b.expiresAt,idleExpiresAt:b.idleExpiresAt,absoluteExpiresAt:b.absoluteExpiresAt,device:b.device??'Unknown device',browser:b.browser??'Browser',origin:b.origin??'unknown',current:b.id===p.browserId,devices:devices.filter(d=>d.ownerId===p.userId&&d.browserId===b.id).slice(0,10).map(d=>({name:d.name,lastSeenAt:d.lastSeenAt}))})),scope:'Full account browser cookies only; paired displays and independent OAuth/client grants are separate.',idleDays:this.service.auth.policy.idleMs/86400000,absoluteDays:this.service.auth.policy.absoluteMs/86400000,activityPrecisionHours:this.service.auth.policy.renewalMs/3600000};
+  return {browsers:rows.map(b=>({id:publicId(b),createdAt:b.createdAt??null,lastActiveAt:b.lastActiveAt??b.createdAt??null,expiresAt:b.expiresAt,idleExpiresAt:b.idleExpiresAt,absoluteExpiresAt:b.absoluteExpiresAt,device:b.device??'Unknown device',browser:b.browser??'Browser',origin:b.origin??'unknown',current:b.id===p.browserId,nativeApp:b.nativeApp,devices:devices.filter(d=>d.ownerId===p.userId&&d.browserId===b.id).slice(0,10).map(d=>({name:d.name,lastSeenAt:d.lastSeenAt}))})),scope:appsOnly?'Native app full-account sign-ins only; ordinary browsers and OAuth grants are separate.':'Full account browser cookies only; paired displays and independent OAuth/client grants are separate.',idleDays:this.service.auth.policy.idleMs/86400000,absoluteDays:this.service.auth.policy.absoluteMs/86400000,activityPrecisionHours:this.service.auth.policy.renewalMs/3600000};
  }
- async revoke(p:AuthPrincipal,raw:unknown){return this.service.store.atomic(async()=>{
+ async revoke(p:AuthPrincipal,raw:unknown,appsOnly=false){return this.service.store.atomic(async()=>{
   const a=browserRevokeSchema.parse(raw);await accountAuthority(this.service,p);
-  const key=hash(`browser-revoke:${p.userId}:${a.requestId}`),digest=hash(JSON.stringify(a));
+  const key=hash(`${appsOnly?'app-revoke':'browser-revoke'}:${p.userId}:${a.requestId}`),digest=hash(JSON.stringify(a));
   const prior=await this.service.store.get<{digest:string;count:number}>('browser-revoke-receipt',key);
   if(prior){if(prior.digest!==digest)throw new AppError('REQUEST_ID_CONFLICT','Use a new request ID for a different logout.',409);return {revoked:true,count:prior.count};}
-  const rows=(await this.rows(p.userId)).filter(b=>b.userId===p.userId&&full(b)&&(a.all||publicId(b)===a.browserSessionId));
+  const rows=(await this.rows(p.userId)).filter(b=>b.userId===p.userId&&full(b)&&(!appsOnly||b.nativeApp)&&(a.all||publicId(b)===a.browserSessionId));
   if(a.all||rows.some(b=>b.id!==p.browserId))await this.service.auth.requireFresh(p);
   if(!a.all&&!rows.length)throw new AppError('NOT_FOUND','This account browser session is unavailable.',404);
   for(const b of rows)await this.service.auth.revokeBrowser(b.id,a.all?'revoke-all':'device-revoked');
@@ -55,3 +55,12 @@ export const browserAuthTools: readonly Definition[] = [
         searchAliases: ["kanvas.browser.auth.revoke"]
     },
 ];
+
+/** App sign-ins are normal browser sign-ins, not another authentication system. */
+export const appAuthTools:readonly Definition[]=browserAuthTools.map(tool=>({...tool,
+ name:tool.name.replace('browser.auth','app.auth'),
+ summary:tool.name.endsWith('.list')?'List native app full-account sign-ins and their model metadata.':'Revoke selected or all native app sign-ins, including push and share capabilities.',
+ description:tool.name.endsWith('.list')?'List native app sign-ins attached to normal full-account browser authentication. Metadata identifies apps; it is not authentication or verified hardware. Returns public management IDs, never cookies.':'Revoke one app browserSessionId or all app sign-ins with confirm:true and requestId. Immediately invalidates normal browser authentication plus bound native push, notification actions and sharing. Does not revoke ordinary browsers or OAuth clients.',
+ searchAliases:['native','app sign-in','Android','Google TV',tool.name.replace('browser.auth','app.auth')],
+ discovery:{group:'access',hint:'Normal full-account app sign-ins; list or revoke app access, notifications and sharing.',examples:tool.discovery?.examples}
+}));

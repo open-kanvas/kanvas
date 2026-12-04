@@ -2207,6 +2207,8 @@ export class KanvasService implements McpService {
             }
             case "kanvas.preferences.read": return (await this.experience.preferences(principal));
             case "kanvas.preferences.update": return (await this.experience.preferences(principal, a));
+            case "kanvas.app.auth.list": return this.browserAuth.list(principal, a, true);
+            case "kanvas.app.auth.revoke": return this.browserAuth.revoke(principal, a, true);
             case "kanvas.browser.auth.list": return this.browserAuth.list(principal, a);
             case "kanvas.browser.auth.revoke": return this.browserAuth.revoke(principal, a);
             case "kanvas.invite.send": return this.inviteEmail.send(principal, a);

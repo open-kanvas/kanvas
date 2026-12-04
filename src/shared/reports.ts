@@ -61,7 +61,10 @@ export interface ReportRecord {
   clientDetails?:ClientDetails; clientContext?:{inferred?:{userAgent?:string;clientName?:string;clientVersion?:string};selfReported:ClientDetails;verified:false;conflicts:string[]};
   context: { configRevision?: number; displayRevision?: number; template?: string; updateStatus?: string };
   history: { status: typeof REPORT_STATUSES[number]; note: string; actorId: string; createdAt: string }[];
+  /** Historical sticky flag; older records may also reflect URL normalization. */
   redacted: boolean;
+  /** Optional for old records; describes only the most recent write. */
+  redaction?: { policy: 'sensitive-spans-v1'; revision: number; changed: boolean; fields: string[]; warning?: string };
 }
 export interface ReportPage { reports: ReportRecord[]; nextCursor?: string; serviceAdmin?:boolean }
 

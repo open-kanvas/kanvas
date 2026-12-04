@@ -12,7 +12,7 @@ import { authenticateSessionAgentKey, assertSessionAgentKey } from './session-ag
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 export const opaque = () => randomBytes(32).toString('base64url');
 export interface User { id: string; username: string; displayName: string; avatarUrl?: string }
-export interface AuthPrincipal extends Principal { nativeDeviceId?: string; nativeViewOnly?: boolean; nativeViewExpiresAt?: number; sessionAgentKeyId?: string; sessionAgentSessionId?: string; browserId?: string; receiverDeviceId?: string; scopedSessionId?: string; scopedDisplayId?: string; pairingId?: string; captureOnly?: boolean; oauthAccessId?: string; interactive?: boolean; participantId?: string }
+export interface AuthPrincipal extends Principal { nativeDeviceId?: string; nativeViewOnly?: boolean; nativeViewExpiresAt?: number; nativeTargetVersion?:number; sessionAgentKeyId?: string; sessionAgentSessionId?: string; browserId?: string; receiverDeviceId?: string; scopedSessionId?: string; scopedDisplayId?: string; pairingId?: string; captureOnly?: boolean; oauthAccessId?: string; interactive?: boolean; participantId?: string }
 export interface BrowserSessionPolicy { idleDays?: number; absoluteDays?: number; renewalHours?: number; freshMinutes?: number }
 export const fullBrowser = (session: BrowserSession) => !session.scopedSessionId && !session.scopedDisplayId && !session.pairingId && !session.captureOnly && !session.receiverDeviceId;
 export interface BrowserSession { publicId?: string; lastActiveAt?: string; idleExpiresAt?: number; absoluteExpiresAt?: number; authenticatedAt?: number; renewedAt?: number; device?: string; browser?: string; origin?: string; createdAt?: string; id: string; receiverDeviceId?: string; userId: string; csrf: string; expiresAt: number; scopedSessionId?: string; scopedDisplayId?: string; pairingId?: string; captureOnly?: boolean; interactive?: boolean }
@@ -264,6 +264,7 @@ export class Auth {
     if (principal.nativeDeviceId) {
       const d=await currentNative(this,principal.nativeDeviceId);
       if(d.ownerId!==principal.userId||principal.browserId||principal.tokenId||principal.agentId||principal.sessionAgentKeyId)throw new AppError('FORBIDDEN','Invalid native principal.',403);
+      if(d.screenOnly&&principal.nativeTargetVersion!==d.targetVersion)throw new AppError('NATIVE_TARGET_CHANGED','Screen target changed; open its current target.',401);
       Object.assign(principal,nativePrincipal(d));
       if(principal.nativeViewOnly&&(!principal.nativeViewExpiresAt||principal.nativeViewExpiresAt<=Date.now()))throw new AppError('NATIVE_UNAUTHORIZED','Native viewing session expired; prove the device key again.',401);
       if((principal.nativeViewOnly||d.type==='tv')&&scope!=='read')throw new AppError('FORBIDDEN','Native viewer is read-only.',403);

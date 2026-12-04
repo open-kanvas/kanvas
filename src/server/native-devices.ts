@@ -3,9 +3,10 @@ import type {Express,Request,Response} from 'express';
 import {z} from 'zod';
 import {hash,opaque,fullBrowser,type Auth,type AuthPrincipal,type BrowserSession} from './auth.js';
 import {AppError,id,now} from './store.js';
+import type {SessionRecord,DisplayRecord} from '../shared/types.js';
 import type {KanvasService} from './domain.js';
 import {NativePush,type NativePushOptions,type NativeAnswer} from './native-push.js';
-export interface NativeDevice {id:string;ownerId:string;publicKey:string;type:'phone'|'tv';name:string;createdAt:string;expiresAt:number;revokedAt?:number;bootEnabled:boolean;pairingId?:string;pairingBrowserId?:string;sessionId?:string;displayId?:string;receiverDeviceId?:string}
+export interface NativeDevice {id:string;ownerId:string;publicKey:string;type:'phone'|'tv';name:string;createdAt:string;expiresAt:number;revokedAt?:number;bootEnabled:boolean;pairingId?:string;pairingBrowserId?:string;sessionId?:string;displayId?:string;receiverDeviceId?:string;screenOnly?:boolean;targetVersion?:number}
 export type NativeOwnerPrincipal=AuthPrincipal & {nativeDeviceId:string};
 export interface NativeOptions extends NativePushOptions {answer?:(principal:NativeOwnerPrincipal,args:NativeAnswer)=>Promise<unknown>}
 interface NativePairing {id:string;status:string;ownerId?:string;sessionId?:string;displayId?:string;browserSessionId?:string;grantExpiresAt?:number;shareId?:string}
@@ -26,15 +27,20 @@ export async function currentNative(auth:Auth,deviceId:string):Promise<NativeDev
   if(!p||p.status!=='approved'||p.ownerId!==d.ownerId||p.sessionId!==d.sessionId||p.displayId!==d.displayId||p.browserSessionId!==d.pairingBrowserId||!p.grantExpiresAt||p.grantExpiresAt<=Date.now())throw denied();
   if(p.shareId){const s=await auth.store.get<NativeShare>('share',p.shareId);if(!s||s.status!=='active'||Date.parse(s.expiresAt)<=Date.now()||s.ownerId!==d.ownerId||s.sessionId!==d.sessionId||s.displayId!==d.displayId)throw denied();}
  }
+ if(d.screenOnly){
+  if(d.type!=='tv'||!d.sessionId||!d.displayId||d.pairingId)throw denied();
+  const session=await auth.store.get<SessionRecord>('session',d.sessionId),display=await auth.store.get<DisplayRecord>('display',d.displayId);
+  if(!session||session.endedAt||session.ownerId!==d.ownerId||!display||display.sessionId!==session.id)throw denied();
+ }
  return d;
 }
-export function nativePrincipal(d:NativeDevice):NativeOwnerPrincipal{return {userId:d.ownerId,nativeDeviceId:d.id,scopedSessionId:d.sessionId,scopedDisplayId:d.displayId,pairingId:d.pairingId,receiverDeviceId:d.receiverDeviceId,interactive:false};}
+export function nativePrincipal(d:NativeDevice):NativeOwnerPrincipal{return {userId:d.ownerId,nativeDeviceId:d.id,nativeTargetVersion:d.targetVersion,scopedSessionId:d.sessionId,scopedDisplayId:d.displayId,pairingId:d.pairingId,receiverDeviceId:d.receiverDeviceId,interactive:false};}
 export class NativeDevices{
  readonly push:NativePush;readonly cookieName:string;
  constructor(readonly service:KanvasService,readonly options:NativeOptions={}){this.push=new NativePush(this,options);this.cookieName=service.auth.secure?'__Host-kanvas-native':'kanvas-native';}
  get store(){return this.service.store;}
  async current(deviceId:string){return currentNative(this.service.auth,deviceId);}
- summary(d:NativeDevice){return {deviceId:d.id,type:d.type,name:d.name,createdAt:d.createdAt,expiresAt:d.expiresAt,revokedAt:d.revokedAt,bootEnabled:d.bootEnabled,scope:d.sessionId?'paired-display':'owner-view',sessionId:d.sessionId,displayId:d.displayId};}
+ summary(d:NativeDevice){return {deviceId:d.id,type:d.type,name:d.name,createdAt:d.createdAt,expiresAt:d.expiresAt,revokedAt:d.revokedAt,bootEnabled:d.bootEnabled,scope:d.screenOnly?'durable-screen':d.sessionId?'paired-display':'owner-view',targetVersion:d.targetVersion,sessionId:d.sessionId,displayId:d.displayId};}
  async enroll(session:BrowserSession,raw:unknown){
   const a=z.strictObject({publicKey:z.string().max(512),type:z.enum(['phone','tv']),name:z.string().trim().min(1).max(80),confirm:z.literal(true)}).parse(raw);
   let key;try{key=createPublicKey({key:base64(a.publicKey,512),format:'der',type:'spki'});}catch{throw new AppError('INVALID_NATIVE_KEY','A P256 SPKI public key is required.');}
@@ -50,6 +56,42 @@ export class NativeDevices{
    for(const old of (await this.store.list<NativeDevice>('native-device')).filter(d=>d.ownerId===session.userId&&(d.revokedAt||d.expiresAt<=Date.now()))){await this.store.delete('native-device',old.id);await this.store.delete('native-registration',old.id);await this.store.delete('native-view',old.id);}
    const d:NativeDevice={id:id(),ownerId:session.userId,publicKey:a.publicKey,type:a.type,name:a.name,createdAt:now(),expiresAt:Date.now()+365*86400000,bootEnabled:false,...(session.pairingId?{pairingId:session.pairingId,pairingBrowserId:session.id,sessionId:session.scopedSessionId,displayId:session.scopedDisplayId,receiverDeviceId:session.receiverDeviceId}:{})};
    await this.store.put('native-device',d);return this.summary(d);
+  });
+ }
+ /** Explicit owner consent creates a NEW narrow grant. It never upgrades the temporary grant. */
+ async authorizeScreen(p:AuthPrincipal,sourceId:string,raw:unknown){
+  const a=z.strictObject({confirm:z.literal(true)}).parse(raw);void a;
+  return this.store.atomic(async()=>{
+   await this.service.fullAccount(p,'publish');await this.service.auth.requireFresh(p);
+   if(!p.browserId)throw new AppError('FORBIDDEN','Use a current owner browser to authorize durable screen access.',403);
+   const source=await this.current(sourceId);
+   if(source.ownerId!==p.userId||source.type!=='tv'||!source.pairingId||!source.sessionId||!source.displayId)throw new AppError('FORBIDDEN','Choose your current temporary paired TV.',403);
+   await this.service.display(p,source.sessionId,source.displayId,'owner');
+   const session=await this.service.access(p,source.sessionId,'owner');if(session.ownerId!==p.userId)throw denied();
+   if((await this.store.list<NativeDevice>('native-device')).some(d=>d.screenOnly&&d.publicKey===source.publicKey&&!d.revokedAt&&d.expiresAt>Date.now()))throw new AppError('DEVICE_EXISTS','This TV already has durable authorization.',409);
+   if((await this.store.list<NativeDevice>('native-device')).filter(d=>d.ownerId===p.userId&&!d.revokedAt&&d.expiresAt>Date.now()).length>=30)throw new AppError('LIMIT_REACHED','Revoke an old native device before authorizing another.',429);
+   const d:NativeDevice={id:id(),ownerId:p.userId,publicKey:source.publicKey,type:'tv',name:source.name,createdAt:now(),expiresAt:Date.now()+365*86400000,bootEnabled:source.bootEnabled,screenOnly:true,sessionId:source.sessionId,displayId:source.displayId,targetVersion:0};
+   // The source key can claim only this approved replacement for ten minutes.
+   await this.store.put('native-screen-claim',{id:source.id,deviceId:d.id,expiresAt:Date.now()+10*60000});
+   await this.store.put('native-device',d);
+   await this.service.accounts.audit('native.screen.authorized',{actorId:p.userId,sessionId:d.sessionId,details:{nativeDeviceId:d.id,sourceDeviceId:source.id,expiresAt:d.expiresAt}});
+   return this.summary(d);
+  });
+ }
+ async retargetScreen(p:AuthPrincipal,deviceId:string,raw:unknown){
+  const a=z.strictObject({sessionId:identifier,displayId:identifier,expectedVersion:z.number().int().nonnegative(),confirm:z.literal(true)}).parse(raw);
+  return this.store.atomic(async()=>{
+   await this.service.fullAccount(p,'publish');await this.service.auth.requireFresh(p);
+   if(!p.browserId)throw new AppError('FORBIDDEN','Use a current owner browser to retarget a screen.',403);
+   // A deleted/ended old target must not prevent its owner choosing a new target.
+   const d=await this.store.get<NativeDevice>('native-device',deviceId);
+   if(!d||d.ownerId!==p.userId||!d.screenOnly||d.revokedAt||d.expiresAt<=Date.now())throw denied();
+   if(d.targetVersion!==a.expectedVersion)throw new AppError('REVISION_CONFLICT','Screen target changed; refresh before trying again.',409);
+   const target=await this.service.access(p,a.sessionId,'owner');if(target.ownerId!==p.userId)throw denied();
+   await this.service.display(p,a.sessionId,a.displayId,'owner');
+   const previous=d.sessionId!;d.sessionId=a.sessionId;d.displayId=a.displayId;d.targetVersion++;await this.store.put('native-device',d);
+   await this.service.accounts.audit('native.screen.retargeted',{actorId:p.userId,sessionId:d.sessionId,details:{nativeDeviceId:d.id,targetVersion:d.targetVersion}});
+   this.service.emit({type:'update',sessionId:previous});return this.summary(d);
   });
  }
  async challenge(raw:unknown){const a=z.strictObject({deviceId:identifier,purpose:purposes,digest:z.string().regex(/^[a-f0-9]{64}$/)}).parse(raw);return this.store.atomic(async()=>{
@@ -70,7 +112,16 @@ export class NativeDevices{
   return this.store.atomic(async()=>{
    const d=await this.current(a.deviceId),p=nativePrincipal(d);
    switch(a.purpose){
-    case 'settings':z.strictObject({}).parse(a.payload);return {...this.summary(d),push:this.push.status()};
+    case 'settings':{
+     z.strictObject({}).parse(a.payload);
+     const claim=await this.store.get<{id:string;deviceId:string;expiresAt:number}>('native-screen-claim',d.id);
+     if(claim&&claim.expiresAt>Date.now()){
+      const replacement=await this.current(claim.deviceId);
+      if(!replacement.screenOnly||replacement.publicKey!==d.publicKey||replacement.ownerId!==d.ownerId)throw denied();
+      return {...this.summary(d),replacementDeviceId:replacement.id,push:this.push.status()};
+     }
+     return {...this.summary(d),push:this.push.status()};
+    }
     case 'set-settings':{const s=settingSchema.parse(a.payload);if(d.type!=='tv')throw new AppError('FORBIDDEN','Boot setting is TV-only.',403);d.bootEnabled=s.bootEnabled;await this.store.put('native-device',d);return this.summary(d);}
     case 'register-push':if(d.type!=='phone'||d.sessionId)throw new AppError('FORBIDDEN','Only owner phones register notifications.',403);return this.push.register(d,a.payload);
     case 'action':if(d.type!=='phone'||d.sessionId)throw new AppError('FORBIDDEN','Only owner phones answer notifications.',403);return this.push.action(p,a.payload);
@@ -86,7 +137,7 @@ export class NativeDevices{
  }
  async viewer(req:Request){const value=req.cookies?.[this.cookieName];if(typeof value!=='string'||value.length>256)throw denied();const [deviceId,secret,...rest]=value.split('.');if(rest.length||!secret)throw denied();const v=await this.store.get<{digest:string;expiresAt:number}>('native-view',deviceId);if(!v||v.expiresAt<=Date.now()||v.digest!==hash(secret))throw denied();return {...nativePrincipal(await this.current(deviceId)),nativeViewExpiresAt:v.expiresAt};}
  async owner(req:Request){const {principal,session}=await this.service.auth.browser(req);if(!fullBrowser(session))throw new AppError('FORBIDDEN','Current owner browser sign-in is required.',403);if(req.method!=='GET')this.service.auth.csrf(req,session);return principal;}
- async revoke(ownerId:string,deviceId?:string){return this.store.atomic(async()=>{const list=deviceId?[await this.store.get<NativeDevice>('native-device',deviceId)]:await this.store.list<NativeDevice>('native-device');if(deviceId&&(!list[0]||list[0].ownerId!==ownerId))throw new AppError('NOT_FOUND','Device unavailable.',404);let count=0;for(const d of list)if(d&&d.ownerId===ownerId){d.revokedAt=Date.now();await this.store.put('native-device',d);await this.store.delete('native-registration',d.id);await this.store.delete('native-view',d.id);count++;}return {revoked:count};});}
+ async revoke(ownerId:string,deviceId?:string){return this.store.atomic(async()=>{const list=deviceId?[await this.store.get<NativeDevice>('native-device',deviceId)]:await this.store.list<NativeDevice>('native-device');if(deviceId&&(!list[0]||list[0].ownerId!==ownerId))throw new AppError('NOT_FOUND','Device unavailable.',404);let count=0;for(const d of list)if(d&&d.ownerId===ownerId){d.revokedAt=Date.now();await this.store.put('native-device',d);await this.store.delete('native-registration',d.id);await this.store.delete('native-view',d.id);if(d.sessionId)this.service.emit({type:'update',sessionId:d.sessionId});await this.service.accounts.audit('native.device.revoked',{actorId:ownerId,sessionId:d.sessionId,details:{nativeDeviceId:d.id}});count++;}return {revoked:count};});}
  async share(p:NativeOwnerPrincipal,raw:unknown){
   const common={sessionId:identifier,displayId:identifier,revision:z.number().int().nonnegative(),requestId:identifier};
   const a=z.union([z.strictObject({...common,text:z.string().trim().min(1).max(16000)}),z.strictObject({...common,name:z.string(),mimeType:z.string(),base64:z.string()})]).parse(raw);
@@ -102,6 +153,8 @@ export class NativeDevices{
 }
 export function mountNativeDevices(app:Express,native:NativeDevices){
  app.post('/api/native/enroll',async(req,res)=>{const {session}=await native.service.auth.browser(req);native.service.auth.csrf(req,session);res.status(201).json({data:await native.enroll(session,req.body)});});
+ app.post('/api/native/devices/:id/authorize-screen',async(req,res)=>res.status(201).json({data:await native.authorizeScreen(await native.owner(req),String(req.params.id),req.body)}));
+ app.patch('/api/native/devices/:id/target',async(req,res)=>res.json({data:await native.retargetScreen(await native.owner(req),String(req.params.id),req.body)}));
  app.get('/api/native/challenge',async(req,res)=>res.json({data:await native.challenge(req.query)}));
  app.post('/api/native/prove',async(req,res)=>res.json({data:await native.prove(req.body,res)}));
  app.get('/api/native/devices',async(req,res)=>{const p=await native.owner(req);res.json({data:{devices:(await native.store.list<NativeDevice>('native-device')).filter(d=>d.ownerId===p.userId).map(d=>native.summary(d)),push:native.push.status()}});});

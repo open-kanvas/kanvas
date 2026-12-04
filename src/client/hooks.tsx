@@ -78,7 +78,8 @@ function stableJson(value: unknown): string {
 export function sameConfig(a: unknown, b: unknown): boolean {
   return a === b || stableJson(a) === stableJson(b);
 }
-export function useSession(id: string | null, displayId?: string) {
+export function useSession(id: string | null, displayId?: string, remotePointer=false) {
+  const [pointerReceiver,setPointerReceiver]=useState('');
   const [epoch, setEpoch] = useState(0);
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -133,7 +134,7 @@ export function useSession(id: string | null, displayId?: string) {
         if (refreshAgain.current && !ended.current) { refreshAgain.current = false; void reload(); }
       }
     }
-  }, [id, displayId, epoch]);
+  }, [id, displayId, epoch, remotePointer]);
 
   useEffect(() => {
     generation.current += 1; inFlight.current = false; refreshAgain.current = false; ended.current = false; streamOpen.current = false;
@@ -148,8 +149,8 @@ export function useSession(id: string | null, displayId?: string) {
     };
     const connect = () => {
       if (disposed || ended.current || !navigator.onLine) return;
-      eventSource?.close(); streamOpen.current = false; setConnection('connecting');
-      const source = new EventSource(`${sessionPath(id)}/events${displayId ? `?displayId=${encodeURIComponent(displayId)}&tabId=${encodeURIComponent(viewerTabId())}` : ''}`, { withCredentials: true });
+      eventSource?.close(); streamOpen.current = false; setPointerReceiver(''); setConnection('connecting');
+      const source = new EventSource(`${sessionPath(id)}/events${remotePointer?'?remotePointer=true&':'?'}${displayId ? `displayId=${encodeURIComponent(displayId)}&tabId=${encodeURIComponent(viewerTabId())}` : ''}`, { withCredentials: true });
       eventSource = source;
       source.onopen = () => {
         diagnostic({event:'stream-open',sessionId:id,displayId});
@@ -178,6 +179,7 @@ export function useSession(id: string | null, displayId?: string) {
             return;
           }
           // Pointer marks have their own channel: nothing else in the window re-reads anything for a tap.
+          if(change.type==='remote-pointer'){window.dispatchEvent(new CustomEvent('kanvas:remote-pointer',{detail:change}));return;}
           if (change.type === 'pointing') { window.dispatchEvent(new CustomEvent('kanvas:pointing', { detail: { sessionId: change.sessionId, displayId: change.displayId } })); return; }
           window.dispatchEvent(new CustomEvent('kanvas:session-change', { detail: { sessionId: change.sessionId, displayId: change.displayId, type: change.type } }));
           // Overlay notifications and pointer marks change no session detail; the receiving window re-reads them itself.
@@ -188,6 +190,7 @@ export function useSession(id: string | null, displayId?: string) {
           refreshSoon();
         } catch { refreshSoon(); }
       });
+      source.addEventListener('pointer-receiver',event=>{try{setPointerReceiver(JSON.parse((event as MessageEvent<string>).data).receiverId);}catch{}});
       source.addEventListener('window-command',event=>{
         if(disposed||eventSource!==source||ended.current||!navigator.onLine)return;
         try{window.dispatchEvent(new CustomEvent('kanvas:window-command',{detail:JSON.parse((event as MessageEvent<string>).data)}));}catch{/* Invalid telemetry cannot target a window. */}
@@ -211,7 +214,7 @@ export function useSession(id: string | null, displayId?: string) {
     const onDeviceRegistered=()=>{if(displayId)connect();};
     // A window that is really closing says so, so its leave is announced promptly;
     // every other dropped stream is treated by the server as a reconnect in progress.
-    const onPageHide=(event:PageTransitionEvent)=>{if(displayId&&!event.persisted&&!disposed)void api(`${sessionPath(id)}/displays/${encodeURIComponent(displayId)}/leave`,{method:'POST',body:{tabId:viewerTabId()},keepalive:true}).catch(()=>{});};
+    const onPageHide=(event:PageTransitionEvent)=>{if(displayId&&!remotePointer&&!event.persisted&&!disposed)void api(`${sessionPath(id)}/displays/${encodeURIComponent(displayId)}/leave`,{method:'POST',body:{tabId:viewerTabId()},keepalive:true}).catch(()=>{});};
     window.addEventListener('pagehide',onPageHide);
     window.addEventListener('kanvas:device-registered',onDeviceRegistered);
     if (navigator.onLine) { connect(); void reload(); } else onOffline();
@@ -221,9 +224,9 @@ export function useSession(id: string | null, displayId?: string) {
       window.removeEventListener('offline', onOffline); window.removeEventListener('online', onOnline);
       window.removeEventListener('kanvas:device-registered',onDeviceRegistered);window.removeEventListener('pagehide',onPageHide);
     };
-  }, [id, displayId, reload]);
+  }, [id, displayId, reload, remotePointer]);
   const reconnect = () => { if (navigator.onLine) setEpoch(value => value + 1); else setConnection('offline'); };
-  return { detail, error, loading, connection, reload, reconnect };
+  return { detail, error, loading, connection, reload, reconnect, pointerReceiver };
 }
 
 export function useTask() {

@@ -73,7 +73,7 @@ export async function mountPublicSessions(app:Express,service:KanvasService,brow
     res.status(200).set({'Content-Type':'text/event-stream','Cache-Control':'no-store','Connection':'keep-alive','X-Accel-Buffering':'no'});res.flushHeaders();res.write(': connected\n\n');
     let closed=false;const end=()=>{if(closed)return;closed=true;clearInterval(timer);off();streams.delete(end);res.end();};
     const push=async ()=>{try{(await publicSession(service,sessionId));if(!res.write('event: change\ndata: {}\n\n'))end();}catch{res.write('event: revoked\ndata: {}\n\n');end();}};
-    const off=service.onEvent(async event=>{if(event.sessionId===sessionId&&event.type!=='identify'&&event.type!=='pointing')(await push());});const timer=setInterval(push,15000);timer.unref();streams.add(end);req.on('close',end);
+    const off=service.onEvent(async event=>{if(event.sessionId===sessionId&&event.type!=='identify'&&event.type!=='pointing'&&event.type!=='remote-pointer')(await push());});const timer=setInterval(push,15000);timer.unref();streams.add(end);req.on('close',end);
   });
   return ()=>{for(const close of streams)close();};
 }

@@ -7,6 +7,7 @@ import {GeneralKiosk} from './SatisfactionKiosk';
 import {renderedView,paintedView} from './delivery-timing';
 import {viewerTabId} from './window-identity';
 import {useClientCapture} from './client-capture';
+import {RemotePointerReceiver} from './pointing/RemotePointerReceiver';
 import {PointingLayer} from './pointing/PointingLayer';
 import {useFilmstrip,FilmstripOverview} from './Filmstrip';
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
@@ -241,6 +242,7 @@ function StandardViewer({sessionId,displayId,state}:ViewerRoute&{state:ReturnTyp
     {(state.connection === 'offline' || display?.held || notice || logoutError || retaining || responseErrorShown) && <div className="viewer-status" role={responseErrorShown ? 'alert' : 'status'}>{state.connection === 'offline' && <span><Icon name="offline" size={14} />Offline · showing last received view</span>}{display?.held && <span><Icon name="pause" size={14} />Held · new content paused</span>}{retaining && <span>{failedRevision === display?.revision ? `${MEDIA_FAILURES[failureReason]} Showing the last successful view.` : 'Preparing the next view · previous view retained'}</span>}{responseErrorShown && <button onClick={() => setResponseError(null)} aria-label="Dismiss response error">{responseError.message}<Icon name="close" size={13} /></button>}{notice && !auth.captureOnly && <button onClick={() => setNotice(null)}>{notice}<Icon name="close" size={13} /></button>}{logoutError && !auth.captureOnly && <button onClick={() => setLogoutError(null)}>{logoutError}<Icon name="close" size={13} /></button>}</div>}
     {display && state.connection === 'live' && <ViewerExperience key={`${sessionId}:${displayId}`} sessionId={sessionId} display={display} shell={shell} enabled={!auth.captureOnly} browsing={strip.active} contribute={Boolean(actionable)&&!strip.active&&!retaining&&renderStatus==='ready'} optionsOpen={screenOptions} closeOptions={() => setScreenOptions(false)}/>}
     {display&&state.connection==='live'&&!auth.captureOnly&&<PointingLayer key={`pointing:${sessionId}:${display.id}`} shell={shell} sessionId={sessionId} display={display} ready={!strip.active&&!retaining&&renderStatus==='ready'}/>}
+    {display&&state.connection==='live'&&!auth.captureOnly&&<RemotePointerReceiver receiverId={state.pointerReceiver} shell={shell} sessionId={sessionId} display={display} ready={!strip.active&&!retaining&&renderStatus==='ready'}/>}
     {strip.active&&!strip.overview&&<div className="filmstrip-position" role="status"><span>{strip.position+1} / {strip.frames.length}</span><button onClick={()=>strip.setOverview(true)}>Overview</button><button onClick={strip.live}>Back to live</button></div>}
     {strip.error&&<div className="viewer-status" role="alert">{strip.error}</div>}
     {!auth.captureOnly && <button className="viewer-menu-toggle" onClick={() => { setMenu(!menu); setScreenOptions(false); }} aria-label="Display controls" aria-expanded={menu} title="Display controls (?)"><Icon name={menu ? 'close' : 'more'} size={21} /></button>}
@@ -249,6 +251,7 @@ function StandardViewer({sessionId,displayId,state}:ViewerRoute&{state:ReturnTyp
       <header><strong>{display?.name ?? 'Display'}</strong><span><i className={`connection-dot ${state.connection}`} />{state.connection}</span></header>
       <div className="viewer-menu-meta"><span>{display?.width} × {display?.height}</span><span>Revision {display?.revision ?? 0}</span>{auth.viewOnly && <span>{auth.interactive ? 'Guest · responses enabled' : 'Paired · view only'}</span>}</div>
       {!auth.viewOnly&&<a href="/">Home · choose a session</a>}
+      {actionable&&<a href={'/pointer/'+encodeURIComponent(sessionId)+'/'+encodeURIComponent(displayId)}>Use phone as pointer</a>}
       <a href="/docs/" target="_blank" rel="noopener noreferrer">Kanvas Help</a>
       {display?.monitoring && <section className="viewer-monitoring"><strong>Source updates · {display.monitoring.status}</strong>{display.monitoring.nextPollAt && <p>Next check {new Date(display.monitoring.nextPollAt).toLocaleTimeString()}</p>}{editable && display.monitoring.status !== 'stopped' && <button onClick={() => void stopMonitoring()}>Stop source updates</button>}</section>}
       <button onClick={() => void fullscreen()}><Icon name="fullscreen" size={17} />{document.fullscreenElement ? 'Leave fullscreen' : 'Enter fullscreen'}<kbd>F</kbd></button>

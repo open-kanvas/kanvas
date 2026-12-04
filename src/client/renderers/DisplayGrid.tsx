@@ -13,7 +13,7 @@ interface Grid { tiles: Tile[]; config: SessionConfig; total: number }
 const viewLabel = (tile: Tile) => tile.title || (tile.template ? (templateNames as Record<string, string>)[tile.template] ?? tile.template : 'Nothing shown');
 
 /** Scaled, non-interactive miniature of one display's current view. */
-export function Miniature({ tile, config }: { tile: Tile; config: SessionConfig }) {
+export function Miniature({ tile, config, faithful=false }: { tile: Tile; config: SessionConfig; faithful?:boolean }) {
   const frame = useRef<HTMLDivElement>(null), [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
     const element = frame.current; if (!element) return;
@@ -26,7 +26,7 @@ export function Miniature({ tile, config }: { tile: Tile; config: SessionConfig 
   const scale = size.width && size.height ? Math.min(size.width / sourceWidth, size.height / sourceHeight) : 0;
   return <div ref={frame} className="display-grid-frame" aria-hidden="true" inert>
     {tile.view && scale > 0
-      ? <div className="display-grid-canvas" style={{ width: sourceWidth, height: sourceHeight, left: (size.width - sourceWidth * scale) / 2, top: (size.height - sourceHeight * scale) / 2, transform: `scale(${scale})` }}><Renderer view={tile.view} config={config} preview editable={false} actionable={false}/></div>
+      ? <div className="display-grid-canvas" style={{ width: sourceWidth, height: sourceHeight, left: (size.width - sourceWidth * scale) / 2, top: (size.height - sourceHeight * scale) / 2, transform: `scale(${scale})` }}>{faithful?<div className="viewer-shell pointer-mirror-viewer"><div className="viewer-candidate"><div className="browsing-root"><Renderer view={tile.view} config={config} editable={false} actionable={false}/></div></div></div>:<Renderer view={tile.view} config={config} preview editable={false} actionable={false}/>}</div>
       : <p className="display-grid-empty">{tile.note ?? (tile.view ? '' : 'Nothing shown')}</p>}
   </div>;
 }

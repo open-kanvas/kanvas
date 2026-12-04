@@ -22,18 +22,26 @@ function pushTrace(kind) {
  },flush(){return pending;}};
 }
 const notificationPath=path=>typeof path==='string'&&/^\/view\/[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,128}$/.test(path);
-// Push payloads are fixed preview-free messages. Never use a supplied external URL.
+// Only explicit bounded lock-screen content; never use a supplied external URL.
 self.addEventListener('push',event=>{event.waitUntil((async()=>{
  const trace=pushTrace('push');trace.step('push-received');
  try {
   let data;try{data=event.data?.json();}catch{trace.step('payload-invalid');return;}
   if(!data||!notificationPath(data.url)){trace.step('payload-invalid');return;}
-  await self.registration.showNotification('Kanvas is ready',{body:'Open your new session.',icon:'/icons/kanvas-192.png',badge:'/icons/kanvas-192.png',tag:'kanvas-'+data.url,data:{url:data.url}});
+  const content=data.contentAllowed===true&&typeof data.title==='string'&&data.title.length<=80&&typeof data.body==='string'&&data.body.length<=240;
+  await self.registration.showNotification(content?data.title:(data.type==='kanvas.decision'?'Kanvas needs you':'Kanvas is ready'),{body:content?data.body:(data.type==='kanvas.decision'?'Open your signed-in device to review an item.':'Open your new session.'),silent:data.urgency==='quiet',icon:'/icons/kanvas-192.png',badge:'/icons/kanvas-192.png',tag:typeof data.tag==='string'&&/^kanvas-(?:decision|session)-[A-Za-z0-9_-]{1,128}$/.test(data.tag)?data.tag:'kanvas-'+data.url,actions:Array.isArray(data.actions)?data.actions.filter(x=>['approved','denied','stopped','released','acknowledged'].includes(x.action)&&typeof x.title==='string'&&x.title.length<=32).slice(0,2):[],data:{url:data.url,actionToken:typeof data.actionToken==='string'?data.actionToken:undefined}});
   trace.step('notification-shown');
  }catch(error){trace.step('notification-failed',error);}finally{await trace.flush();}
 })());});
 self.addEventListener('notificationclick',event=>{
  event.notification.close();const path=event.notification.data?.url;
+ if(event.action&&event.notification.data?.actionToken){
+  const token=event.notification.data.actionToken;
+  // Reserve review navigation synchronously while the click still has activation.
+  let review;try{review=notificationPath(path)?Promise.resolve(self.clients.openWindow(new URL(path,self.location.origin).href)).catch(()=>null):Promise.resolve(null);}catch{review=Promise.resolve(null);}
+  event.waitUntil((async()=>{try{const me=await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});if(!me.ok)throw new Error('sign-in required');const auth=await me.json();const result=await fetch('/api/decision-notification-action',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Kanvas-CSRF':auth.data.csrfToken},body:JSON.stringify({token,outcome:event.action})});if(!result.ok)throw new Error('review required');}catch{await review;}})());return;
+ }
+
  if(!notificationPath(path))return;
  const url=new URL(path,self.location.origin).href;
  // Invoke the launch API in the click task, BEFORE storage or matchAll awaits.

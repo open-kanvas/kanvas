@@ -77,3 +77,33 @@
 @media(max-width:600px){.surface-settings .visual-options>div{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.surface-settings .visual-options button{min-height:88px;font-size:18px;padding:12px}.settings-color{grid-column:auto}.surface-settings .visual-theme>div{grid-template-columns:1fr}.surface-settings .visual-theme button{min-height:110px}}
 
 .surface-settings .visible-options:not(.visual-options) button.selected{border-color:var(--text);box-shadow:inset 0 0 0 1px var(--text);color:var(--text)}
+
+/* Compact browsing chrome, while full-size content and reading preferences stay intact. */
+.render-surface.template-overview{padding:12px}
+.retained-overview-group{margin-bottom:12px}
+.retained-overview-group .retained-overview-grid,
+.retained-overview-group .retained-overview-grid[data-density]{grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr));gap:8px;scrollbar-gutter:auto}
+.retained-overview-grid .overview-card-caption{padding:6px;gap:3px}
+.retained-overview-grid .overview-card-caption h3{font-size:14px}
+.retained-overview-group>h2{font-size:16px;margin:4px 0 6px}
+.overview-content{padding:4px 4px 32px}
+@container(max-width:380px){.retained-overview-group .retained-overview-grid[data-density]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* A focused color choice is one screen. Fit the available CSS surface, never
+   infer physical TV resolution or shrink the entire application. At unusually
+   small sizes / increased text zoom, keep scrolling rather than clip options. */
+.render-surface.template-settings:has(.surface-settings[data-dimension="style"],.surface-settings[data-dimension="accent"]){padding:12px}
+.surface-settings[data-dimension="style"],.surface-settings[data-dimension="accent"]{padding:4px;gap:6px}
+.surface-settings:is([data-dimension="style"],[data-dimension="accent"]) .settings-section{gap:6px}
+.surface-settings:is([data-dimension="style"],[data-dimension="accent"]) .settings-section>h3{display:none}
+.surface-settings:is([data-dimension="style"],[data-dimension="accent"]) .settings-color{grid-column:auto;gap:6px}
+.surface-settings:is([data-dimension="style"],[data-dimension="accent"]) .settings-scope button{font-size:1rem;padding:6px 12px;min-height:40px}
+.surface-settings:is([data-dimension="style"],[data-dimension="accent"]) .visual-color>div{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:5px}
+.surface-settings:is([data-dimension="style"],[data-dimension="accent"]) .visual-color button{min-height:44px;height:clamp(44px,11cqh,100px);font-size:1rem;padding:6px;align-items:center;overflow-wrap:anywhere}
+.surface-settings:is([data-dimension="style"],[data-dimension="accent"]) .settings-color>.field{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;margin:0}
+.surface-settings:is([data-dimension="style"],[data-dimension="accent"]) .settings-color>.field .field-label{font-size:1rem;margin:0}
+.surface-settings:is([data-dimension="style"],[data-dimension="accent"]) .settings-color input[type=color]{height:44px;min-height:44px}
+@container(max-width:600px){
+ .surface-settings:is([data-dimension="style"],[data-dimension="accent"]) .visual-color>div{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .surface-settings:is([data-dimension="style"],[data-dimension="accent"]) .visual-color button{height:clamp(52px,8cqh,76px)}
+}

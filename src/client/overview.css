@@ -34,3 +34,17 @@
 .overview-sharing{display:inline-flex;align-items:center;gap:6px;margin:0 0 6px;padding:2px 10px 2px 8px;border-radius:999px;border:1px solid var(--border,#343746);font-size:13px;font-weight:600;line-height:1.5;width:fit-content}.overview-sharing svg{flex:none}.overview-sharing.sharing-private{opacity:.75;font-weight:500}.overview-sharing.sharing-team{border-color:#5b9bd5;color:#5b9bd5}.overview-sharing.sharing-shared{border-color:#56b881;color:#56b881}.overview-sharing.sharing-public{background:#c2410c;border-color:#c2410c;color:#fff;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
 
 .overview-miniature{height:140px;display:flex;overflow:hidden;position:relative;background:var(--surface)}.overview-miniature>.display-grid-frame{width:100%;height:100%}.overview-static-preview{margin:auto;padding:12px;text-align:center;display:grid;gap:8px;font-size:12px}.overview-session .overview-miniature .render-surface{font-size:initial}
+
+/* Density is layout, not a replacement for the person's explicit window zoom. */
+.account-overview{padding:16px clamp(12px,2vw,28px)}
+.account-overview>header{margin-bottom:16px}
+.overview-sessions{max-width:none;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}
+.overview-session{position:relative;gap:10px;padding:10px 10px 38px;border-radius:10px}
+.overview-session h2{font-size:16px;margin-bottom:5px}
+.overview-session header p{margin:2px 0;line-height:1.35}
+.overview-session>.overview-sharing{position:absolute;right:10px;bottom:8px;margin:0;font-size:12px;line-height:1.4}
+.overview-miniature{height:90px}
+.overview-displays{gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(90px,100%),1fr))}
+.overview-display-name{padding:4px 6px}
+.overview-no-display{min-height:90px}
+@media(max-width:560px){.overview-sessions{grid-template-columns:1fr}.overview-session{grid-template-columns:minmax(0,38%) minmax(0,1fr)}}

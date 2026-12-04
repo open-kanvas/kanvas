@@ -171,11 +171,14 @@ describe.each(['modern', 'legacy'] as const)('%s MCP publication contracts and p
         const input = { sessionId: session.id, requestId: 'redact', title: 'Redaction probe', description: `Authorization: Bearer ${marker}\npassword="${marker}"\nhttps://example.com/callback?code=${marker}#${marker}\nsk-or-v1-${marker}` };
         const report = value<ReportRecord>(await p.call("kanvas.error.report", input));
         expect(report.redacted).toBe(true);
+        expect(report.redaction).toMatchObject({ policy: 'sensitive-spans-v1', revision: 0, changed: true, fields: ['description'], warning: expect.stringContaining('before saving') });
+        expect(value<ReportPage>(await p.call('kanvas.reports.read', { sessionId: session.id })).reports[0].redaction).toEqual(report.redaction);
         expect(JSON.stringify(report).includes(marker)).toBe(false);
         expect(JSON.stringify((await h.runtime.store.get('report', report.id))).includes(marker)).toBe(false);
         expect(report.description).toContain('https://example.com/callback');
         const changed = value<ReportRecord>(await p.call("kanvas.report.update", { sessionId: session.id, reportId: report.id, expectedRevision: 0, status: 'investigating', note: `access_token=${marker}` }));
         expect(JSON.stringify(changed).includes(marker)).toBe(false);
+        expect(changed.redaction).toMatchObject({ revision: 1, changed: true, fields: ['note'] });
     });
     it('notifies a subscribed host about saved reports without consuming them or starting an agent turn', async () => {
         const owner = await h.account(), session = await owner.session(), p = await publisher(owner, [session.id]);

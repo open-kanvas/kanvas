@@ -13,10 +13,10 @@ async function setup(send?:PushOptions['send']){
  return {h,s,p,owner,member,session,display,key,agent,sent,target,item};
 }
 describe('authorized person escalation',()=>{
- it('delivers to a real selected member without granting owner answer rights and deduplicates retries',async()=>{
+ it('delivers to a real selected member with item-scoped answer rights, not session ownership and deduplicates retries',async()=>{
   const {s,owner,member,session,agent,sent,item}=await setup();const recipients:any=success(await owner.request('GET','/api/sessions/'+session.id+'/decision-escalation-recipients'));expect(recipients.recipients.map((x:any)=>x.userId)).toEqual([member.user!.id]);
   const current=await item();await s.decisions.sweep();await s.push.close();const receipt:any=await s.store.get('decision-person-delivery',current.id);expect(receipt).toMatchObject({status:'accepted',recipientId:member.user!.id,accepted:1,requestedBy:{id:agent.sessionAgentKeyId}});expect(sent).toHaveLength(1);expect(sent[0]).toMatchObject({audience:'session-member',recipientUserId:member.user!.id,contentAllowed:false,actions:[]});expect(sent[0].actionToken).toBeUndefined();
-  const read:any=success(await member.request('GET','/api/sessions/'+session.id+'/decisions'));expect(read.canAnswer).toBe(false);expect(read.items.find((x:any)=>x.id===current.id).personEscalation.status).toBe('accepted');expect((await member.request('POST','/api/sessions/'+session.id+'/decisions/'+current.id+'/answer',{requestId:'not-owner',expectedRevision:receipt.revision??0,outcome:'acknowledged'})).status).toBe(404);
+  const read:any=success(await member.request('GET','/api/sessions/'+session.id+'/decisions'));expect(read.canAnswer).toBe(true);expect(read.items.find((x:any)=>x.id===current.id).personEscalation.status).toBe('accepted');expect((await member.request('POST','/api/sessions/'+session.id+'/decisions/'+current.id+'/answer',{requestId:'not-owner',expectedRevision:read.items.find((x:any)=>x.id===current.id).revision,outcome:'acknowledged'})).status).toBe(200);
   await s.push.personEscalation(current);await s.decisions.sweep();await s.push.close();expect(sent).toHaveLength(1);
  });
  it('rejects arbitrary recipients and revalidates member removal before dispatch',async()=>{

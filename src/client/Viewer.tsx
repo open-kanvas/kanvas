@@ -30,7 +30,7 @@ export function Viewer({sessionId,displayId}:ViewerRoute){
 function StandardViewer({sessionId,displayId,state}:ViewerRoute&{state:ReturnType<typeof useSession>}){
   const auth = useAuth();
   const display = state.detail?.displays.find(item => item.id === displayId), config = state.detail?.session.config;
-  useClientCapture(sessionId, displayId, Boolean(auth.user) && !auth.viewOnly && !auth.captureOnly && state.connection === 'live');
+  useClientCapture(sessionId, displayId, Boolean(auth.user) && !auth.nativeViewOnly && !auth.viewOnly && !auth.captureOnly && state.connection === 'live');
   const current = useRef(display); current.current = display;
   const shell = useRef<HTMLDivElement>(null);
   const strip=useFilmstrip(sessionId,displayId,display,!auth.captureOnly&&state.connection!=='closed'&&Boolean(display)&&config?.syncMode!=='presenter');
@@ -65,8 +65,8 @@ function StandardViewer({sessionId,displayId,state}:ViewerRoute&{state:ReturnTyp
   }, [display?.monitoring?.jobId, display?.monitoring?.nextPollAt]);
   const prefersDark = useMedia('(prefers-color-scheme: dark)');
   const theme = (strip.active?strip.selected?.view:display?.view)?.theme ?? (config?.theme === 'system' ? prefersDark ? 'dark' : 'light' : config?.theme ?? 'dark');
-  const editable = !auth.viewOnly && (state.detail?.session.role === 'owner' || state.detail?.session.role === 'editor' || state.detail?.session.ownerId === auth.user?.id);
-  const actionable = (!auth.viewOnly || auth.interactive) && !auth.captureOnly && state.connection !== 'closed';
+  const editable = !auth.nativeViewOnly && !auth.viewOnly && (state.detail?.session.role === 'owner' || state.detail?.session.role === 'editor' || state.detail?.session.ownerId === auth.user?.id);
+  const actionable = !auth.nativeViewOnly && (!auth.viewOnly || auth.interactive) && !auth.captureOnly && state.connection !== 'closed';
   useEffect(() => {
     if (!menu || !editable || auth.captureOnly) return;
     const controller = new AbortController();

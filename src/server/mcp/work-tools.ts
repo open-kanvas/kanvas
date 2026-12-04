@@ -111,7 +111,7 @@ export const workTools: readonly Definition[] = [
         searchAliases: ["kanvas.device.unlock"]
     },
     {
-        name: "kanvas.device.update", summary: "Update a device's name, location, role, tags, or home session when organizing registered account screens.", description: 'Edit an owned device name, location, role, tags or defaultSessionId at expectedVersion. Null clears text/default; [] clears tags. Home/start opens the configured default with access rechecked. Account-wide owner authority required.', schema: deviceRenameSchema,
+        name: "kanvas.device.update", summary: "Update a device's name, location, role, tags, home session, or native TV boot preference when organizing account screens.", description: 'Edit an owned browser device name, location, role, tags or defaultSessionId at expectedVersion. Alternatively provide only nativeDeviceId and bootEnabled to change an owned native TV startup preference. Read nativeInstallations in kanvas.devices.read. Native startup remains off by default and needs the user to grant Android permission; background launch is best effort. Null clears text/default; [] clears tags. Home/start opens the configured default with access rechecked. Account-wide owner authority required.', schema: deviceRenameSchema,
         domain: "devices",
         requiredScope: "publish" as const,
         discovery: {"group":"displays","hint":"Give an owned registered device a useful name for conversational targeting.","examples":[{"deviceId":"device-id","name":"TV","expectedVersion":0}]},

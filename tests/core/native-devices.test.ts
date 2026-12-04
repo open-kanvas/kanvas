@@ -57,12 +57,12 @@ it('keeps content generic by default and sends explicit privacy-gated content wi
  const deliveries:{token:string;payload:NativeEnvelope}[]=[],answer=vi.fn(async(p,args)=>({done:true,revision:args.expectedRevision+1}));
  h=await startHarness({nativeOptions:{transport:{send:async(token,payload)=>{deliveries.push({token,payload});return {id:'provider-receipt'};}},answer}});const owner=await h.account(),d=await enroll(owner),other=await enroll(owner);
  success(await invoke(d,'register-push',{token:'device-token-abcdefghijklmnop'}));await h.runtime.native.push.notify({...notice(owner.user!.id),sessionId:(await owner.session()).id,notification:{title:'PRIVATE',body:'SECRET'}});
- expect(deliveries).toHaveLength(1);const payload=deliveries[0].payload;expect(JSON.stringify(payload)).not.toContain('SECRET');expect(payload.title).toBe('Kanvas needs you');expect(payload.actionToken).toBeTruthy();expect(payload.url).not.toContain(payload.actionToken!);
+ expect(deliveries).toHaveLength(1);const payload=deliveries[0].payload;expect(JSON.stringify(payload)).not.toContain('SECRET');expect(payload.title).toBe('Kanvas needs you');expect(payload.deviceId).toBe(d.deviceId);expect(payload.contentAllowed).toBe(false);expect(payload.expiresAt).toBeGreaterThan(Date.now());expect(payload.expiresAt).toBeLessThanOrEqual(Date.now()+300000);expect(payload.actionToken).toBeTruthy();expect(payload.url).not.toContain(payload.actionToken!);
  expect((await invoke(other,'action',{token:payload.actionToken,outcome:'approved'})).status).toBe(409);
  const action={token:payload.actionToken,outcome:'approved'};success(await invoke(d,'action',action));success(await invoke(d,'action',action));expect(answer).toHaveBeenCalledTimes(1);expect(answer.mock.calls[0][0]).toMatchObject({nativeDeviceId:d.deviceId});expect(answer.mock.calls[0][0].browserId).toBeUndefined();
  expect((await invoke(d,'action',{...action,outcome:'denied'})).status).toBe(409);
- const explicit=notificationEnvelope({...notice(owner.user!.id),urgency:'quiet',notificationContent:true,notification:{title:'Review update',body:'Ready to review'}});expect(explicit).toMatchObject({urgency:'quiet',title:'Review update',body:'Ready to review'});
- expect(notificationEnvelope({...notice(owner.user!.id),notificationContent:true,notification:{body:'password secret'}}).body).toBe('Open Kanvas to review this request.');
+ const explicit=notificationEnvelope({...notice(owner.user!.id),urgency:'quiet',notificationContent:true,notification:{title:'Review update',body:'Ready to review'}},d.deviceId);expect(explicit).toMatchObject({deviceId:d.deviceId,contentAllowed:true,urgency:'quiet',title:'Review update',body:'Ready to review'});
+ expect(notificationEnvelope({...notice(owner.user!.id),notificationContent:true,notification:{body:'password secret'}},d.deviceId).body).toBe('Open Kanvas to review this request.');
 });
 it('shares validated media and untrusted text to owned session inbox with idempotency',async()=>{
  h=await startHarness();const owner=await h.account(),d=await enroll(owner),session=await owner.session(),display=await owner.display(session.id),revision=(await owner.detail(session.id)).displays[0].revision;
@@ -75,7 +75,7 @@ it('shares validated media and untrusted text to owned session inbox with idempo
 });
 it('implements HTTP-v1 with injectable credential provider and sanitized provider failures',async()=>{
  const fetcher=vi.fn(async()=>new Response(JSON.stringify({name:'projects/test/messages/1'}),{status:200})),transport=fcmTransport({projectId:'test-project',accessToken:async()=> 'private-access',fetch:fetcher as any});
- const payload=notificationEnvelope({...notice('owner'),urgency:'urgent'});expect(await transport.send('registration',payload)).toEqual({id:'projects/test/messages/1'});const [url,options]=fetcher.mock.calls[0] as any;expect(url).toBe('https://fcm.googleapis.com/v1/projects/test-project/messages:send');expect(JSON.parse(options.body).message).toMatchObject({token:'registration',android:{priority:'HIGH'},data:{payload:JSON.stringify(payload)}});
+ const payload=notificationEnvelope({...notice('owner'),urgency:'urgent'},'native-device');expect(await transport.send('registration',payload)).toEqual({id:'projects/test/messages/1'});const [url,options]=fetcher.mock.calls[0] as any;expect(url).toBe('https://fcm.googleapis.com/v1/projects/test-project/messages:send');expect(JSON.parse(options.body).message).toMatchObject({token:'registration',android:{priority:'HIGH'},data:{payload:JSON.stringify(payload)}});
  const broken=fcmTransport({projectId:'test-project',accessToken:async()=> 'private',fetch:(async()=>new Response('PRIVATE PROVIDER BODY',{status:403})) as any});await expect(broken.send('token',payload)).rejects.toMatchObject({code:'NATIVE_PUSH_FAILED'});
 });
 

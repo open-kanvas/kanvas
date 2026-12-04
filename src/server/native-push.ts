@@ -5,7 +5,7 @@ import type {NativeDevices,NativeDevice,NativeOwnerPrincipal} from './native-dev
 export type NativeOutcome='approved'|'denied'|'stopped'|'released'|'acknowledged';
 export interface NativeAnswer {sessionId:string;itemId:string;requestId:string;expectedRevision:number;outcome:NativeOutcome}
 export interface NativeNotification {ownerId:string;sessionId:string;displayId:string;itemId:string;revision:number;deadlineAt:number;kind:'decision'|'hold'|'checkin';urgency?:'quiet'|'normal'|'urgent';actions:NativeOutcome[];notificationContent?:boolean;notification?:{title?:string;body?:string}}
-export interface NativeEnvelope {type:'kanvas.decision';itemId:string;sessionId:string;revision:number;kind:string;urgency:'quiet'|'normal'|'urgent';title:string;body:string;url:string;actions:{action:NativeOutcome;title:string}[];actionToken?:string}
+export interface NativeEnvelope {type:'kanvas.decision';deviceId:string;expiresAt:number;contentAllowed:boolean;itemId:string;sessionId:string;revision:number;kind:string;urgency:'quiet'|'normal'|'urgent';title:string;body:string;url:string;actions:{action:NativeOutcome;title:string}[];actionToken?:string}
 export interface NativeTransport {send(token:string,payload:NativeEnvelope):Promise<{id:string}>}
 export interface NativePushOptions {transport?:NativeTransport;fcm?:{projectId:string;accessToken:()=>Promise<string>;fetch?:typeof fetch}}
 interface Registration {id:string;ownerId:string;token:string;updatedAt:number}
@@ -21,10 +21,10 @@ export function fcmTransport(options:NonNullable<NativePushOptions['fcm']>):Nati
   const result=await response.json() as {name?:string};if(!result.name)throw new AppError('NATIVE_PUSH_FAILED','Native provider returned no receipt.',502);return {id:result.name};
  }};
 }
-export function notificationEnvelope(n:NativeNotification):NativeEnvelope{
+export function notificationEnvelope(n:NativeNotification,deviceId:string):NativeEnvelope{
  const safe=(s:string|undefined,max:number)=>typeof s==='string'&&s.length<=max&&!/(bearer\s|sk-[a-z0-9]|api[_ -]?key|access[_ -]?token|password|-----BEGIN)/i.test(s)?s:undefined;
  const title=n.notificationContent?safe(n.notification?.title,80):undefined,body=n.notificationContent?safe(n.notification?.body,240):undefined;
- return {type:'kanvas.decision',itemId:n.itemId,sessionId:n.sessionId,revision:n.revision,kind:n.kind,urgency:n.urgency??'normal',title:title??'Kanvas needs you',body:body??'Open Kanvas to review this request.',url:'/view/'+encodeURIComponent(n.sessionId)+'/'+encodeURIComponent(n.displayId),actions:[...new Set(n.actions)].slice(0,3).map(action=>({action,title:labels[action]}))};
+ return {type:'kanvas.decision',deviceId,expiresAt:Math.min(Date.now()+300000,n.deadlineAt),contentAllowed:n.notificationContent===true,itemId:n.itemId,sessionId:n.sessionId,revision:n.revision,kind:n.kind,urgency:n.urgency??'normal',title:title??'Kanvas needs you',body:body??'Open Kanvas to review this request.',url:'/view/'+encodeURIComponent(n.sessionId)+'/'+encodeURIComponent(n.displayId),actions:[...new Set(n.actions)].slice(0,3).map(action=>({action,title:labels[action]}))};
 }
 export class NativePush {
  readonly transport?:NativeTransport;
@@ -41,11 +41,11 @@ export class NativePush {
    let payload:NativeEnvelope|undefined;
    try{payload=await this.devices.store.atomic(async()=>{
     const d=await this.devices.current(r.id),registration=await this.devices.store.get<Registration>('native-registration',r.id);if(!registration||registration.token!==r.token)return;if(d.ownerId!==n.ownerId||d.type!=='phone'||d.sessionId)return;
-    const envelope=notificationEnvelope(n);
+    const envelope=notificationEnvelope(n,d.id);
     if(envelope.actions.length&&this.devices.options.answer){
      const grants=await this.devices.store.list<ActionGrant>('native-action');for(const grant of grants)if(grant.expiresAt<=Date.now())await this.devices.store.delete('native-action',grant.id);
      if(grants.filter(g=>g.deviceId===d.id&&g.expiresAt>Date.now()).length>=100)throw new AppError('LIMIT_REACHED','Too many pending native actions.',429);
-     const token=opaque();await this.devices.store.put('native-action',{id:hash(token),deviceId:d.id,ownerId:d.ownerId,sessionId:n.sessionId,itemId:n.itemId,revision:n.revision,expiresAt:Math.min(Date.now()+300000,n.deadlineAt),actions:envelope.actions.map(a=>a.action)});envelope.actionToken=token;
+     const token=opaque();await this.devices.store.put('native-action',{id:hash(token),deviceId:d.id,ownerId:d.ownerId,sessionId:n.sessionId,itemId:n.itemId,revision:n.revision,expiresAt:envelope.expiresAt,actions:envelope.actions.map(a=>a.action)});envelope.actionToken=token;
     }else envelope.actions=[];
     return envelope;
    });if(payload){await this.transport.send(r.token,payload);sent++;}}catch{failed++;}

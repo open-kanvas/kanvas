@@ -1,55 +1,55 @@
 # Kanvas
 
-Kanvas is your agent's screen: a visual surface for you and your AI agents, in any browser, at any size. There is no intelligence inside Kanvas; the agent decides what to show, and Kanvas renders it and reports back.
+Kanvas is an open source visual workspace for your AI agent, on any screen with a browser. Think of it as generative UI for your agent: connect it over MCP, then talk or type, and it shows you the chart, checklist, table, code or draft you are talking about. Use the hosted version, free to try, or run it yourself.
 
-You talk or type to your agent, and the relevant thing appears on the screen: a chart, a checklist, a map, a code snippet, a plan, an email draft, a calendar. You react, it changes. The goal is the shortest time to clarity, like working through a problem with a colleague at a whiteboard.
+[Website](https://open-kanvas.ai) · [Hosted version](https://kanvas.host) · [Self-hosting](docs/operations/self-hosting.md) · [Docs](docs/README.md) · [Screenshots](https://open-kanvas.ai/#gallery) · [Contributing](CONTRIBUTING.md)
 
 <table>
-<tr><td><img src="docs/images/024.png" alt="Kanvas workspace with a file tree and code diff" width="440"></td><td><img src="docs/images/033.png" alt="Interactive Kanvas task list" width="440"></td></tr>
-<tr><td><img src="docs/images/052.png" alt="Text draft with suggested edits and inline comments" width="440"></td><td><img src="docs/images/054.png" alt="Large Kanvas quick-fact text for reading across a room" width="440"></td></tr>
+<tr>
+  <td align="center" width="20%"><a href="docs/images/001.png"><img src="docs/images/thumbs/001.webp" alt="World choropleth map" width="160"></a><br>Choropleth</td>
+  <td align="center" width="20%"><a href="docs/images/008.png"><img src="docs/images/thumbs/008.webp" alt="Data chart dashboard" width="160"></a><br>Data charts</td>
+  <td align="center" width="20%"><a href="docs/images/024.png"><img src="docs/images/thumbs/024.webp" alt="File tree and code diff" width="160"></a><br>Code</td>
+  <td align="center" width="20%"><a href="docs/images/033.png"><img src="docs/images/thumbs/033.webp" alt="Interactive checklist" width="160"></a><br>Checklist</td>
+  <td align="center" width="20%"><a href="docs/images/035.png"><img src="docs/images/thumbs/035.webp" alt="Calendar schedule" width="160"></a><br>Calendar</td>
+</tr>
+<tr>
+  <td align="center" width="20%"><a href="docs/images/040.png"><img src="docs/images/thumbs/040.webp" alt="Digital information signage" width="160"></a><br>Signage</td>
+  <td align="center" width="20%"><a href="docs/images/048.png"><img src="docs/images/thumbs/048.webp" alt="Weather forecast" width="160"></a><br>Weather</td>
+  <td align="center" width="20%"><a href="docs/images/067.png"><img src="docs/images/thumbs/067.webp" alt="Study flashcards" width="160"></a><br>Flashcards</td>
+  <td align="center" width="20%"><a href="docs/images/096.png"><img src="docs/images/thumbs/096.webp" alt="Presentation slide" width="160"></a><br>Presentations</td>
+  <td align="center" width="20%"><a href="docs/images/102.png"><img src="docs/images/thumbs/102.webp" alt="Interactive kiosk" width="160"></a><br>Kiosk</td>
+</tr>
 </table>
 
-[See all screenshots](https://open-kanvas.ai/#gallery)
+## Features
 
-There is a hosted version of Kanvas that is free to try. Add the connector `https://kanvas.host/mcp` to your agent, open [kanvas.host](https://kanvas.host) in a browser on any screen, and ask your agent to show you something. Setup guides for each agent are at [open-kanvas.ai](https://open-kanvas.ai).
+- Native templates (100+): charts, tables, code, checklists and more
+- Fast: the agent sends data, not markup, so a view appears almost instantly
+- Custom HTML for anything the templates do not cover
+- Multi-screen sessions: phone, laptop and room display
+- Accounts and access: sign-in, device approval, sharing
+- Two MCP tools, `kanvas_discover` and `kanvas_call`, that expose 200+ operations
 
-## What is in this repository
+## Getting started
 
-The complete Kanvas application: the server, the web client and the agent-facing MCP interface, in one TypeScript package.
+### Hosted
 
-- Two MCP tools. Agents use exactly kanvas_discover and kanvas_call. Discovery lists, searches and explains; call executes any operation from a large built-in catalog (publish, patch, navigate, point, share, monitor, checklists, settings...). [Full operation reference](https://kanvas.host/docs/reference).
-- Native templates. Charts, tables, code, maps, diagrams, itineraries, checklists, planners, signage, media and more, each with a schema the agent fills in. Templates are what make Kanvas fast: the agent sends data, not markup, so a view appears almost instantly. [Template guides](docs/templates/README.md).
-- Custom HTML. For anything the templates do not cover, the agent can publish its own HTML, so Kanvas can show anything you like. It is slower to produce and less uniform, which is why it is the fallback, not the default.
-- Multi-screen sessions. A phone, a laptop and a room display can each show a different view of the same session; views are retained and browsable.
-- Accounts and access. Email sign-in, device approval, session permissions, sharing and invitations.
+1. Add the connector `https://kanvas.host/mcp` to your agent.
+2. Open [https://kanvas.host](https://kanvas.host) in a browser on any screen.
+3. Ask your agent to show you something.
 
-Kanvas does not run a language model, fetch your source data or listen to your microphone. Content is preserved as supplied and private unless you choose otherwise.
+The hosted version is free to try. Setup guides for each agent are at [https://open-kanvas.ai](https://open-kanvas.ai).
 
-## How the code is organised
+### Self-hosted
 
-```text
-src/server/ — Node server: HTTP app, domain model, PostgreSQL store, auth
-src/server/mcp/ — the two tools, operation registry, discovery, guidance
-src/client/ — React viewer, workspace and one renderer per template
-src/shared/ — template schemas, types and the help catalog used by both
-docs/ — architecture, integration, operations, templates
-tests/ — unit (vitest), MCP contract and end-to-end (playwright)
-```
+Follow the [self-hosting guide](docs/operations/self-hosting.md), or hand this repository to your agent and ask it to install and verify it.
 
-A template lives in three places: its schema in src/shared/view-schemas.ts, its renderer in src/client/renderers/, and its help entry in src/shared/help.ts. Start there to add or change one.
+## Questions and feedback
 
-## Run it
-
-Self-hosting needs Node.js 24+, PostgreSQL 15+ and a public HTTPS origin. Follow [docs/operations/self-hosting.md](docs/operations/self-hosting.md), or hand this repository URL to your agent and ask it to install and verify it.
-
-## Contribute
-
-Kanvas has a deliberate philosophy: a light visual surface with no intelligence inside, native templates first, built for low-latency, live interaction between a person and their agent. Before proposing a feature, read the yardstick in [CONTRIBUTING.md](CONTRIBUTING.md). We want Kanvas to stay lightweight, so we are careful about changes that add intelligence or logic that belongs in the agent. New and better templates are the most welcome kind of contribution.
-
-[CONTRIBUTING.md](CONTRIBUTING.md) covers local development and tests. Documentation map: [docs/README.md](docs/README.md). Security policy: [SECURITY.md](SECURITY.md).
-
-Schemas are always taken from the running instance at /docs/; release identity lives in package.json and /readyz (deployment packages may also provide /version.json).
+- Bugs and ideas: open an [issue](https://github.com/open-kanvas/kanvas/issues).
+- Questions: use the message board built into Kanvas. On the hosted version, ask your agent to show the Kanvas message board.
+- Anything else: email [kanvas@open-kanvas.ai](mailto:kanvas@open-kanvas.ai).
 
 ## License
 
-Kanvas is licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE). Third-party code, data and assets retain their own terms; see [NOTICE](NOTICE) and the [complete licence index and unresolved rights](docs/licenses/README.md). "Kanvas" and the Kanvas logo are trademarks of the project and are not covered by the license.
+Kanvas is open source, licensed under the Apache License 2.0. See [LICENSE](LICENSE).

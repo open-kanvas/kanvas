@@ -34,4 +34,11 @@ describe('authorized person escalation',()=>{
  it('does not replay interrupted dispatch after restart and rejects unrelated-session reuse',async()=>{
   const f=await setup();const other=await f.owner.session('No shared member');expect((await f.s.decisions.create(f.p,{sessionId:other.id,requestId:'ordinary-decision',kind:'decision'})).item.status).toBe('pending');await expect(f.s.decisions.create(f.p,{sessionId:other.id,requestId:'wrong-session',kind:'checkin'})).rejects.toMatchObject({code:'INVALID_ESCALATION'});const current=await f.item();await f.s.store.put('decision-person-delivery',{id:current.id,sessionId:f.session.id,ownerId:f.p.userId,recipientId:f.member.user!.id,recipientName:'Member',requestedBy:current.creator,at:Date.now()-120001,status:'sending',reason:'dispatching',accepted:0});await f.s.push.personEscalation(current);expect(f.sent).toHaveLength(0);expect(await f.s.store.get('decision-person-delivery',current.id)).toMatchObject({status:'undeliverable',reason:'interrupted-delivery-unknown'});
  });
+ it('drops a queued member escalation after owner stops it without exposing content or actions',async()=>{
+  const f=await setup();success(await f.member.request('PUT','/api/decision-settings',{settings:{notificationContent:true}}));const item=await f.item();
+  // Preserve the original snapshot, then complete the authoritative record before dispatch.
+  item.deadlineAt=Date.now()+60000;await f.s.store.put('decision-item',item);
+  success(await f.owner.request('POST','/api/sessions/'+f.session.id+'/decisions/'+item.id+'/answer',{requestId:'stop-queued',expectedRevision:item.revision,outcome:'stopped'}));await f.s.push.personEscalation(item);expect(f.sent).toHaveLength(0);expect(await f.s.store.list('decision-browser-action')).toHaveLength(0);expect(await f.s.store.get('decision-person-delivery',item.id)).toMatchObject({status:'undeliverable',accepted:0});
+ });
+
 });

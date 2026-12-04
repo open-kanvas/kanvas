@@ -189,3 +189,24 @@ it('requires fresh owner consent and bounds signed replacement discovery to ten 
  const b=(await h.runtime.store.get<BrowserSession>('browser',hash(owner.cookies.get('kanvas')!)))!,original=b.authenticatedAt;b.authenticatedAt=Date.now()-86400000;await h.runtime.store.put('browser',b);expect((await owner.request('POST',path,{confirm:true})).status).toBe(403);b.authenticatedAt=original;await h.runtime.store.put('browser',b);
  success(await owner.request('POST',path,{confirm:true}));const claim=await h.runtime.store.get<any>('native-screen-claim',source.deviceId);claim.expiresAt=Date.now()-1;await h.runtime.store.put('native-screen-claim',claim);expect(success(await invoke(source,'settings')).replacementDeviceId).toBeUndefined();
 });
+
+it('native display receiver resolves selected phone gestures but cannot initiate, forge a receiver, cross targets or survive retarget',async()=>{
+ h=await startHarness();const {owner,session,display,source}=await temporaryScreen(),approved=success(await owner.request<any>('POST','/api/native/devices/'+source.deviceId+'/authorize-screen',{confirm:true})),d={...source,deviceId:approved.deviceId},viewer=h.browser();
+ await owner.submit(session.id,[display.id],{version:1,template:'fact',data:{text:'Native semantic target'}});success(await viewer.request('POST','/api/native/prove',await proof(d,'bootstrap')));
+ const controller=new AbortController(),stream=await viewer.raw('/api/sessions/'+session.id+'/events?displayId='+display.id+'&tabId=native-pointer',{},{signal:controller.signal});expect(stream.status).toBe(200);const reader=stream.body!.getReader();let text='',receiverId='';while(!receiverId){text+=new TextDecoder().decode((await reader.read()).value);receiverId=/event: pointer-receiver\ndata: .*"receiverId":"([^"]+)"/.exec(text)?.[1]??'';}
+ const path='/api/sessions/'+session.id+'/displays/'+display.id+'/remote-pointer',geometry={revision:1,width:1200,height:800,scale:1,scroll:[]},motion={revision:1,x:.4,y:.6,action:'tap',receiverId,sentAt:Date.now()};
+ success(await viewer.request('POST',path+'/geometry/'+receiverId,geometry));denied(await viewer.request('POST',path+'/geometry/'+receiverId,geometry,{origin:'https://evil.test'}));denied(await viewer.request('POST',path+'/geometry/'+randomUUID(),geometry));denied(await viewer.request('POST',path,motion),[401]);
+ let requestId='';const off=h.runtime.service.onEvent(e=>{if(e.type==='remote-pointer')requestId=(e.data as any).requestId;});success(await owner.request('POST',path,motion));expect(requestId).toBeTruthy();
+ const response={receiverId,revision:1,anchor:{kind:'point',x:.4,y:.6},target:{label:'Native renderer semantic target'}};
+ const second=await enroll(owner,'tv'),imposter=h.browser();success(await imposter.request('POST','/api/native/prove',await proof(second,'bootstrap')));denied(await imposter.request('POST',path+'/'+requestId,response));
+ success(await viewer.request('POST',path+'/'+requestId,response));expect((await viewer.request('POST',path+'/'+requestId,response)).status).toBe(404);
+ expect((await h.runtime.service.pointing.forAgent({userId:owner.user!.id},'native-pointer',session.id) as any).events[0].target.label).toBe('Native renderer semantic target');
+ denied(await viewer.request('GET','/api/sessions/'+session.id+'/decisions'),[401]);denied(await viewer.request('POST','/api/sessions/'+session.id+'/pointing',{enabled:false,confirm:true}),[401]);
+ const next=await owner.display(session.id);success(await owner.request('PATCH','/api/native/devices/'+d.deviceId+'/target',{sessionId:session.id,displayId:next.id,expectedVersion:0,confirm:true}));denied(await viewer.request('POST',path+'/geometry/'+receiverId,geometry));controller.abort();off();
+});
+
+it('revalidates native notifications per provider invocation and removes content when current privacy changes',async()=>{
+ const payloads:NativeEnvelope[]=[];h=await startHarness({nativeOptions:{transport:{send:async(_token,p)=>{payloads.push(p);return{id:'receipt'};}}}});const owner=await h.account(),one=await enroll(owner),two=await enroll(owner);for(const [i,d]of [one,two].entries())success(await invoke(d,'register-push',{token:'native-revalidation-token-'+i}));
+ const n={...notice(owner.user!.id),notificationContent:true,notification:{title:'PRIVATE',body:'PRIVATE BODY'}};let calls=0;await h.runtime.native.push.notify(n,async()=>++calls===1?n:undefined);expect(payloads).toHaveLength(0);
+ calls=0;await h.runtime.native.push.notify(n,async()=>{calls++;return {...n,notificationContent:calls===1};});expect(payloads).toHaveLength(2);expect(payloads.every(p=>p.body==='Open Kanvas to review this request.')).toBe(true);
+});

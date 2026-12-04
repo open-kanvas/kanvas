@@ -3,7 +3,7 @@ import {Store} from '../../src/server/store';
 import {testDatabase} from '../postgres';
 import {test,expect,register,sessionApi} from './support';
 
-const longName='A very long session title with planning and analysis across multiple teams — '.repeat(3);
+const longName='A very long session title with planning and analysis across multiple teams — '.repeat(2).trim();
 async function fixture(page:Page){
  await register(page);
  const userId=await page.evaluate(async()=> (await(await fetch('/api/auth/me')).json()).data.user.id);

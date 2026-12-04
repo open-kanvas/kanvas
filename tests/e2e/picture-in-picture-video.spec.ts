@@ -61,4 +61,3 @@ test('inset embeds wait for provider acknowledgment instead of accepting iframe 
  await expect(receiver.locator('.viewer-candidate')).toContainText('Host survives playback');
  await info.attach('embed-protocol-receipt',{body:JSON.stringify({externalProviderTest:false,fixture:'YouTube postMessage protocol stub',commands:await frame.locator('body').evaluate(()=>(window as any).commands)}),contentType:'application/json'});
 });
-

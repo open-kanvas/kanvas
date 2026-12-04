@@ -1,3 +1,4 @@
+import type {RemotePointerCommand} from '../shared/remote-pointer';
 import {receiveLink} from './link-open';
 import type {LinkCommand} from '../shared/link-open';
 import {KANVAS_VERSION} from '../shared/version';
@@ -9,7 +10,7 @@ import { useAuth } from './hooks';
 import { viewerTabId } from './window-identity';
 
 type Device={id:string;name:string;context?:{device:string;browser:string};home?:{sessionId:string;displayId:string};window?:{id:string;name:string;version:number;overviewScale?:number}};
-type Command={id:string;sessionId?:string;displayId?:string;destination?:'overview'|'viewport'|'link';overviewUrl?:string;viewport?:{scale:number;x?:number;y?:number;deltaX?:number;deltaY?:number}};
+type Command={id:string;sessionId?:string;displayId?:string;destination?:'overview'|'viewport'|'link'|'pointer';overviewUrl?:string;viewport?:{scale:number;x?:number;y?:number;deltaX?:number;deltaY?:number}};
 type Paint={sessionId:string;displayId:string;renderedRevision:number}|{destination:'overview'|'viewport'};
 const Context=createContext<{device?:Device;error?:string}>({});
 export const useDevice=()=>useContext(Context);
@@ -26,10 +27,19 @@ export function DeviceReceiver({children,suspended=false}:{children:ReactNode;su
     };
     const browsing=()=>{painted.current=undefined;};window.addEventListener('kanvas:browsing',browsing);
     const ready=(event:Event)=>{painted.current=(event as CustomEvent).detail;const p=painted.current;if(p&&!('destination' in p))diagnostic({event:'render-applied',sessionId:p.sessionId,displayId:p.displayId,revision:p.renderedRevision});report();};window.addEventListener('kanvas:painted',ready);
+    const pointerReceived=new Set<string>();
     const receive=(data:{unavailable?:boolean;command?:Command;overviewScale?:number})=>{
       if(data.unavailable){stream?.close();setError('This device connection is unavailable. Sign in again to reconnect.');return;}
       const overview=document.querySelector<HTMLElement>('.account-overview');
       if(overview&&data.overviewScale!==undefined)overview.style.zoom=String(data.overviewScale);
+      if(data.command?.destination==='pointer'){
+        if(auth.viewOnly||auth.captureOnly||auth.receiverDeviceId||!registered?.window)return;
+        const c=data.command as RemotePointerCommand;if(pointerReceived.has(c.id))return;
+        const path=(c.action==='disable'?'/view/':'/pointer/')+encodeURIComponent(c.sessionId)+'/'+encodeURIComponent(c.displayId);
+        if(location.pathname!==path){location.assign(path);return;}
+        if(c.action==='disable'){pointerReceived.add(c.id);void api('/api/devices/'+registered.id+'/windows/'+registered.window.id+'/report',{method:'POST',body:{destination:'pointer',commandId:c.id,status:'applied'}}).catch(()=>{});return;}
+        window.dispatchEvent(new CustomEvent('kanvas:pointer-command',{detail:{command:c,deviceId:registered.id,windowId:registered.window.id}}));return;
+      }
       if(data.command?.destination==='link'){
         if(auth.viewOnly||auth.captureOnly||auth.receiverDeviceId||!registered?.window)return;
         const c=data.command as LinkCommand;if(linkReceived.has(c.id))return;linkReceived.add(c.id);clearLink?.();

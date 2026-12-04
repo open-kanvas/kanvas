@@ -68,9 +68,9 @@ describe('cooperative decision channel',()=>{
  });
  it('denies canonical native read-only and receiver principals private decisions and account policies',async()=>{
   const {s,p,session,agent}=await setup();await s.decisions.create(agent,create(session.id,{preview:'private native fixture'}));
-  // Native cookie authentication is supplied by the separately integrated adapter; these server-only flags must fail closed here.
+  // A fabricated native ID is rejected by integrated device authentication before the private-read guard. Other canonical viewing flags fail closed at the guard; real issued cookies are covered above and by native browser acceptance.
   for(const flags of [{nativeDeviceId:'native-fixture',nativeViewOnly:true},{receiverDeviceId:'receiver-fixture'},{scopedDisplayId:'display-fixture'},{captureOnly:true}]){
-   const principal={...p,...flags};await expect(s.decisions.read(principal,{sessionId:session.id})).rejects.toMatchObject({code:'FORBIDDEN'});await expect(s.decisions.configuration(principal)).rejects.toMatchObject({code:'FORBIDDEN'});
+   const principal={...p,...flags};const readCode='nativeDeviceId' in flags?'NATIVE_UNAUTHORIZED':'FORBIDDEN';await expect(s.decisions.read(principal,{sessionId:session.id})).rejects.toMatchObject({code:readCode});await expect(s.decisions.configuration(principal)).rejects.toMatchObject({code:'FORBIDDEN'});
   }
  });
 

@@ -39,6 +39,9 @@ export function BrowserGlyph({ kind }: { kind: BrowserKind }) {
     default: return <Glyph className={c}><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 2.8 2.8 15.2 0 18M12 3c-2.8 2.8-2.8 15.2 0 18"/></Glyph>;
   }
 }
+function AppGlyph({browser}:{browser?:string}){
+ return /^Kanvas(?: Android| TV)?$/i.test(browser??'')?<img className="devices-browser" src="/favicon.svg" alt="Kanvas app"/>:<BrowserGlyph kind={browserKind(browser)}/>;
+}
 function seen(iso: string | undefined, now: number,regional?:RegionalPreferences): { text: string; title: string } | undefined {
   if (!iso) return undefined;
   const time = Date.parse(iso); if (!Number.isFinite(time)) return undefined;
@@ -85,7 +88,7 @@ export function DevicesRenderer({ view }: RendererProps) {
       <div className="devices-groups">{ordered.map(([key, group]) => <section key={key || 'none'} className="devices-group" style={group.color ? { '--session-color': group.color } as CSSProperties : undefined}>
         <h2><i aria-hidden="true"/>{group.label}<small>{group.rows.length} {group.rows.length === 1 ? 'window' : 'windows'}</small></h2>
         <ul>{group.rows.map(({ device, window }, index) => { const at = window.lastSeenAt ?? device.lastSeenAt, last = seen(at, now,regional); return <li key={`${device.id ?? device.name}-${window.id ?? index}`} className="devices-group-row">
-          <Dot on={window.connected}/><span className="devices-kind is-small"><DeviceGlyph kind={deviceKind(device)}/><BrowserGlyph kind={browserKind(device.browser)}/></span>
+          <Dot on={window.connected}/><span className="devices-kind is-small"><DeviceGlyph kind={deviceKind(device)}/><AppGlyph browser={device.browser}/></span>
           <span className="devices-row-name"><strong>{device.name}</strong>{window.name && <small>{window.name}</small>}{window.displayName && <small>· {window.displayName}</small>}</span>
           {window.connected ? <span className="devices-row-state">Online</span> : last ? <time dateTime={at} title={last.title}>{last.text}</time> : <span className="devices-row-state">Offline</span>}
         </li>; })}</ul>
@@ -95,7 +98,7 @@ export function DevicesRenderer({ view }: RendererProps) {
   return <div className="devices-content" data-navigation-scroll>{summary}{[...styles.values()].some(s=>s.color)&&<p className="devices-key">Matching colors connect windows showing the same session.</p>}
     <div className="devices-cards">{devices.map((device, index) => { const last = seen(device.lastSeenAt, now,regional); return <article key={device.id ?? `${device.name}-${index}`} className={`devices-card ${device.connected ? 'is-online' : 'is-offline'}`} aria-label={`${device.name}, ${device.connected ? 'online' : 'offline'}`}>
       <header>
-        <span className="devices-kind"><DeviceGlyph kind={deviceKind(device)}/><BrowserGlyph kind={browserKind(device.browser)}/></span>
+        <span className="devices-kind"><DeviceGlyph kind={deviceKind(device)}/><AppGlyph browser={device.browser}/></span>
         <div><h2>{device.name}</h2>{(device.device || device.browser) && <p>{[device.device, device.browser].filter(Boolean).join(' · ')}</p>}</div>
         <span className="devices-state"><Dot on={device.connected}/>{device.connected ? 'Online' : last ? <time dateTime={device.lastSeenAt} title={last.title}>{last.text}</time> : 'Offline'}</span>
       </header>

@@ -52,7 +52,7 @@
 .overview-display-name{font-size:.7rem;padding:.25rem;gap:.2rem;flex:none;line-height:1.4;min-width:0}
 .overview-display-name>span:first-child{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .overview-no-display{box-sizing:border-box;min-height:0;height:100%;font-size:.8rem}
-.overview-card-actions{grid-row:3;display:flex;align-items:center;gap:.65rem;min-width:0;padding-right:5.6rem;font-size:.75rem}
+.account-overview .overview-card-actions{grid-row:3;display:flex;flex-wrap:nowrap;margin:0;padding:0;align-items:center;gap:.65rem;min-width:0;padding-right:5.6rem;font-size:.75rem}
 .overview-details-toggle{font:inherit;color:inherit;border:0;background:transparent;text-decoration:underline;padding:.35rem 0;cursor:pointer}
 .overview-more-displays{white-space:nowrap}
 .overview-session>.overview-sharing{position:absolute;right:.75rem;bottom:.85rem;margin:0;font-size:.75rem;line-height:1.4}

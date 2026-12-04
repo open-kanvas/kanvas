@@ -1,3 +1,4 @@
+import {NeedsYou} from './NeedsYou';
 import {PictureInPicture} from './PictureInPicture';
 import {ViewerDropUpload} from './SessionUploads';
 import {Welcome} from './renderers/Welcome';
@@ -6,6 +7,7 @@ import {GeneralKiosk} from './SatisfactionKiosk';
 import {renderedView,paintedView} from './delivery-timing';
 import {viewerTabId} from './window-identity';
 import {useClientCapture} from './client-capture';
+import {RemotePointerReceiver} from './pointing/RemotePointerReceiver';
 import {PointingLayer} from './pointing/PointingLayer';
 import {useFilmstrip,FilmstripOverview} from './Filmstrip';
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
@@ -30,7 +32,7 @@ export function Viewer({sessionId,displayId}:ViewerRoute){
 function StandardViewer({sessionId,displayId,state}:ViewerRoute&{state:ReturnType<typeof useSession>}){
   const auth = useAuth();
   const display = state.detail?.displays.find(item => item.id === displayId), config = state.detail?.session.config;
-  useClientCapture(sessionId, displayId, Boolean(auth.user) && !auth.viewOnly && !auth.captureOnly && state.connection === 'live');
+  useClientCapture(sessionId, displayId, Boolean(auth.user) && !auth.nativeViewOnly && !auth.viewOnly && !auth.captureOnly && state.connection === 'live');
   const current = useRef(display); current.current = display;
   const shell = useRef<HTMLDivElement>(null);
   const strip=useFilmstrip(sessionId,displayId,display,!auth.captureOnly&&state.connection!=='closed'&&Boolean(display)&&config?.syncMode!=='presenter');
@@ -65,8 +67,8 @@ function StandardViewer({sessionId,displayId,state}:ViewerRoute&{state:ReturnTyp
   }, [display?.monitoring?.jobId, display?.monitoring?.nextPollAt]);
   const prefersDark = useMedia('(prefers-color-scheme: dark)');
   const theme = (strip.active?strip.selected?.view:display?.view)?.theme ?? (config?.theme === 'system' ? prefersDark ? 'dark' : 'light' : config?.theme ?? 'dark');
-  const editable = !auth.viewOnly && (state.detail?.session.role === 'owner' || state.detail?.session.role === 'editor' || state.detail?.session.ownerId === auth.user?.id);
-  const actionable = (!auth.viewOnly || auth.interactive) && !auth.captureOnly && state.connection !== 'closed';
+  const editable = !auth.nativeViewOnly && !auth.viewOnly && (state.detail?.session.role === 'owner' || state.detail?.session.role === 'editor' || state.detail?.session.ownerId === auth.user?.id);
+  const actionable = !auth.nativeViewOnly && (!auth.viewOnly || auth.interactive) && !auth.captureOnly && state.connection !== 'closed';
   useEffect(() => {
     if (!menu || !editable || auth.captureOnly) return;
     const controller = new AbortController();
@@ -235,10 +237,12 @@ function StandardViewer({sessionId,displayId,state}:ViewerRoute&{state:ReturnTyp
     {isLoading ? <div className="viewer-empty"><Wordmark compact /><span className="spinner" /><p>Connecting your display…</p></div> : inaccessible || missing ? <div className="viewer-empty viewer-unavailable"><Icon name="lock" size={35} /><h1>{missing ? 'Display not found.' : 'This display is unavailable.'}</h1><p>{state.error ?? 'Check the display address in your session workspace.'}</p>{!auth.viewOnly && <a href="/">Return to workspace <Icon name="arrow" size={17} /></a>}</div>  : strip.overview?<FilmstripOverview strip={strip}/>:strip.selected?<div className="viewer-candidate filmstrip-reading"><BrowsingProvider key={strip.selected.id} view={strip.selected.view} sessionId={sessionId} displayId={strip.selected.displayId} revision={strip.selected.revision} config={strip.selected.config} enabled={true} local initialPage={strip.initialPage} positional={menu||screenOptions?undefined:strip.positional}><Renderer view={strip.selected.view} sessionId={sessionId} displayId={strip.selected.displayId} revision={strip.selected.revision} config={strip.selected.config} editable={false} actionable={false}/></BrowsingProvider></div>: display?.view ? stages.map(stage => <div key={stage.key} className={stage.primary ? 'viewer-candidate' : 'viewer-last-good'} style={{ position: 'absolute', inset: 0, visibility: stage.primary && retaining ? 'hidden' : 'visible' }} aria-hidden={stage.primary && retaining || undefined}>
       <BrowsingProvider contentIdentity={stage.display.view?.template==='table'?undefined:stage.display.navigationRoot??stage.display.revision} positional={stage.primary&&!menu&&!screenOptions?strip.positional:undefined} view={stage.display.view!} sessionId={sessionId} displayId={displayId} revision={stage.display.revision} config={stage.config} enabled={stage.primary&&!auth.captureOnly&&state.connection==='live'&&!retaining&&renderStatus==='ready'}><Renderer sessionId={sessionId} displayId={displayId} configRevision={state.detail?.session.configRevision} onRefresh={state.reload} view={stage.display.view!} config={stage.config} preview={!stage.primary} editable={stage.primary && editable && state.connection === 'live' && !retaining} actionable={stage.primary && actionable && state.connection === 'live' && !retaining} revision={stage.display.revision} onEdit={stage.primary ? edit : undefined} onAction={stage.primary ? (item, value) => action(item, value, stage.display.revision) : undefined} onRespond={stage.primary ? (value, expectedRevision) => respond(value, expectedRevision ?? stage.display.revision) : undefined} responseState={stage.display.responseState} serverNow={stage.display.serverNow} videoCommand={stage.primary && !auth.captureOnly ? stage.display.videoCommand : undefined} onVideoCommandResult={stage.primary ? videoResult : undefined} onError={stage.primary ? code => renderFailed(stage.display.revision, code) : undefined} onReady={stage.primary ? () => renderReady(stage.display.revision) : undefined} renderIdentity={stage.display.revision} feedback={stage.primary ? state.detail?.interactions : undefined} /></BrowsingProvider>
     </div>) : <div className={`viewer-empty${firstTime&&state.connection!=='offline'?' viewer-invitation':''}`} data-ready-screen={firstTime&&state.connection!=='offline'?'invitation':'quiet'}><Wordmark compact />{firstTime&&state.connection!=='offline'?<Welcome data={{}}/>:<><h1>{state.connection === 'offline' ? 'Reconnecting your display.' : 'Ready when you are.'}</h1><p>{state.connection === 'offline' ? state.error ?? 'The connection was interrupted.' : 'Ask your agent to use Kanvas to show something on this display.'}</p></>}{state.connection !== 'live'&&<span className="waiting-signal"><i />Connecting…</span>}{!auth.captureOnly&&<p><a href="/docs/" target="_blank" rel="noopener noreferrer">Kanvas Help</a></p>}</div>}
+    {display&&!auth.nativeViewOnly&&!auth.captureOnly&&state.connection!=='closed'&&<NeedsYou key={sessionId} sessionId={sessionId}/>}
     {display&&!auth.captureOnly&&state.connection!=='closed'&&<PictureInPicture sessionId={sessionId} host={display}/>}
     {(state.connection === 'offline' || display?.held || notice || logoutError || retaining || responseErrorShown) && <div className="viewer-status" role={responseErrorShown ? 'alert' : 'status'}>{state.connection === 'offline' && <span><Icon name="offline" size={14} />Offline · showing last received view</span>}{display?.held && <span><Icon name="pause" size={14} />Held · new content paused</span>}{retaining && <span>{failedRevision === display?.revision ? `${MEDIA_FAILURES[failureReason]} Showing the last successful view.` : 'Preparing the next view · previous view retained'}</span>}{responseErrorShown && <button onClick={() => setResponseError(null)} aria-label="Dismiss response error">{responseError.message}<Icon name="close" size={13} /></button>}{notice && !auth.captureOnly && <button onClick={() => setNotice(null)}>{notice}<Icon name="close" size={13} /></button>}{logoutError && !auth.captureOnly && <button onClick={() => setLogoutError(null)}>{logoutError}<Icon name="close" size={13} /></button>}</div>}
     {display && state.connection === 'live' && <ViewerExperience key={`${sessionId}:${displayId}`} sessionId={sessionId} display={display} shell={shell} enabled={!auth.captureOnly} browsing={strip.active} contribute={Boolean(actionable)&&!strip.active&&!retaining&&renderStatus==='ready'} optionsOpen={screenOptions} closeOptions={() => setScreenOptions(false)}/>}
     {display&&state.connection==='live'&&!auth.captureOnly&&<PointingLayer key={`pointing:${sessionId}:${display.id}`} shell={shell} sessionId={sessionId} display={display} ready={!strip.active&&!retaining&&renderStatus==='ready'}/>}
+    {display&&state.connection==='live'&&!auth.captureOnly&&<RemotePointerReceiver receiverId={state.pointerReceiver} shell={shell} sessionId={sessionId} display={display} ready={!strip.active&&!retaining&&renderStatus==='ready'}/>}
     {strip.active&&!strip.overview&&<div className="filmstrip-position" role="status"><span>{strip.position+1} / {strip.frames.length}</span><button onClick={()=>strip.setOverview(true)}>Overview</button><button onClick={strip.live}>Back to live</button></div>}
     {strip.error&&<div className="viewer-status" role="alert">{strip.error}</div>}
     {!auth.captureOnly && <button className="viewer-menu-toggle" onClick={() => { setMenu(!menu); setScreenOptions(false); }} aria-label="Display controls" aria-expanded={menu} title="Display controls (?)"><Icon name={menu ? 'close' : 'more'} size={21} /></button>}
@@ -247,6 +251,7 @@ function StandardViewer({sessionId,displayId,state}:ViewerRoute&{state:ReturnTyp
       <header><strong>{display?.name ?? 'Display'}</strong><span><i className={`connection-dot ${state.connection}`} />{state.connection}</span></header>
       <div className="viewer-menu-meta"><span>{display?.width} × {display?.height}</span><span>Revision {display?.revision ?? 0}</span>{auth.viewOnly && <span>{auth.interactive ? 'Guest · responses enabled' : 'Paired · view only'}</span>}</div>
       {!auth.viewOnly&&<a href="/">Home · choose a session</a>}
+      {actionable&&<a href={'/pointer/'+encodeURIComponent(sessionId)+'/'+encodeURIComponent(displayId)}>Use phone as pointer</a>}
       <a href="/docs/" target="_blank" rel="noopener noreferrer">Kanvas Help</a>
       {display?.monitoring && <section className="viewer-monitoring"><strong>Source updates · {display.monitoring.status}</strong>{display.monitoring.nextPollAt && <p>Next check {new Date(display.monitoring.nextPollAt).toLocaleTimeString()}</p>}{editable && display.monitoring.status !== 'stopped' && <button onClick={() => void stopMonitoring()}>Stop source updates</button>}</section>}
       <button onClick={() => void fullscreen()}><Icon name="fullscreen" size={17} />{document.fullscreenElement ? 'Leave fullscreen' : 'Enter fullscreen'}<kbd>F</kbd></button>

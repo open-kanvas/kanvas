@@ -20,25 +20,51 @@ interface Access {
 }
 const identity = (p: AuthPrincipal) => p.tokenId ? `token:${p.tokenId}` : `user:${p.userId}`;
 const canonical = (value: unknown): string => JSON.stringify(value, (_key, child: unknown) => child && typeof child === 'object' && !Array.isArray(child) ? Object.fromEntries(Object.entries(child).sort(([a], [b]) => a.localeCompare(b))) : child);
-/** Best-effort removal of common credential formats; reports are not raw logs. */
+/** Keep only unbalanced closing Markdown delimiters outside a sensitive value.
+ * Balanced/nested punctuation is legal URL data and must be removed with the
+ * secret, including any following suffix. No benign URL is parsed or rewritten. */
+function redactSensitiveValue(value: string): string {
+    const stack: string[] = [];
+    let boundary = value.length;
+    for (let index = 0; index < value.length; index++) {
+        const char = value[index];
+        if (char === '(' || char === '[') stack.push(char);
+        else if (char === ')' || char === ']') {
+            const opener = char === ')' ? '(' : '[';
+            if (stack.at(-1) === opener) stack.pop();
+            else if (boundary === value.length) boundary = index;
+        }
+    }
+    // Only formatting closers and sentence punctuation may survive. An
+    // unmatched closer followed by arbitrary text is ambiguous: redact it all.
+    const suffix = value.slice(boundary);
+    return '[redacted]' + (/^[)\].,;!?]*$/.test(suffix) ? suffix : '');
+}
+/** Best-effort secret removal, not permission to include raw private logs.
+ * Match sensitive spans only; never parse/re-serialize a benign URL. */
 export function redactReportText(value: string): string {
     return value
-        .replace(/\bBearer\s+[^\s"'<>]+/gi, 'Bearer [redacted]')
+        .replace(/(\/\/)(?!\[redacted\]@)[^\s/<>"\x60?#]+@/g, '$1[redacted]@')
+        .replace(/(\/in\/)[A-Za-z0-9_%.-]{32,}/gi, '$1[redacted]')
+        .replace(/\bksa_[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[redacted]')
+        .replace(/\bBearer\s+[^\s"'<>\x60\[\]()]+/gi, 'Bearer [redacted]')
         .replace(/\bsk-[A-Za-z0-9_-]{16,}/g, '[redacted]')
-        .replace(/((?:["']?)(?:authorization|cookie|password|client_secret|access_token|refresh_token|api[_-]?key)(?:["']?)\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}]+)/gi, '$1[redacted]')
-        .replace(/https?:\/\/[^\s<>"']+/gi, address => {
-        try {
-            const url = new URL(address);
-            url.username = '';
-            url.password = '';
-            url.search = '';
-            url.hash = '';
-            return url.href;
-        }
-        catch {
-            return '[invalid URL omitted]';
-        }
-    });
+        .replace(/([?&#][^\s=&#<>"'\x60\[\]()]+=|#)([A-Za-z0-9_-]{32,})(?=[\s&#<>"'\x60\[\]().,;!?]|$)/g, (match, prefix: string, token: string) =>
+            /^(?:[A-Fa-f0-9]{32,}|(?=[A-Za-z0-9_-]*[A-Z])(?=[A-Za-z0-9_-]*[a-z])(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9_-]{32,})$/.test(token) ? prefix + '[redacted]' : match)
+        .replace(/#eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '#[redacted]')
+        .replace(/([?&#])([^\s=&#<>"'\x60\[\]()]+)=([^\s&#<>"\x60]+)/g, (match, separator: string, key: string, value: string) => {
+            let decoded: string;
+            try { decoded = decodeURIComponent(key); } catch { return match; }
+            return /^(?:token|key|secret|code|signature|sig|auth|authorization|password|client_secret|access_token|refresh_token|api[_-]?key|invite|proof|credential|x-amz-(?:signature|credential|security-token)|x-goog-(?:signature|credential))$/i.test(decoded)
+                ? separator + key + '=' + redactSensitiveValue(value) : match;
+        })
+        .replace(/((?:["']?)(?:authorization|cookie|set-cookie|password|client_secret|access_token|refresh_token|api[_-]?key)(?:["']?)\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}<>\x60\[\]()&#]+)/gi, '$1[redacted]');
+}
+
+/** Last-write receipt is separate from the historical, sticky redacted flag. */
+function redactionReceipt(revision: number, fields: string[]): NonNullable<ReportRecord['redaction']> {
+    return { policy: 'sensitive-spans-v1', revision, changed: fields.length > 0, fields: [...new Set(fields)],
+        ...(fields.length ? { warning: 'Sensitive credential or private-capability text was replaced with [redacted] before saving. Review the stored text; removed values cannot be recovered.' } : {}) };
 }
 /** Session-private reports remain reviewable across restarts, never auto-executed. */
 export class SessionReports {
@@ -144,22 +170,22 @@ export class SessionReports {
                 if (diagnostic.sessionId !== input.sessionId)
                     throw new AppError('NOT_FOUND', 'This diagnostic is unavailable.', 404);
             }
-            let redacted = false;
-            const clean = (text: string): string => { const result = redactReportText(text); redacted ||= result !== text; return result; };
+            const redactedFields: string[] = [];
+            const clean = (text: string, field: string): string => { const result = redactReportText(text); if (result !== text) redactedFields.push(field); return result; };
             const ctx = currentToolContext(), connectionKey = hash(`${principal.userId}:${input.sessionId}:${ctx?.connectionId ?? principal.agentId ?? principal.tokenId ?? 'direct'}`), saved = input.sessionId ? await this.store.get<AgentConnection>('agent-connection', connectionKey) : undefined;
-            const selfReported = Object.fromEntries(Object.entries({ ...saved?.selfReported, ...input.clientDetails }).map(([k, v]) => [k, clean(v)])), inferred = ctx?.inferred ?? saved?.inferred;
+            const selfReported = Object.fromEntries(Object.entries({ ...saved?.selfReported, ...input.clientDetails }).map(([k, v]) => [k, clean(v, 'clientDetails.' + k)])), inferred = ctx?.inferred ?? saved?.inferred;
             const record: ReportRecord = {
                 ...(input.clientDetails ? { clientDetails: selfReported } : {}), clientContext: { selfReported, inferred, verified: false, conflicts: selfReported.agent && inferred?.clientName && selfReported.agent.toLowerCase() !== inferred.clientName.toLowerCase() ? ['Self-reported agent differs from MCP client name.'] : [] },
                 id: id(), accountId: principal.userId, ...(session ? { sessionId: session.id } : {}), kind, status: 'open', revision: 0,
-                title: clean(input.title), description: clean(input.description), authorId: principal.userId,
+                title: clean(input.title, 'title'), description: clean(input.description, 'description'), authorId: principal.userId,
                 ...(principal.agentId ? { agentId: principal.agentId } : {}), ...(input.client ? { client: input.client } : {}),
                 ...(input.displayId ? { displayId: input.displayId } : {}), ...(input.updateId ? { updateId: input.updateId } : {}),
                 ...(diagnostic ? { diagnosticId, diagnostic } : {}),
                 ...('severity' in input ? { severity: input.severity } : {}),
-                ...('steps' in input && input.steps ? { steps: (typeof input.steps === 'string' ? [input.steps] : input.steps).map(clean) } : {}),
-                ...('expected' in input && input.expected ? { expected: clean(input.expected) } : {}),
-                ...('actual' in input && input.actual ? { actual: clean(input.actual) } : {}),
-                createdAt: now(), updatedAt: now(), context, history: [], redacted,
+                ...('steps' in input && input.steps ? { steps: (typeof input.steps === 'string' ? [input.steps] : input.steps).map((step, index) => clean(step, 'steps.' + index)) } : {}),
+                ...('expected' in input && input.expected ? { expected: clean(input.expected, 'expected') } : {}),
+                ...('actual' in input && input.actual ? { actual: clean(input.actual, 'actual') } : {}),
+                createdAt: now(), updatedAt: now(), context, history: [], redacted: redactedFields.length > 0, redaction: redactionReceipt(0, redactedFields),
             };
             const bytes = Buffer.byteLength(JSON.stringify(record));
             if (bytes > REPORT_CREATE_BYTES)
@@ -222,14 +248,16 @@ export class SessionReports {
             if (record.sessionId)
                 await this.access.session(principal, record.sessionId, 'viewer', true, true);
             assertExpectedRevision(input.expectedRevision, record.revision);
-            const clean = (value: string) => { const result = redactReportText(value); record.redacted ||= result !== value; return result; };
+            const redactedFields: string[] = [];
+            const clean = (value: string, field: string) => { const result = redactReportText(value); if (result !== value) redactedFields.push(field); record.redacted ||= result !== value; return result; };
             if (input.title !== undefined)
-                record.title = clean(input.title);
+                record.title = clean(input.title, 'title');
             if (input.description !== undefined)
-                record.description = clean(input.description);
+                record.description = clean(input.description, 'description');
             record.revision++;
             record.updatedAt = now();
-            record.history = [...record.history, { status: record.status, note: clean(input.note), actorId: principal.userId, createdAt: record.updatedAt }];
+            record.history = [...record.history, { status: record.status, note: clean(input.note, 'note'), actorId: principal.userId, createdAt: record.updatedAt }];
+            record.redaction = redactionReceipt(record.revision, redactedFields);
             while (record.history.length > 1 && Buffer.byteLength(JSON.stringify(record)) > REPORT_RECORD_BYTES)
                 record.history.shift();
             if (Buffer.byteLength(JSON.stringify(record)) > REPORT_RECORD_BYTES)
@@ -255,6 +283,7 @@ export class SessionReports {
             assertExpectedRevision(input.expectedRevision, record.revision);
             const note = redactReportText(input.note);
             record.redacted ||= note !== input.note;
+            record.redaction = redactionReceipt(record.revision + 1, note !== input.note ? ['note'] : []);
             record.status = input.status;
             record.revision++;
             record.updatedAt = now();

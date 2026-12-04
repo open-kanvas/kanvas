@@ -57,7 +57,7 @@ test('product reports can be reviewed and created in the responsive activity wor
   await page.getByRole('button', { name: 'Write a report', exact: true }).click();
   await page.getByLabel('Report type', { exact: true }).selectOption('feedback');
   await page.getByLabel('Report title', { exact: true }).fill('Keep viewer URLs easy to find');
-  const text = '<script>window.reportExecuted = true</script> Show reports as text, not executable markup.';
+  const text = '<script>window.reportExecuted = true</script> [Website](https://open-kanvas.ai) [Hosted version](https://kanvas.host) [Screenshots](https://open-kanvas.ai/#gallery) `https://kanvas.host/mcp` [https://kanvas.host](https://kanvas.host) [https://open-kanvas.ai](https://open-kanvas.ai).';
   await page.getByLabel('What happened or could be better?', { exact: true }).fill(text);
   await page.getByLabel('Related display', { exact: true }).selectOption(display.id);
   await page.getByRole('button', { name: 'Submit report', exact: true }).click();
@@ -67,6 +67,13 @@ test('product reports can be reviewed and created in the responsive activity wor
   expect(await page.evaluate(() => 'reportExecuted' in window)).toBe(false);
   const stored = await sessionApi<ReportPage>(page, `/api/sessions/${sessionId}/reports`);
   expect(stored.data?.reports).toHaveLength(2);
+  expect(stored.data?.reports.find(item => item.title === 'Keep viewer URLs easy to find')).toMatchObject({ description: text, redacted: false, redaction: { changed: false } });
+  await page.getByRole('button', { name: 'Write a report', exact: true }).click();
+  await page.getByLabel('Report title', { exact: true }).fill('Secret warning');
+  await page.getByLabel('What happened or could be better?', { exact: true }).fill('https://example.com/?token=private-test-value#gallery');
+  await page.getByRole('button', { name: 'Submit report', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('before saving');
+  await expect(page.getByRole('article', { name: 'Report: Secret warning', exact: true })).not.toContainText('private-test-value');
   expect(stored.data?.reports.some(item => item.status === 'resolved' && item.history.length === 1)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)).toBe(false);
 });

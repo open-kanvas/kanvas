@@ -45,5 +45,17 @@ export async function attachedPictureSource(service:KanvasService,p:AuthPrincipa
 }
 export async function pictureContent(service:KanvasService,p:AuthPrincipal,sessionId:string,displayId:string){
  const attached=await attachedPictureSource(service,p,sessionId,displayId);if(!attached)return null;const {host,source}=attached;
- return {settings:host.pictureInPicture,source:{id:source.id,name:source.name,view:source.view,revision:source.revision,width:source.width,height:source.height},config:(await service.access(p,sessionId)).config};
+ return {settings:host.pictureInPicture,source:{id:source.id,name:source.name,view:source.view,revision:source.revision,width:source.width,height:source.height,videoCommand:host.held?undefined:await service.video.pending(source,true)},serverNow:now(),config:(await service.access(p,sessionId)).config};
+}
+
+/** A receiver acknowledges only its currently attached source, never an arbitrary display. */
+export async function acknowledgePictureVideo(service:KanvasService,p:AuthPrincipal,sessionId:string,displayId:string,sourceDisplayId:string,commandId:string,raw:unknown){
+ return service.store.atomic(async()=>{
+  const attached=await attachedPictureSource(service,p,sessionId,displayId);
+  if(!attached||attached.source.id!==sourceDisplayId)throw new AppError('NOT_FOUND','This inset is no longer attached.',404);
+  if(attached.host.held||attached.source.held)throw new AppError('DISPLAY_HELD','Release the display hold before controlling playback.',409);
+  const result=await service.video.acknowledge(attached.source,commandId,raw);
+  service.emit({type:'update',sessionId,displayId});
+  return result;
+ });
 }

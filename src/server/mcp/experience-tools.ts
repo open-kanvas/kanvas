@@ -1,3 +1,4 @@
+import {notificationContentSchema} from '../../shared/decisions.js';
 import type {Definition} from './canonical.js';
 import {sharesReadSchema,shareRevokeSchema} from '../../shared/shares.js';
 import {TOAST_TYPES} from '../../shared/viewer-experience.js';
@@ -35,7 +36,7 @@ export const experienceTools: readonly Definition[] = [
         searchAliases: ["kanvas.notifications.rename"]
     },
     {
-        name: "kanvas.notifications.send", summary: "Send a content-free push opening an owned session or display when notifying selected enabled browser subscriptions.", description: 'Send a content-free push opening one owned session/display to selected targetIds. Omit targetIds to notify all your enabled subscriptions. Best effort, five-minute TTL; provider acceptance is not proof of display. Offline/disabled targets may not receive it. requestId prevents retry duplicates.', schema: z.strictObject({ ...display, targetIds: z.array(id).min(1).max(10).optional(), requestId }), idempotent: true,
+        name: "kanvas.notifications.send", summary: "Send an optionally contentful, privacy-bounded push opening an owned session or display when notifying selected enabled browser subscriptions.", description: 'Send an optionally contentful, privacy-bounded push opening one owned session/display to selected targetIds. Omit targetIds to notify all your enabled subscriptions. Best effort, five-minute TTL; provider acceptance is not proof of display. Offline/disabled targets may not receive it. requestId prevents retry duplicates.', schema: z.strictObject({ ...display, targetIds: z.array(id).min(1).max(10).optional(), requestId,notification:notificationContentSchema.optional(),urgency:z.enum(['quiet','normal','urgent']).default('normal') }), idempotent: true,
         domain: "notifications",
         requiredScope: "publish" as const,
         discovery: {"group":"controls","hint":"Send browser push to chosen subscriptions; omit targets for all enabled.","examples":[{"sessionId":"session-id","displayId":"display-id","targetIds":["target-id"],"requestId":"push-once"}]},

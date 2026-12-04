@@ -60,7 +60,9 @@ test.describe("overview coverage 1", () => {
             const geometry = await s.viewer.locator('.retained-overview-grid').evaluate(el => ({ columns: getComputedStyle(el).gridTemplateColumns.split(' ').length, rows: getComputedStyle(el).gridTemplateRows.split(' ').length, height: el.getBoundingClientRect().height, viewport: innerHeight }));
             expect(geometry.columns).toBeGreaterThanOrEqual(1);
             expect(geometry.rows).toBe(Math.ceil(4 / geometry.columns));
-            expect(geometry.height).toBeGreaterThan(geometry.viewport * .6);
+            // Compact gallery cards must not expand to fill most of the screen.
+            expect(geometry.height).toBeLessThan(geometry.viewport);
+            expect(await s.viewer.locator('.retained-preview').first().evaluate(el => el.getBoundingClientRect().height)).toBeLessThanOrEqual(101);
             await expect(s.viewer.locator('.overview-card-caption')).toHaveCount(4);
             await expect(s.viewer.getByRole('checkbox', { name: 'Show overview metadata' })).toHaveCount(0);
             await s.show({ version: 1, template: 'overview', data: { showPreviews: true, showMetadata: false } });

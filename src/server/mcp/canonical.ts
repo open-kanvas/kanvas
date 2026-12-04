@@ -1,3 +1,4 @@
+import {decisionTools} from '../decisions.js';
 import {pictureTools} from '../picture-in-picture.js';
 import {sessionAgentKeyTools} from '../session-agent-keys.js';
 import {linkOpenTools} from '../link-open.js';
@@ -86,6 +87,7 @@ export interface Definition {
 
 const definitions: readonly Definition[] = [
   ...sessionAgentKeyTools,
+  ...decisionTools,
   ...linkOpenTools,
   ...interactionsOperations,
   ...venueTools,

@@ -35,9 +35,10 @@ class BrowserDiagnostics {
     page.on('requestfinished', request => {
       const pathname = new URL(request.url()).pathname;
       const displayPath = /^\/api\/sessions\/[^/]+\/displays\/[^/]+\/(navigation|applied)$/.exec(pathname);
+      const geometryPath = /^\/api\/sessions\/[^/]+\/displays\/[^/]+\/remote-pointer\/geometry\/[^/]+$/.test(pathname);
       const gridPath = /^\/api\/sessions\/[^/]+\/displays\/[^/]+\/grid$/.test(pathname);
       const sessionRead = /^\/api\/sessions\/[^/]+$/.test(pathname) && request.method() === 'GET';
-      if (!displayPath && !sessionRead && !gridPath) return;
+      if (!displayPath && !sessionRead && !gridPath && !geometryPath) return;
       this.responseChecks.push((async () => {
         const response = await request.response();
         if (!response) return;
@@ -58,6 +59,9 @@ class BrowserDiagnostics {
             grids.set(gridPath, grid); this.gridReads.set(page, grids);
           }
           this.revisionReads.set(page, reads);
+        } else if (geometryPath && response.status() === 409 && request.method() === 'POST' && payload.error?.code === 'REVISION_CONFLICT') {
+          const revision = request.postDataJSON()?.revision;
+          if (Number.isInteger(revision)) this.staleRevisions.push({page,pathname,revision});
         } else if (gridPath && response.status() === 409 && response.request().method() === 'GET' && payload.error?.code === 'INVALID_VIEW') {
           this.retiredGridReads.push({ page, pathname });
         } else if (displayPath && response.ok() && Number.isInteger(payload.data?.revision)) {
@@ -82,7 +86,12 @@ class BrowserDiagnostics {
     // exact 409 contract, once per confirmed response, after a successful read
     // independently proves that the display revision advanced. All other
     // conflicts and every application exception remain failures.
-    const stale = this.staleRevisions.filter(item => (this.revisionReads.get(item.page)?.get(item.pathname) ?? -1) > item.revision);
+    const stale = this.staleRevisions.filter(item => {
+      // Receiver geometry can race publication exactly like an applied receipt.
+      // Require the exact conflict payload and an independently read newer revision.
+      const revisionPath = item.pathname.replace(/\/remote-pointer\/geometry\/[^/]+$/, '/applied');
+      return (this.revisionReads.get(item.page)?.get(revisionPath) ?? -1) > item.revision;
+    });
     // A grid poll already in flight may reach the server after replacement.
     // Accept exactly INVALID_VIEW only when this same receiving page observed
     // the grid and a newer non-grid revision, and has painted that replacement.

@@ -21,7 +21,7 @@ export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); this.name = 'ApiError'; }
 }
 
-export interface BrowserAuthState { user:User; csrfToken:string; browserSessionId?:string; expiresAt?:number; freshUntil?:number; receiverDeviceId?:string;viewOnly?:boolean; captureOnly?:boolean; interactive?:boolean; sessionId?:string; displayId?:string }
+export interface BrowserAuthState { nativeDeviceId?:string; nativeViewOnly?:boolean; user:User; csrfToken:string; browserSessionId?:string; expiresAt?:number; freshUntil?:number; receiverDeviceId?:string;viewOnly?:boolean; captureOnly?:boolean; interactive?:boolean; sessionId?:string; displayId?:string }
 let csrfToken = '';
 let generation = 0;
 let confirmedIdentity:string|undefined;
@@ -49,11 +49,11 @@ export function confirmAuth():Promise<Confirmation|undefined> {
       const result:Confirmation={generation,state:null,reason:payload?.error?.message??'Sign in again to continue.'};
       window.dispatchEvent(new CustomEvent('kanvas:auth-confirmed',{detail:result}));return result;
     }
-    if(!response.ok||!payload?.data?.user?.id||typeof payload.data.csrfToken!=='string')throw new ApiError(response.status,'auth_unavailable','Sign-in could not be checked. Your workspace is still open; try again shortly.');
+    if(!response.ok||!payload?.data?.user?.id||(!payload.data.nativeViewOnly&&typeof payload.data.csrfToken!=='string'))throw new ApiError(response.status,'auth_unavailable','Sign-in could not be checked. Your workspace is still open; try again shortly.');
     const state=payload.data as BrowserAuthState;
     const identity=state.browserSessionId??state.user.id;
     if(confirmedIdentity!==undefined&&confirmedIdentity!==identity)advanceAuthGeneration();
-    confirmedIdentity=identity;setCsrfToken(state.csrfToken,!state.viewOnly&&!state.captureOnly);
+    confirmedIdentity=identity;setCsrfToken(state.csrfToken??'',!state.nativeViewOnly&&!state.viewOnly&&!state.captureOnly);
     const result:Confirmation={generation,state};
     window.dispatchEvent(new CustomEvent('kanvas:auth-confirmed',{detail:result}));return result;
   })();
@@ -66,6 +66,7 @@ export function confirmAuth():Promise<Confirmation|undefined> {
 function eventClientContext(){if(typeof window==='undefined'||typeof navigator==='undefined'||typeof screen==='undefined')return JSON.stringify({clientRelease:KANVAS_VERSION});return JSON.stringify({timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,language:navigator.language,languages:navigator.languages,platform:navigator.platform,screenWidth:screen.width,screenHeight:screen.height,pixelRatio:devicePixelRatio,viewportWidth:innerWidth,viewportHeight:innerHeight,networkType:(navigator as Navigator&{connection?:{effectiveType?:string}}).connection?.effectiveType,clientRelease:KANVAS_VERSION});}
 export async function api<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal; headers?:Record<string,string>; keepalive?: boolean } = {}, recovered=false): Promise<T> {
   const method=options.method??'GET';
+  const pointerTransport=/^\/api\/sessions\/[^/]+\/(?:displays\/[^/]+\/)?remote-pointer(?:\/|$)/.test(path);
   const authMutation=method!=='GET'&&/^\/api\/auth\/(?:login|register|logout|email\/(?:complete|consume))$/.test(path);
   if(authMutation)advanceAuthGeneration();
   // Signing out or revoking browsers can end this page's own sign-in on the server before the page knows.
@@ -76,11 +77,11 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     response=await fetch(path,{method,credentials:'same-origin',cache:'no-store',signal:options.signal,...(options.keepalive?{keepalive:true}:{}),headers:{Accept:'application/json','X-Kanvas-Client-Context':eventClientContext(),...(options.body!==undefined?{'Content-Type':'application/json'}:{}),...(method!=='GET'&&csrfToken?{'X-Kanvas-CSRF':csrfToken}:{}),...options.headers},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{})});
   } catch(error) {
     if(error instanceof DOMException&&error.name==='AbortError')throw error;
-    diagnostic({event:'request',route:diagnosticRoute(path),status:0});
+    if(!pointerTransport)diagnostic({event:'request',route:diagnosticRoute(path),status:0});
     throw new ApiError(0,'offline','Connection interrupted. Your last saved content is unchanged.');
   }
   if(response.status===401)pauseDiagnostics();
-  diagnostic({event:'request',route:diagnosticRoute(path),status:response.status});
+  if(!pointerTransport)diagnostic({event:'request',route:diagnosticRoute(path),status:response.status});
   if(started!==generation)throw new ApiError(409,'STALE_AUTH_RESPONSE','Sign-in changed while this request was running. Refresh before continuing.');
   if(response.status===204)return undefined as T;
   const payload=await response.json().catch(()=>null) as {data?:T;error?:{code?:string;message?:string}}|null;

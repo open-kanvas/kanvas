@@ -1,0 +1,126 @@
+{
+  "repository": "open-kanvas/kanvas-website",
+  "commit": "63947fa2324b9e7219be21ff73d36878ad1febd1",
+  "assets": [
+    {
+      "source": "assets/gallery/full/001.png",
+      "path": "docs/images/001.png",
+      "sha256": "59fffb05ecf323612422ee39285526894e352f79a536dd4bf8b194e1b18a45e9",
+      "bytes": 124418
+    },
+    {
+      "source": "assets/gallery/thumbs/001.webp",
+      "path": "docs/images/thumbs/001.webp",
+      "sha256": "2c711d35f10a4515967af972dc298b4c27d542a6233a747f5d2d97cd275b8bc9",
+      "bytes": 56310
+    },
+    {
+      "source": "assets/gallery/full/008.png",
+      "path": "docs/images/008.png",
+      "sha256": "e8860c5fcde843a07f2619ec93e70f59886b7681e27cd1929b77384240291bbd",
+      "bytes": 89680
+    },
+    {
+      "source": "assets/gallery/thumbs/008.webp",
+      "path": "docs/images/thumbs/008.webp",
+      "sha256": "d0f1d9a7ef1331db71b6c37a62c8cd4b2fea835a30b7f899ff65f5d8b0069e85",
+      "bytes": 26566
+    },
+    {
+      "source": "assets/gallery/full/024.png",
+      "path": "docs/images/024.png",
+      "sha256": "23818513bb5ba8d8d29af2344599761bf9c1fd12fc2237b3e093bef773420502",
+      "bytes": 122199
+    },
+    {
+      "source": "assets/gallery/thumbs/024.webp",
+      "path": "docs/images/thumbs/024.webp",
+      "sha256": "6eeb325f0e203c0d49c17da1319ebf96685f459663b676cfbb57db5f8875a9e0",
+      "bytes": 55470
+    },
+    {
+      "source": "assets/gallery/full/033.png",
+      "path": "docs/images/033.png",
+      "sha256": "181475610bc0cb4a2dc0e520ac06b1d837d255639557ccf5b56d88458838fab5",
+      "bytes": 106834
+    },
+    {
+      "source": "assets/gallery/thumbs/033.webp",
+      "path": "docs/images/thumbs/033.webp",
+      "sha256": "d8b166d8a6edc2edb140e3270f4b1dad053b2a8e4cade969daa91edfc4021f49",
+      "bytes": 40424
+    },
+    {
+      "source": "assets/gallery/full/035.png",
+      "path": "docs/images/035.png",
+      "sha256": "905315588ea5d737f028483bfad549803703defdbea6fb1a5ec56230d9286f61",
+      "bytes": 85728
+    },
+    {
+      "source": "assets/gallery/thumbs/035.webp",
+      "path": "docs/images/thumbs/035.webp",
+      "sha256": "70f6a0044aba583e396691baeebf77a6903fc441ea63ea808362c295f4889c8e",
+      "bytes": 27642
+    },
+    {
+      "source": "assets/gallery/full/040.png",
+      "path": "docs/images/040.png",
+      "sha256": "d479cca8efd940559d597d4f3d20237f703706a9bf7232eec69af4f14e9d3924",
+      "bytes": 101287
+    },
+    {
+      "source": "assets/gallery/thumbs/040.webp",
+      "path": "docs/images/thumbs/040.webp",
+      "sha256": "2e70a179d2e7c9812fcfa27944f9bf1d2439897d41977ea1230153b3f7edf071",
+      "bytes": 34486
+    },
+    {
+      "source": "assets/gallery/full/048.png",
+      "path": "docs/images/048.png",
+      "sha256": "5680bdfdc608d1a39fa4f424350c7db25c5318f19a891c17b9836ff48ad00011",
+      "bytes": 49679
+    },
+    {
+      "source": "assets/gallery/thumbs/048.webp",
+      "path": "docs/images/thumbs/048.webp",
+      "sha256": "16b4db36815233708153293f0742e79fcf7669d51ecb0e5158d411d274e94131",
+      "bytes": 24158
+    },
+    {
+      "source": "assets/gallery/full/067.png",
+      "path": "docs/images/067.png",
+      "sha256": "5dbf249f5db1ea0ab111639bc3e98541ddbafb1e5970ec037f2cbda761de5f10",
+      "bytes": 143552
+    },
+    {
+      "source": "assets/gallery/thumbs/067.webp",
+      "path": "docs/images/thumbs/067.webp",
+      "sha256": "0927b1b74b0854d5c061c49241c5fad5e7030b388924b8821332e3567a5b432d",
+      "bytes": 22088
+    },
+    {
+      "source": "assets/gallery/full/096.png",
+      "path": "docs/images/096.png",
+      "sha256": "38e0e03df2824efb660c650a0a6128d0bb930439740f16152f1248648753ee8b",
+      "bytes": 61453
+    },
+    {
+      "source": "assets/gallery/thumbs/096.webp",
+      "path": "docs/images/thumbs/096.webp",
+      "sha256": "798aa923ec364e6332d5cfb467027f2d14779ff4bcb270a469760eaa31427d37",
+      "bytes": 19100
+    },
+    {
+      "source": "assets/gallery/full/102.png",
+      "path": "docs/images/102.png",
+      "sha256": "a89e5af796f709e0c1c3b95387251864855a8ba624e9078814ac543a5f1a2fa3",
+      "bytes": 43068
+    },
+    {
+      "source": "assets/gallery/thumbs/102.webp",
+      "path": "docs/images/thumbs/102.webp",
+      "sha256": "2135c4934dfd1c5513b795bc134ddb5ede70101f06895832e881223e0ea03248",
+      "bytes": 17662
+    }
+  ]
+}

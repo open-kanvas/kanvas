@@ -32,10 +32,10 @@ export class Pointing {
     let canConfigure=false;try{await this.service.fullAccount(p,'publish');await this.service.access(p,a.sessionId,'owner');canConfigure=true;}catch{/* Read-only participants must not gain owner controls. */}
     return {canConfigure,enabled:settings.enabled,tools:settings.tools===true,revision:settings.revision,canPointScope:'calling-principal',eligibilityReason:!settings.enabled?'disabled':!p.browserId?'agent-read-only':p.captureOnly?'capture-only':p.scopedDisplayId&&!p.interactive?'view-only':'eligible',canPoint:settings.enabled&&!!p.browserId&&!p.captureOnly&&(!p.scopedDisplayId||p.interactive===true),pointers:settings.enabled?pointers:[],serverNow:now};
   }
-  async write(p:AuthPrincipal,sessionId:string,displayId:string,raw:unknown){
+  async write(p:AuthPrincipal,sessionId:string,displayId:string,raw:unknown,remoteBrowserId?:string,resolvedBy?:string){
     const a=pointingWriteSchema.parse(raw),display=(await this.service.display(p,sessionId,displayId)),state=(await this.read(p,{sessionId,displayId}));
     if(!state.canPoint)throw new AppError('FORBIDDEN','Pointing is turned off for this session or this browser only watches.',403);
-    this.service.assertRevision(a.revision,display.revision);const actor=p.participantId??p.userId,key=hash(`${sessionId}:${displayId}:${actor}`);
+    this.service.assertRevision(a.revision,display.revision);const actor=remoteBrowserId?hash('remote:'+sessionId+':'+remoteBrowserId):p.participantId??p.userId,key=hash(`${sessionId}:${displayId}:${actor}`);
     if(a.anchor===null){this.pointers.delete(key);this.service.emit({type:'pointing',sessionId,displayId});return (await this.read(p,{sessionId,displayId}));}
     const leaf=displayedLeaf(display.view);if(!leaf||['website','iframe','html','web','video'].includes(leaf.template))throw new AppError('POINTING_UNSUPPORTED','This surface does not expose a pointing target.',409);
     if(a.anchor.kind==='cell'&&(leaf.template!=='table'||!Array.isArray(leaf.data.rows)||a.anchor.row>=leaf.data.rows.length||!(leaf.data.columns as string[]).includes(a.anchor.column)))throw new AppError('POINTING_UNSUPPORTED','This cell is not in the current table.',409);
@@ -47,7 +47,7 @@ export class Pointing {
     const target=a.target?{...(cleanText(a.target.role,40)?{role:cleanText(a.target.role,40)}:{}),...(cleanText(a.target.label,200)?{label:cleanText(a.target.label,200)}:{}),...(cleanText(a.target.context,300)?{context:cleanText(a.target.context,300)}:{}),...(a.target.pane&&/^[A-Za-z0-9_-]{1,32}$/.test(a.target.pane)?{pane:a.target.pane}:{})}:undefined;
     const pointer:SharedPointer={id:key,name,revision:display.revision,anchor:a.anchor,...(point?{point}:{}),pinned:a.pinned,createdAt:new Date().toISOString(),expiresAt:Date.now()+(a.pinned?POINTER_PIN_MS:POINTER_FADE_MS),color:palette[parseInt(hash(actor).slice(0,8),16)%palette.length]};
     this.pointers.set(key,{sessionId,displayId,principal:{...p},pointer});
-    const event:PointingEvent={seq:++this.seq,at:pointer.createdAt,sessionId,displayId,display:display.name,by:name,pinned:a.pinned,revision:display.revision,template:leaf.template,...(typeof leaf.title==='string'&&leaf.title?{title:leaf.title.slice(0,160)}:{}),anchor:a.anchor,...(point?{point}:{}),...(target&&Object.keys(target).length?{target}:{}),summary:pointingSummary(name,display.name,a.anchor,target,a.pinned)};
+    const event:PointingEvent={...(resolvedBy?{resolvedBy}:{}),seq:++this.seq,at:pointer.createdAt,sessionId,displayId,display:display.name,by:name,pinned:a.pinned,revision:display.revision,template:leaf.template,...(typeof leaf.title==='string'&&leaf.title?{title:leaf.title.slice(0,160)}:{}),anchor:a.anchor,...(point?{point}:{}),...(target&&Object.keys(target).length?{target}:{}),summary:pointingSummary(name,display.name,a.anchor,target,a.pinned)};
     const queue=this.queues.get(sessionId)??[],last=queue.at(-1);
     // A double tap arrives as a tap followed by its pinned repeat: the agent hears about it once.
     if(last&&last.displayId===displayId&&last.by===name&&JSON.stringify(last.anchor)===JSON.stringify(a.anchor)&&Date.parse(event.at)-Date.parse(last.at)<1500)queue.pop();

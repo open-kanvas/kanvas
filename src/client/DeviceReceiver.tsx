@@ -17,7 +17,7 @@ function installationId(){try{const saved=localStorage.getItem('kanvas-device-in
 export function DeviceReceiver({children,suspended=false}:{children:ReactNode;suspended?:boolean}){
   const auth=useAuth(),[device,setDevice]=useState<Device>(),[error,setError]=useState<string>(),command=useRef<Command|undefined>(undefined),painted=useRef<Paint|undefined>(undefined);
   useEffect(()=>{
-    if(suspended||!auth.user||auth.viewOnly&&!auth.receiverDeviceId||auth.captureOnly||new URLSearchParams(location.search).has('authorize'))return;
+    if(suspended||auth.nativeViewOnly||!auth.user||auth.viewOnly&&!auth.receiverDeviceId||auth.captureOnly||new URLSearchParams(location.search).has('authorize'))return;
     if('serviceWorker' in navigator)void navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});
     const viewportApplied=new Set<string>(),linkReceived=new Set<string>();let clearLink:(()=>void)|undefined;
     let stopped=false,stream:EventSource|undefined,timer:ReturnType<typeof setTimeout>|undefined,registered:Device|undefined;

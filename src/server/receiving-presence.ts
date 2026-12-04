@@ -26,7 +26,7 @@ export class ReceivingPresence {
     (await this.service.display(p,sessionId,displayId));
     if(p.captureOnly)throw new AppError('FORBIDDEN','Server captures are not audience viewers.',403);
     if(tabId!==undefined&&!/^[A-Za-z0-9_-]{1,128}$/.test(tabId))throw new AppError('INVALID_REQUEST','Invalid browser tab identity.');
-    const id=hash(`${p.browserId}:${tabId??`stream-${displayId}`}`).slice(0,32),prior=this.connections.get(id),stamp=now();
+    const id=hash(`${p.nativeDeviceId?'native:'+p.nativeDeviceId:p.browserId}:${tabId??`stream-${displayId}`}`).slice(0,32),prior=this.connections.get(id),stamp=now();
     const sameTarget=prior?.sessionId===sessionId&&prior?.displayId===displayId;
     if(!sameTarget&&[...this.connections.values()].filter(x=>x.sessionId===sessionId).length>=128)throw new AppError('LIMIT_REACHED','Too many connected browsers.',429);
     const pair=p.pairingId?(await this.service.store.get<PairingRecord>('pairing',p.pairingId)):undefined;

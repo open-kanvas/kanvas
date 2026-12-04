@@ -1,3 +1,4 @@
+import {DecisionChannel} from './decisions.js';
 import {readPicture,updatePicture} from './picture-in-picture.js';
 import {SessionAgentKeys, assertSessionAgentOperation, agentView} from './session-agent-keys.js';
 import {waitForDelivery, deliveryForUpdate} from './publish-delivery.js';
@@ -47,6 +48,7 @@ import {devicesViewDataSchema} from '../shared/devices-view.js';
 import {asyncEvery,asyncFlatMap,asyncMap} from './async-collections.js';
 import {livePushSchema} from '../shared/monitoring.js';
 import {Pointing} from './pointing.js';
+import {RemotePointing} from './remote-pointing.js';
 import {scoreboardDataSchema} from '../shared/event-views.js';
 import {Autoplay} from './autoplay.js';
 import {ToolLog} from './tool-log.js';
@@ -146,6 +148,7 @@ export function referencedAssets(value: unknown): Set<string> {
 /** The same ACL, ordering and validation boundary serves HTTP and MCP. */
 export class KanvasService implements McpService {
     readonly sessionAgentKeys = new SessionAgentKeys(this);
+    readonly decisions = new DecisionChannel(this);
     readonly push: SessionPush;
     readonly diagnostics: FrontendDiagnostics;
     readonly flashcards: Flashcards;
@@ -164,6 +167,7 @@ export class KanvasService implements McpService {
     async customTemplateCatalog(p: AuthPrincipal) { if(p.sessionAgentKeyId)return []; return this.customTemplates.catalog(p); }
     readonly autoplay: Autoplay;
     readonly pointing: Pointing;
+    readonly remotePointing: RemotePointing;
     readonly toolLog: ToolLog;
     readonly accounts: Accounts;
     readonly topology: Topology;
@@ -196,6 +200,7 @@ export class KanvasService implements McpService {
     private closed = false;
     constructor(readonly store: Store, readonly auth: Auth, readonly interpreter: Interpreter = createInterpreter(), readonly publicUrl = 'http://127.0.0.1:8787', monitoringOptions?: MonitoringOptions, publishSetupEnabled = true, pushOptions?: PushOptions) {
         this.push = new SessionPush(this, pushOptions);
+        this.decisions.start();
         this.diagnostics = new FrontendDiagnostics(this);
         this.flashcards = new Flashcards(this);
         this.guidance = new AgentGuidance(this);
@@ -209,6 +214,7 @@ export class KanvasService implements McpService {
         this.board = new MessageBoard(this);
         this.pickers = new Pickers(this);
         this.pointing = new Pointing(this);
+        this.remotePointing = new RemotePointing(this);
         this.toolLog = new ToolLog(this);
         this.autoplay = new Autoplay(this);
         this.accounts = new Accounts(this);
@@ -377,7 +383,7 @@ export class KanvasService implements McpService {
     }
     subscribe(principal: AuthPrincipal, listener: (event: SessionEvent) => void): () => void {
         return this.onEvent(async (event) => {
-            if (event.type === 'identify' || event.type === 'pointing')
+            if (event.type === 'identify' || event.type === 'pointing' || event.type === 'remote-pointer')
                 return;
             try {
                 if(principal.sessionAgentKeyId)await this.auth.assertCurrent(principal,'read',event.sessionId);else await this.access(principal,event.sessionId);
@@ -593,7 +599,7 @@ export class KanvasService implements McpService {
                 host: string;
                 reason: string;
                 at: string;
-            }>('image-diagnostic', display.sessionId)).filter(x => x.displayId === display.id && x.revision === display.revision).map(({ host, reason, at }) => ({ host, reason, at })), view: display.view ? retainedProvenance(display.view) as ViewSpec : null, ...((['iframe', 'website'].includes(displayedLeaf(display.view)?.template ?? '') || (displayedLeaf(display.view)?.template === 'web' && displayedLeaf(display.view)?.data.embed === true)) ? { remoteContent: { verified: false as const, note: 'Only the frame container is observed. Cross-origin content and embedding permission are controlled by the remote publisher.' } } : {}), ...(alias ? { shortUrl: `${this.publicUrl}/s/${alias.id}` } : {}), serverNow: now(), ...(principal ? { responseState: (await this.engagement.projection(stored, principal.participantId ?? principal.userId)) } : {}), videoCommand: (await this.video.pending(stored)), viewerUrl: new URL(`/view/${encodeURIComponent(display.sessionId)}/${encodeURIComponent(display.id)}`, this.publicUrl).href };
+            }>('image-diagnostic', display.sessionId)).filter(x => x.displayId === display.id && x.revision === display.revision).map(({ host, reason, at }) => ({ host, reason, at })), view: display.view ? retainedProvenance(display.view) as ViewSpec : null, ...((['iframe', 'website'].includes(displayedLeaf(display.view)?.template ?? '') || (displayedLeaf(display.view)?.template === 'web' && displayedLeaf(display.view)?.data.embed === true)) ? { remoteContent: { verified: false as const, note: 'Only the frame container is observed. Cross-origin content and embedding permission are controlled by the remote publisher.' } } : {}), ...(alias ? { shortUrl: `${this.publicUrl}/s/${alias.id}` } : {}), serverNow: now(), ...(principal ? { responseState: (await this.engagement.projection(stored, principal.participantId ?? principal.userId)) } : {}), videoCommand: (await this.video.pending(stored, true)), viewerUrl: new URL(`/view/${encodeURIComponent(display.sessionId)}/${encodeURIComponent(display.id)}`, this.publicUrl).href };
     }
     async detail(principal: AuthPrincipal, sessionId: string, requestedDisplayId?: string) {
         return this.store.snapshot(async () => {
@@ -1595,6 +1601,11 @@ export class KanvasService implements McpService {
             let command!: Awaited<ReturnType<VideoControls['create']>>;
             (await this.store.transaction(async () => { command = (await this.video.create(display, input.requestId, input.command)); (await this.saveRequest(principal, input.sessionId, input.requestId, 'video-command', input, command.id)); }));
             this.emit({ type: 'display', sessionId: input.sessionId, displayId: display.id, revision: display.revision });
+            // Notify host-scoped receivers without exposing unrelated source events.
+            for (const host of await this.store.list<DisplayRecord>('display', input.sessionId)) {
+                if (host.pictureInPicture?.sourceDisplayId === display.id && !host.held)
+                    this.emit({ type: 'update', sessionId: input.sessionId, displayId: host.id });
+            }
             return command;
         });
     }
@@ -2002,17 +2013,23 @@ export class KanvasService implements McpService {
         return error;
     }
     async execute(name: string, raw: unknown, principal: AuthPrincipal): Promise<unknown> {
-        if (principal.sessionAgentKeyId) return this.sessionAgentKeys.execute(name, raw, principal);
+        if (principal.sessionAgentKeyId) {
+            const result = name.startsWith('kanvas.decision.') ? await this.decisions.execute(name,principal,raw) : await this.sessionAgentKeys.execute(name, raw, principal);
+            const sessionId=principal.sessionAgentSessionId!;
+            return result && typeof result==='object' ? {...result,decisionOutcomes:await this.decisions.outcomes(principal,sessionId),decisionEscalations:await this.decisions.escalations(principal,sessionId)} : result;
+        }
+        if(name.startsWith('kanvas.decision.'))return this.decisionPiggyback(principal,raw,await this.decisions.execute(name,principal,raw));
         const result = await this.executeOperation(name, raw, principal);
         const definition = MCP_TOOLS.find(tool => tool.name === name);
-        if (!definition || definition.readOnly) return result;
+        if (!definition || definition.readOnly) return this.decisionPiggyback(principal,raw,result);
         const confirmed = await this.confirmPublication(result);
         // Revocation may occur during the bounded wait. Do not return fresh
         // display names or receipt metadata after the caller loses access.
         if (confirmed && typeof confirmed === 'object' && 'sessionId' in confirmed && typeof confirmed.sessionId === 'string' && 'delivery' in confirmed)
             await this.access(principal, confirmed.sessionId);
-        return confirmed;
+        return this.decisionPiggyback(principal,raw,confirmed);
     }
+    private async decisionPiggyback(p:AuthPrincipal,raw:unknown,result:unknown){const sessionId=(raw as {sessionId?:unknown})?.sessionId;if(!p.browserId&&typeof sessionId==='string'&&result&&typeof result==='object'&&!Array.isArray(result)){const items=await this.store.list<{id:string}>('decision-item',sessionId);if(items.length)return {...result,decisionOutcomes:await this.decisions.outcomes(p,sessionId),decisionEscalations:await this.decisions.escalations(p,sessionId)};}return result;}
     private async executeOperation(name: string, raw: unknown, principal: AuthPrincipal): Promise<unknown> {
         attribute(principal);
         const event = eventContext.getStore();
@@ -2386,6 +2403,7 @@ export class KanvasService implements McpService {
         return row ? (await this.store.get<UpdateRecord>('update', row.result_id)) : undefined;
     }
     async close(): Promise<void> {
+        await this.decisions.close();
         await this.experience.receiving.close();
         await this.friction.close();
         this.monitorStreams.close();

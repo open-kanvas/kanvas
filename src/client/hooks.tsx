@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { SessionEvent } from '../shared/types';
 import { api, ApiError, authGeneration, confirmAuth, errorMessage, sessionPath, setCsrfToken, type SessionDetail, type User } from './api';
 
-interface AuthState { user: User | null; loading: boolean; previouslyAuthenticated?: boolean; signoutReason?:string; error?: string | null; receiverDeviceId?:string; viewOnly?: boolean; captureOnly?: boolean; interactive?: boolean; sessionId?: string; displayId?: string; refresh: () => Promise<void>; logout: () => Promise<void> }
+interface AuthState { nativeDeviceId?:string;nativeViewOnly?:boolean; user: User | null; loading: boolean; previouslyAuthenticated?: boolean; signoutReason?:string; error?: string | null; receiverDeviceId?:string; viewOnly?: boolean; captureOnly?: boolean; interactive?: boolean; sessionId?: string; displayId?: string; refresh: () => Promise<void>; logout: () => Promise<void> }
 const AuthContext = createContext<AuthState>({ user: null, loading: true, refresh: async () => {}, logout: async () => {} });
 export const useAuth = () => useContext(AuthContext);
 const returningScreenKey = 'kanvas:authenticated-before';
@@ -19,7 +19,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
   const [previouslyAuthenticated, setPreviouslyAuthenticated] = useState(returningScreen);
-  const [scope, setScope] = useState<{ receiverDeviceId?:string; viewOnly?: boolean; captureOnly?: boolean; interactive?: boolean; sessionId?: string; displayId?: string }>({});
+  const [scope, setScope] = useState<{ nativeDeviceId?:string;nativeViewOnly?:boolean; receiverDeviceId?:string; viewOnly?: boolean; captureOnly?: boolean; interactive?: boolean; sessionId?: string; displayId?: string }>({});
   const [signoutReason,setSignoutReason]=useState<string>();
   const [authError, setAuthError] = useState<string | null>(null);
   const apply = useCallback((value:Awaited<ReturnType<typeof confirmAuth>>)=>{
@@ -27,7 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if(value.state){
       const state=value.state;setPreviouslyAuthenticated(true);setSignoutReason(undefined);
       try{sessionStorage.setItem(returningScreenKey,'true');}catch{/* Per-tab hint only. */}
-      setUser(state.user);setScope({receiverDeviceId:state.receiverDeviceId,viewOnly:state.viewOnly,captureOnly:state.captureOnly,interactive:state.interactive,sessionId:state.sessionId,displayId:state.displayId});setAuthError(null);
+      setUser(state.user);setScope({nativeDeviceId:state.nativeDeviceId,nativeViewOnly:state.nativeViewOnly,receiverDeviceId:state.receiverDeviceId,viewOnly:state.viewOnly,captureOnly:state.captureOnly,interactive:state.interactive,sessionId:state.sessionId,displayId:state.displayId});setAuthError(null);
     }else{setUser(null);setScope({});setAuthError(null);setSignoutReason(value.reason);}
     setLoading(false);
   },[]);
@@ -45,7 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return()=>{window.removeEventListener('kanvas:auth-confirmed',confirmed);window.removeEventListener('focus',resume);document.removeEventListener('visibilitychange',resume);};
   },[apply,refresh]);
   useEffect(()=>{
-    if(!user||scope.viewOnly||scope.captureOnly)return;
+    if(!user||scope.nativeViewOnly||scope.viewOnly||scope.captureOnly)return;
     let last=0,busy=false;
     const active=(event:Event)=>{
       if(!event.isTrusted||document.hidden||!document.hasFocus()||busy||Date.now()-last<5*60000)return;
@@ -54,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     const events=['pointerdown','keydown','touchstart'];for(const event of events)window.addEventListener(event,active,{passive:true});
     return()=>{for(const event of events)window.removeEventListener(event,active);};
-  },[user?.id,scope.viewOnly,scope.captureOnly]);
+  },[user?.id,scope.nativeViewOnly,scope.viewOnly,scope.captureOnly]);
   const logout = async () => {
     // Once auth clears, keep the old route behind a neutral boundary until root loads.
     // Keep the signed-in caller mounted while pending so failures retain its error UI.
@@ -78,7 +78,8 @@ function stableJson(value: unknown): string {
 export function sameConfig(a: unknown, b: unknown): boolean {
   return a === b || stableJson(a) === stableJson(b);
 }
-export function useSession(id: string | null, displayId?: string) {
+export function useSession(id: string | null, displayId?: string, remotePointer=false) {
+  const [pointerReceiver,setPointerReceiver]=useState('');
   const [epoch, setEpoch] = useState(0);
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -133,7 +134,7 @@ export function useSession(id: string | null, displayId?: string) {
         if (refreshAgain.current && !ended.current) { refreshAgain.current = false; void reload(); }
       }
     }
-  }, [id, displayId, epoch]);
+  }, [id, displayId, epoch, remotePointer]);
 
   useEffect(() => {
     generation.current += 1; inFlight.current = false; refreshAgain.current = false; ended.current = false; streamOpen.current = false;
@@ -148,8 +149,8 @@ export function useSession(id: string | null, displayId?: string) {
     };
     const connect = () => {
       if (disposed || ended.current || !navigator.onLine) return;
-      eventSource?.close(); streamOpen.current = false; setConnection('connecting');
-      const source = new EventSource(`${sessionPath(id)}/events${displayId ? `?displayId=${encodeURIComponent(displayId)}&tabId=${encodeURIComponent(viewerTabId())}` : ''}`, { withCredentials: true });
+      eventSource?.close(); streamOpen.current = false; setPointerReceiver(''); setConnection('connecting');
+      const source = new EventSource(`${sessionPath(id)}/events${remotePointer?'?remotePointer=true&':'?'}${displayId ? `displayId=${encodeURIComponent(displayId)}&tabId=${encodeURIComponent(viewerTabId())}` : ''}`, { withCredentials: true });
       eventSource = source;
       source.onopen = () => {
         diagnostic({event:'stream-open',sessionId:id,displayId});
@@ -178,6 +179,7 @@ export function useSession(id: string | null, displayId?: string) {
             return;
           }
           // Pointer marks have their own channel: nothing else in the window re-reads anything for a tap.
+          if(change.type==='remote-pointer'){window.dispatchEvent(new CustomEvent('kanvas:remote-pointer',{detail:change}));return;}
           if (change.type === 'pointing') { window.dispatchEvent(new CustomEvent('kanvas:pointing', { detail: { sessionId: change.sessionId, displayId: change.displayId } })); return; }
           window.dispatchEvent(new CustomEvent('kanvas:session-change', { detail: { sessionId: change.sessionId, displayId: change.displayId, type: change.type } }));
           // Overlay notifications and pointer marks change no session detail; the receiving window re-reads them itself.
@@ -188,6 +190,7 @@ export function useSession(id: string | null, displayId?: string) {
           refreshSoon();
         } catch { refreshSoon(); }
       });
+      source.addEventListener('pointer-receiver',event=>{try{setPointerReceiver(JSON.parse((event as MessageEvent<string>).data).receiverId);}catch{}});
       source.addEventListener('window-command',event=>{
         if(disposed||eventSource!==source||ended.current||!navigator.onLine)return;
         try{window.dispatchEvent(new CustomEvent('kanvas:window-command',{detail:JSON.parse((event as MessageEvent<string>).data)}));}catch{/* Invalid telemetry cannot target a window. */}
@@ -211,7 +214,7 @@ export function useSession(id: string | null, displayId?: string) {
     const onDeviceRegistered=()=>{if(displayId)connect();};
     // A window that is really closing says so, so its leave is announced promptly;
     // every other dropped stream is treated by the server as a reconnect in progress.
-    const onPageHide=(event:PageTransitionEvent)=>{if(displayId&&!event.persisted&&!disposed)void api(`${sessionPath(id)}/displays/${encodeURIComponent(displayId)}/leave`,{method:'POST',body:{tabId:viewerTabId()},keepalive:true}).catch(()=>{});};
+    const onPageHide=(event:PageTransitionEvent)=>{if(displayId&&!remotePointer&&!event.persisted&&!disposed)void api(`${sessionPath(id)}/displays/${encodeURIComponent(displayId)}/leave`,{method:'POST',body:{tabId:viewerTabId()},keepalive:true}).catch(()=>{});};
     window.addEventListener('pagehide',onPageHide);
     window.addEventListener('kanvas:device-registered',onDeviceRegistered);
     if (navigator.onLine) { connect(); void reload(); } else onOffline();
@@ -221,9 +224,9 @@ export function useSession(id: string | null, displayId?: string) {
       window.removeEventListener('offline', onOffline); window.removeEventListener('online', onOnline);
       window.removeEventListener('kanvas:device-registered',onDeviceRegistered);window.removeEventListener('pagehide',onPageHide);
     };
-  }, [id, displayId, reload]);
+  }, [id, displayId, reload, remotePointer]);
   const reconnect = () => { if (navigator.onLine) setEpoch(value => value + 1); else setConnection('offline'); };
-  return { detail, error, loading, connection, reload, reconnect };
+  return { detail, error, loading, connection, reload, reconnect, pointerReceiver };
 }
 
 export function useTask() {

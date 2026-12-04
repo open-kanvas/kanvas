@@ -1,3 +1,5 @@
+import {NativeHome} from "./NativeHome";
+import {NativeDevice} from "./NativeDevice";
 import {DevicePrivacyBoundary} from './DevicePrivacy';
 import {parseKioskRoute} from '../shared/satisfaction';
 import {SatisfactionKiosk,KioskUnavailable} from './SatisfactionKiosk';
@@ -14,6 +16,7 @@ import { EmailConfirmation, takeEmailFragment } from './EmailSignin';
 import { Overview } from './Overview';
 import { Welcome } from './Welcome';
 const initialEmailToken = typeof window === 'undefined' ? undefined : takeEmailFragment();
+const RemotePointer=lazy(()=>import('./pointing/RemotePointer').then(module=>({default:module.RemotePointer})));
 const Viewer = lazy(() => import('./Viewer').then(module => ({ default: module.Viewer })));
 const Workspace = lazy(() => import('./Workspace').then(module => ({ default: module.Workspace })));
 
@@ -43,8 +46,10 @@ function Router({ emailToken }: { emailToken?: string }) {
   if (invitation) return <Welcome key={invitation[1]} invitationId={invitation[1]} />;
   const sessionEntry=/^\/session\/([A-Za-z0-9_-]+)\/?$/.exec(window.location.pathname);
   if(sessionEntry)return <SessionEntry sessionId={sessionEntry[1]}/>;
-  if(viewer&&!auth.viewOnly)return <SessionEntry {...viewer}/>;
+  if(viewer&&!auth.viewOnly&&!auth.nativeViewOnly)return <SessionEntry {...viewer}/>;
   if (!auth.user) return <AuthScreen viewer={viewer} />;
+  const pointer=/^\/pointer\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_-]+)\/?$/.exec(window.location.pathname);
+  if(pointer&&!auth.captureOnly)return <RemotePointer sessionId={pointer[1]} displayId={pointer[2]}/>;
   if (auth.viewOnly && auth.sessionId && auth.displayId && (!viewer || viewer.sessionId !== auth.sessionId || viewer.displayId !== auth.displayId)) {
     window.location.replace(viewerPath(auth.sessionId, auth.displayId)); return <main className="app-loading"><span className="spinner" />Opening the approved display…</main>;
   }
@@ -54,7 +59,7 @@ function Router({ emailToken }: { emailToken?: string }) {
   // and installed apps use the live start page, /start.
   if(auth.viewOnly&&auth.sessionId&&!auth.displayId){window.location.replace(`/session/${encodeURIComponent(auth.sessionId)}`);return <main className="app-loading">Opening approved session…</main>;}
   if(window.location.pathname==='/console')return <Workspace/>;
-  if(window.location.pathname==='/')return <Overview/>;
+  if(window.location.pathname==='/')return auth.nativeViewOnly?<NativeHome/>:<Overview/>;
   if(['/start','/home'].includes(window.location.pathname)){window.location.replace('/');return <Overview/>;}
   if (window.location.pathname !== '/') return <main className="app-loading"><Wordmark /><h1>This page is not here.</h1><a href="/">Return to your workspace</a></main>;
   return <Workspace />;
@@ -70,4 +75,4 @@ function AccountBoundary({emailToken}:{emailToken?:string}) {
 export default function App() {
   const [emailToken,setEmailToken]=useState(initialEmailToken);
   useEffect(()=>{const changed=()=>{const token=takeEmailFragment();if(token)setEmailToken(token);};window.addEventListener('hashchange',changed);return()=>window.removeEventListener('hashchange',changed);},[]);
-  return <DevicePrivacyBoundary><AuthProvider>{!parseKioskRoute(window.location.pathname)&&<ReauthenticationPrompt/>}<Suspense fallback={<main className="app-loading"><Wordmark /><span className="spinner" /></main>}><AccountBoundary emailToken={emailToken}/></Suspense></AuthProvider></DevicePrivacyBoundary>; }
+  return <DevicePrivacyBoundary><AuthProvider><NativeDevice/>{!parseKioskRoute(window.location.pathname)&&<ReauthenticationPrompt/>}<Suspense fallback={<main className="app-loading"><Wordmark /><span className="spinner" /></main>}><AccountBoundary emailToken={emailToken}/></Suspense></AuthProvider></DevicePrivacyBoundary>; }

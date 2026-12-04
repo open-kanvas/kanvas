@@ -29,7 +29,7 @@ import {suggestedGuidanceTools} from '../suggested-guidance.js';
 import {venueTools} from '../venue.js';
 import {customTools} from '../custom-templates.js';
 import {mediaTools} from '../media-library.js';
-import {browserAuthTools} from '../browser-auth.js';
+import {browserAuthTools,appAuthTools} from '../browser-auth.js';
 import {inviteEmailTools} from '../invite-email.js';
 import {guidanceTools} from '../agent-guidance.js';
 import {diagnosticTools} from '../frontend-diagnostics.js';
@@ -94,7 +94,7 @@ const definitions: readonly Definition[] = [
   ...customTools,
   ...mediaTools,
   ...archiveOperations,
-  ...browserAuthTools,
+  ...browserAuthTools,...appAuthTools,
   ...inviteEmailTools,
   ...guidanceTools,
   ...suggestedGuidanceTools,

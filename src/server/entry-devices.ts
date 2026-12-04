@@ -11,12 +11,13 @@ import {hash,type AuthPrincipal} from './auth.js';
 import type {KanvasService} from './domain.js';
 import {AppError,id,now} from './store.js';
 
+const nativeAppSchema=z.object({name:z.string().trim().min(1).max(80),model:z.string().trim().max(100).optional(),platform:z.enum(['phone','tv'])}).strict();
 const identifier=z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 export const devicePresentSchema=z.object({deviceId:identifier.optional(),match:z.object({name:z.string().max(100).optional(),location:z.string().max(160).optional(),tag:z.string().max(80).optional()}).strict().optional(),sessionId:identifier,displayId:identifier,expectedVersion:z.number().int().nonnegative().optional(),requestId:identifier}).strict();
 export const deviceRenameSchema=z.object({deviceId:identifier.optional(),nativeDeviceId:identifier.optional(),bootEnabled:z.boolean().optional(),name:z.string().trim().min(1).max(100).optional(),location:z.string().trim().max(160).nullable().optional(),role:z.string().trim().max(160).nullable().optional(),tags:z.array(z.string().trim().min(1).max(80)).max(24).optional(),defaultSessionId:identifier.nullable().optional(),expectedVersion:z.number().int().nonnegative().optional()}).strict().refine(a=>Boolean(a.deviceId)!==Boolean(a.nativeDeviceId),"Choose exactly one browser device or native installation");
 interface Entry {id:string;sessionId:string;displayId:string}
 export interface DeviceCommand {id:string;sessionId:string;displayId:string;issuedAt:string;expiresAt:number;status:'pending'|'applied';appliedAt?:string;renderedRevision?:number;windowIds?:string[]}
-export interface Device {id:string;ownerId:string;installation:string;browserId:string;name:string;location?:string;role?:string;tags?:string[];defaultSessionId?:string;context:ReturnType<typeof browserContext>;homeSessionId?:string;homeDisplayId?:string;version:number;createdAt:string;lastSeenAt:string;sessionId?:string;displayId?:string;renderedRevision?:number;command?:DeviceCommand}
+export interface Device {id:string;ownerId:string;installation:string;browserId:string;name:string;location?:string;role?:string;tags?:string[];defaultSessionId?:string;context:ReturnType<typeof browserContext>;nativeApp?:{name:string;model?:string;platform:'phone'|'tv'};homeSessionId?:string;homeDisplayId?:string;version:number;createdAt:string;lastSeenAt:string;sessionId?:string;displayId?:string;renderedRevision?:number;command?:DeviceCommand}
 interface Connected {principal:AuthPrincipal;count:number;lastSeenAt:string}
 
 /** A device ID is an address, never authority. Browser sessions bind receivers;
@@ -63,14 +64,14 @@ export class EntryDevices {
     private async public(d: Device) {
         const command = d.command ? { ...d.command, status: (await this.windows.commandSuperseded(d.command)) ? 'superseded' : d.command.status === 'pending' && d.command.expiresAt <= Date.now() ? 'expired' : d.command.status } : undefined;
         const windows = (await this.windows.listForDevice(d));
-        return { locked: await this.service.privacy.locked(d.id), id: d.id, name: d.name, location: d.location, role: d.role, tags: d.tags, defaultSessionId: d.defaultSessionId, version: d.version, context: d.context, windows, connected: (await this.online(d)), lastSeenAt: d.lastSeenAt, ...(!windows.some(w => !w.current || w.current.sessionId !== d.sessionId || w.current.displayId !== d.displayId) && d.sessionId && d.displayId ? { current: this.target(d.sessionId, d.displayId), renderedRevision: d.renderedRevision } : {}), home: {viewerUrl: this.service.publicUrl + '/'}, command };
+        return { locked: await this.service.privacy.locked(d.id), id: d.id, name: d.name, location: d.location, role: d.role, tags: d.tags, defaultSessionId: d.defaultSessionId, version: d.version, context: d.context, nativeApp:d.nativeApp, windows, connected: (await this.online(d)), lastSeenAt: d.lastSeenAt, ...(!windows.some(w => !w.current || w.current.sessionId !== d.sessionId || w.current.displayId !== d.displayId) && d.sessionId && d.displayId ? { current: this.target(d.sessionId, d.displayId), renderedRevision: d.renderedRevision } : {}), home: {viewerUrl: this.service.publicUrl + '/'}, command };
     }
     async register(p: AuthPrincipal, raw: unknown, userAgent: string) {
         return this.service.store.atomic(async () => {
             (await this.account(p, true));
             if (!p.browserId)
                 throw new AppError('FORBIDDEN', 'Register from a signed-in browser.', 403);
-            const a = z.object({ installationId: identifier, name: z.string().trim().min(1).max(100).optional(), provisionHome: z.boolean().default(true) }).strict().parse(raw), installation = hash(`${p.userId}:${a.installationId}`), prior = (await this.service.store.list<Device>('registered-device')).find(d => d.ownerId === p.userId && d.installation === installation);
+            const a = z.object({ installationId: identifier, nativeApp:nativeAppSchema.optional(), name: z.string().trim().min(1).max(100).optional(), provisionHome: z.boolean().default(true) }).strict().parse(raw), installation = hash(`${p.userId}:${a.installationId}`), prior = (await this.service.store.list<Device>('registered-device')).find(d => d.ownerId === p.userId && d.installation === installation);
             if (prior) {
                 const rebound = prior.browserId !== p.browserId;
                 if (rebound) {
@@ -78,6 +79,7 @@ export class EntryDevices {
                     prior.command = undefined;
                     prior.version++;
                 }
+                if(a.nativeApp){prior.nativeApp=a.nativeApp;prior.context={...prior.context,device:a.nativeApp.model||a.nativeApp.name,browser:a.nativeApp.name};}
                 prior.lastSeenAt = now();
                 (await this.service.store.put('registered-device', prior));
                 if (rebound)
@@ -88,8 +90,8 @@ export class EntryDevices {
             if (owned.length >= 48)
                 throw new AppError('LIMIT_REACHED', 'This account has reached its 48-device limit.', 429);
             return (await this.service.store.transaction(async () => {
-                const context = browserContext(userAgent), stamp = now();
-                const d: Device = { id: id(), ownerId: p.userId, installation, browserId: p.browserId!, name: a.name ?? `${context.device} · ${context.browser}`, context, version: 0, createdAt: stamp, lastSeenAt: stamp };
+                const base=browserContext(userAgent),context=a.nativeApp?{...base,device:a.nativeApp.model||a.nativeApp.name,browser:a.nativeApp.name}:base, stamp = now();
+                const d: Device = { id: id(), ownerId: p.userId, installation, browserId: p.browserId!, nativeApp:a.nativeApp,name: a.name ?? `${context.device} · ${context.browser}`, context, version: 0, createdAt: stamp, lastSeenAt: stamp };
                 // Idle account windows must be connectable even at the session quota.
                 // Home is root; never provision an account-entry session.
                 await this.service.store.put('registered-device', d);
@@ -113,7 +115,7 @@ export class EntryDevices {
             return {viewerUrl: this.service.publicUrl + '/'};
         }));
     }
-    async list(p: AuthPrincipal) { (await this.account(p)); return { nativeInstallations:(await this.service.store.list<NativeDevice>("native-device")).filter(d=>d.ownerId===p.userId&&!d.revokedAt&&d.expiresAt>Date.now()).map(d=>({nativeDeviceId:d.id,name:d.name,type:d.type,bootEnabled:d.bootEnabled,expiresAt:d.expiresAt,scope:d.screenOnly?'durable-screen':d.sessionId?'paired-display':'owner-view',sessionId:d.sessionId,displayId:d.displayId,targetVersion:d.targetVersion})), devices: (await asyncMap((await this.service.store.list<Device>('registered-device')).filter(d => d.ownerId === p.userId), async (d) => (await this.public(d)))), note: 'Connected means an authenticated receiver stream is open. Pending targeting is not a painted-display acknowledgement.' }; }
+    async list(p: AuthPrincipal) { (await this.account(p)); return { nativeInstallations:(await asyncFilter((await this.service.store.list<NativeDevice>("native-device")).filter(d=>d.ownerId===p.userId),async d=>{try{await currentNative(this.service.auth,d.id);return true;}catch{return false;}})).map(d=>({nativeDeviceId:d.id,name:d.name,type:d.type,bootEnabled:d.bootEnabled,expiresAt:d.expiresAt,scope:d.browserId?'account-sign-in':'legacy-disabled',model:d.model,sessionId:d.sessionId,displayId:d.displayId,targetVersion:d.targetVersion})), devices: (await asyncMap((await this.service.store.list<Device>('registered-device')).filter(d => d.ownerId === p.userId), async (d) => (await this.public(d)))), note: 'Connected means an authenticated receiver stream is open. Pending targeting is not a painted-display acknowledgement.' }; }
     async rename(p: AuthPrincipal, raw: {nativeDeviceId:string;bootEnabled:boolean}):Promise<{nativeDeviceId:string;bootEnabled:boolean;note:string}>;
     async rename(p: AuthPrincipal, raw: unknown):Promise<Awaited<ReturnType<EntryDevices["public"]>>>;
     async rename(p: AuthPrincipal, raw: unknown) {
@@ -261,7 +263,7 @@ export class EntryDevices {
 
 export function mountEntryDevices(app:Express,devices:EntryDevices,browser:(req:Request)=>Promise<Awaited<AuthPrincipal>>){
   app.post('/api/devices/register',async (req,res)=>{
-    const {windowId,clientVersion,...raw}=z.object({installationId:identifier,name:z.string().optional(),windowId:identifier.optional(),clientVersion:z.string().regex(/^\d{1,3}\.\d{1,3}\.\d{1,3}$/).optional(),provisionHome:z.boolean().optional()}).strict().parse(req.body),p=(await browser(req));
+    const {windowId,clientVersion,...raw}=z.object({installationId:identifier,nativeApp:nativeAppSchema.optional(),name:z.string().optional(),windowId:identifier.optional(),clientVersion:z.string().regex(/^\d{1,3}\.\d{1,3}\.\d{1,3}$/).optional(),provisionHome:z.boolean().optional()}).strict().parse(req.body),p=(await browser(req));
     const device=(await devices.register(p,raw,req.get('user-agent')??''));
     await devices.service.privacy.bind(req,res,device.id);
     res.json({data:{...device,...(windowId?{window:(await devices.windows.register(p,device.id,windowId,clientVersion))}:{})}});

@@ -145,3 +145,47 @@ it('enforces browser owner TV settings and rejects scoped or other-account setti
  success(await owner.request('PATCH',path,{bootEnabled:true}));expect(success(await invoke(tv,'settings')).bootEnabled).toBe(true);
  denied(await other.request('PATCH',path,{bootEnabled:false}));denied(await owner.request('PATCH',path,{bootEnabled:false},{csrf:null}));expect((await owner.request('PATCH','/api/native/devices/'+phone.deviceId+'/settings',{bootEnabled:true})).status).toBe(403);
 });
+
+async function temporaryScreen(){
+ const owner=await h.account(),session=await owner.session(),display=await owner.display(session.id),screen=h.browser();
+ const b=await h.runtime.auth.issueBrowser(owner.user!.id,{cookie:(name:string,value:string)=>screen.cookies.set(name,value)} as any,{scopedSessionId:session.id,scopedDisplayId:display.id,pairingId:'temporary-screen'});screen.csrf=b.csrf;
+ const pair={id:'temporary-screen',ownerId:owner.user!.id,sessionId:session.id,displayId:display.id,browserSessionId:b.id,status:'approved',grantExpiresAt:Date.now()+3600000};await h.runtime.store.put('pairing',pair);
+ const source=await enroll(screen,'tv');return {owner,session,display,screen,b,pair,source};
+}
+it('creates a separately consented durable screen grant without owner cookies or upgrading the temporary grant',async()=>{
+ h=await startHarness();const {owner,session,display,screen,pair,source}=await temporaryScreen(),other=await h.account();const path='/api/native/devices/'+source.deviceId+'/authorize-screen';
+ denied(await screen.request('POST',path,{confirm:true}));denied(await other.request('POST',path,{confirm:true}));denied(await owner.request('POST',path,{confirm:true},{csrf:null}));expect((await owner.request('POST',path,{confirm:false})).status).toBe(400);
+ const approved=success(await owner.request<any>('POST',path,{confirm:true}));expect(approved).toMatchObject({scope:'durable-screen',sessionId:session.id,displayId:display.id,targetVersion:0});expect(approved.deviceId).not.toBe(source.deviceId);
+ expect((await h.runtime.store.get<NativeDevice>('native-device',source.deviceId))?.pairingId).toBe(pair.id);expect((await h.runtime.store.get<NativeDevice>('native-device',approved.deviceId))?.pairingId).toBeUndefined();
+ expect(success(await invoke(source,'settings')).replacementDeviceId).toBe(approved.deviceId);expect((await owner.request('POST',path,{confirm:true})).status).toBe(409);
+ const durable={...source,deviceId:approved.deviceId},viewer=h.browser();success(await viewer.request('POST','/api/native/prove',await proof(durable,'bootstrap')));expect(viewer.cookies.has('kanvas')).toBe(false);expect(success(await viewer.request('GET','/api/auth/me'))).toMatchObject({viewOnly:true,nativeViewOnly:true,sessionId:session.id});
+ pair.status='revoked';pair.grantExpiresAt=Date.now()-1;await h.runtime.store.put('pairing',pair);await expect(proof(source,'settings')).rejects.toThrow();expect((await viewer.detail(session.id)).displays.map(d=>d.id)).toEqual([display.id]);
+ expect(success(await viewer.request<any[]>('GET','/api/sessions')).map(s=>s.id)).toEqual([session.id]);denied(await viewer.request('GET','/api/native/devices'),[401]);denied(await invoke(durable,'action',{token:'invalid',outcome:'approved'}));denied(await invoke(durable,'share',{}));denied(await invoke(durable,'register-push',{token:'registration-token-1234567890'}));
+ const ownerBrowser=(await h.runtime.store.get<BrowserSession>('browser',hash(owner.cookies.get('kanvas')!)))!;ownerBrowser.expiresAt=Date.now()-1;await h.runtime.store.put('browser',ownerBrowser);expect(success(await invoke(durable,'settings')).scope).toBe('durable-screen');
+});
+it('retargets only the owner-selected display with stable native identity and CAS; invalidates retained stream authority',async()=>{
+ h=await startHarness();const {owner,session,display,source}=await temporaryScreen();const approved=success(await owner.request<any>('POST','/api/native/devices/'+source.deviceId+'/authorize-screen',{confirm:true})),d={...source,deviceId:approved.deviceId},viewer=h.browser();success(await viewer.request('POST','/api/native/prove',await proof(d,'bootstrap')));
+ const next=await owner.display(session.id),path='/api/native/devices/'+d.deviceId+'/target',target={sessionId:session.id,displayId:next.id,expectedVersion:0,confirm:true};
+ const principal={userId:owner.user!.id,nativeDeviceId:d.deviceId,nativeTargetVersion:0,nativeViewOnly:true,nativeViewExpiresAt:Date.now()+60000};await h.runtime.auth.assertCurrent(principal,'read',session.id);
+ const controller=new AbortController(),stream=await viewer.raw('/api/sessions/'+session.id+'/events?displayId='+display.id+'&tabId=durable',{},{signal:controller.signal});expect(stream.status).toBe(200);const reader=stream.body!.getReader();await reader.read();
+ denied(await owner.request('PATCH',path,target,{csrf:null}));const other=await h.account(),foreign=await other.session(),fd=await other.display(foreign.id);denied(await owner.request('PATCH',path,{...target,sessionId:foreign.id,displayId:fd.id}));
+ const changed=success(await owner.request<any>('PATCH',path,target));expect(changed).toMatchObject({deviceId:d.deviceId,targetVersion:1,expiresAt:approved.expiresAt,displayId:next.id});expect((await owner.request('PATCH',path,target)).status).toBe(409);
+ await expect(h.runtime.auth.assertCurrent(principal,'read',session.id)).rejects.toMatchObject({code:'NATIVE_TARGET_CHANGED'});
+ let ended=false;for(let i=0;i<5;i++){if((await reader.read()).done){ended=true;break;}}expect(ended).toBe(true);controller.abort();
+ expect((await viewer.detail(session.id)).displays.map(d=>d.id)).toEqual([next.id]);denied(await viewer.request('GET','/api/sessions/'+session.id+'/displays/'+display.id));expect(success(await invoke(d,'bootstrap')).route).toBe('/view/'+session.id+'/'+next.id);
+ success(await viewer.request('POST','/api/native/prove',await proof(d,'bootstrap')));const otherSession=await owner.session(),otherDisplay=await owner.display(otherSession.id);success(await owner.request('PATCH',path,{sessionId:otherSession.id,displayId:otherDisplay.id,expectedVersion:1,confirm:true}));denied(await viewer.request('GET','/api/sessions/'+session.id));expect((await viewer.detail(otherSession.id)).session.id).toBe(otherSession.id);
+ success(await owner.request('DELETE','/api/native/devices/'+d.deviceId));denied(await owner.request('PATCH',path,{...target,expectedVersion:2}),[401]);expect((await viewer.request('GET','/api/auth/me')).status).toBe(401);await expect(proof(d,'settings')).rejects.toThrow();
+});
+it('rechecks current durable target ownership, lifecycle, existence and grant expiry; owner can recover an invalid old target',async()=>{
+ h=await startHarness();const {owner,session,source}=await temporaryScreen(),approved=success(await owner.request<any>('POST','/api/native/devices/'+source.deviceId+'/authorize-screen',{confirm:true})),d={...source,deviceId:approved.deviceId};
+ const stored=await h.runtime.store.get<any>('session',session.id);stored.endedAt=new Date().toISOString();await h.runtime.store.put('session',stored);await expect(proof(d,'settings')).rejects.toThrow();
+ const next=await owner.session(),display=await owner.display(next.id);success(await owner.request('PATCH','/api/native/devices/'+d.deviceId+'/target',{sessionId:next.id,displayId:display.id,expectedVersion:0,confirm:true}));expect(success(await invoke(d,'settings')).deviceId).toBe(d.deviceId);
+ const target=await h.runtime.store.get<any>('session',next.id);target.ownerId=(await h.account()).user!.id;await h.runtime.store.put('session',target);await expect(proof(d,'settings')).rejects.toThrow();target.ownerId=owner.user!.id;await h.runtime.store.put('session',target);
+ await h.runtime.store.delete('display',display.id);await expect(proof(d,'settings')).rejects.toThrow();
+ const grant=(await h.runtime.store.get<NativeDevice>('native-device',d.deviceId))!;grant.expiresAt=Date.now()-1;await h.runtime.store.put('native-device',grant);denied(await owner.request('PATCH','/api/native/devices/'+d.deviceId+'/target',{sessionId:session.id,displayId:'missing',expectedVersion:1,confirm:true}),[401]);
+});
+it('requires fresh owner consent and bounds signed replacement discovery to ten minutes',async()=>{
+ h=await startHarness();const {owner,source}=await temporaryScreen(),path='/api/native/devices/'+source.deviceId+'/authorize-screen';
+ const b=(await h.runtime.store.get<BrowserSession>('browser',hash(owner.cookies.get('kanvas')!)))!,original=b.authenticatedAt;b.authenticatedAt=Date.now()-86400000;await h.runtime.store.put('browser',b);expect((await owner.request('POST',path,{confirm:true})).status).toBe(403);b.authenticatedAt=original;await h.runtime.store.put('browser',b);
+ success(await owner.request('POST',path,{confirm:true}));const claim=await h.runtime.store.get<any>('native-screen-claim',source.deviceId);claim.expiresAt=Date.now()-1;await h.runtime.store.put('native-screen-claim',claim);expect(success(await invoke(source,'settings')).replacementDeviceId).toBeUndefined();
+});

@@ -24,3 +24,23 @@ it('delivers canonical decision items and native signed actions with human attri
  const p=nativePrincipal(await h.runtime.native.current(d.deviceId));await expect(s.decisions.configure(p,{settings:{agentsMayAnswer:true}})).rejects.toThrow();await expect(s.decisions.policy(p,{name:'Forbidden',rules:'No',settings:{}})).rejects.toThrow();await expect(s.decisions.removePolicy(p,'anything')).rejects.toThrow();
  await h.runtime.native.revoke(ownerP.userId,d.deviceId);await expect(s.decisions.answer(p,{sessionId:session.id,itemId:second.id,requestId:'revoked',expectedRevision:0,outcome:'approved'})).rejects.toThrow();
 });
+
+it('rechecks canonical privacy and authority between native targets without holding the network lock',async()=>{
+ const delivered:NativeEnvelope[]=[];let release:()=>void=()=>{},blocked=false;
+ h=await startHarness({nativeOptions:{transport:{send:async(_token,payload)=>{delivered.push(payload);if(blocked&&delivered.length===1)await new Promise<void>(resolve=>{release=resolve;});return {id:'mock'};}}}});
+ const owner=await h.account(),session=await owner.session();await owner.display(session.id);const s=h.runtime.service,p={userId:owner.user!.id,browserId:hash(owner.cookies.get('kanvas')!)};
+ for(let i=0;i<2;i++){const key=generateKeyPairSync('ec',{namedCurve:'prime256v1'}),d=success(await owner.request<any>('POST','/api/native/enroll',{publicKey:key.publicKey.export({type:'spki',format:'der'}).toString('base64'),type:'phone',name:'Phone '+i,confirm:true}));const payload={token:'dispatch-native-registration-'+i},purpose='register-push',digest=hash(JSON.stringify(payload)),c=success(await h.browser().request<any>('GET','/api/native/challenge?'+new URLSearchParams({deviceId:d.deviceId,purpose,digest})));success(await h.browser().request<any>('POST','/api/native/prove',{deviceId:d.deviceId,challengeId:c.challengeId,purpose,payload,signature:sign('sha256',Buffer.from(nativeSigningText({id:c.challengeId,nonce:c.nonce,purpose,digest})),key.privateKey).toString('base64')}));}
+ await s.decisions.configure(p,{settings:{quietStart:0,quietEnd:0,delivery:{quiet:'list',normal:'push',urgent:'push'},notificationContent:true}});
+ const key=await s.sessionAgentKeys.create(p,{sessionId:session.id,name:'Agent',lifetimeSeconds:600,requestId:randomUUID()}),agent=await s.auth.authorize({get:()=> 'Bearer '+key.secret} as any);
+ s.decisions.setNativeDelivery(async()=>{});
+ const create=async()=>s.decisions.create(agent,{sessionId:session.id,requestId:randomUUID(),kind:'decision',title:'Review',notification:{title:'Explicit',body:'Private content'}});
+ const first=(await create()).item;blocked=true;const sending=deliverNativeDecision(h.runtime.native,first);await expect.poll(()=>delivered.length).toBe(1);
+ try{await s.decisions.configure(p,{settings:{notificationContent:false}});}finally{release();}
+ await sending;expect(delivered).toHaveLength(2);expect(delivered[0].contentAllowed).toBe(true);expect(delivered[1]).toMatchObject({contentAllowed:false,title:'Kanvas needs you'});
+ expect((await s.decisions.configuration(p)).settings).toMatchObject({quietStart:0,quietEnd:0,delivery:{quiet:'list',normal:'push',urgent:'push'}});
+ delivered.length=0;blocked=true;const second=(await create()).item,sending2=deliverNativeDecision(h.runtime.native,second);await expect.poll(()=>delivered.length).toBe(1);
+ try{await s.decisions.answer(p,{sessionId:session.id,itemId:second.id,requestId:randomUUID(),expectedRevision:0,outcome:'denied'});}finally{release();}
+ await sending2;expect(delivered).toHaveLength(1);
+ blocked=false;delivered.length=0;const third=(await create()).item;await s.decisions.configure(p,{settings:{delivery:{normal:'list'}}});await deliverNativeDecision(h.runtime.native,third);expect(delivered).toHaveLength(0);
+ await s.decisions.configure(p,{settings:{delivery:{normal:'push'}}});const fourth=(await create()).item;const hour=new Date().getUTCHours();await s.decisions.configure(p,{settings:{quietStart:hour,quietEnd:(hour+1)%24}});await deliverNativeDecision(h.runtime.native,fourth);expect(delivered).toHaveLength(0);
+});

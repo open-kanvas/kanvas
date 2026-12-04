@@ -35,16 +35,30 @@
 
 .overview-miniature{height:140px;display:flex;overflow:hidden;position:relative;background:var(--surface)}.overview-miniature>.display-grid-frame{width:100%;height:100%}.overview-static-preview{margin:auto;padding:12px;text-align:center;display:grid;gap:8px;font-size:12px}.overview-session .overview-miniature .render-surface{font-size:initial}
 
-/* Density is layout, not a replacement for the person's explicit window zoom. */
+/* Uniform root cards: content never determines track size. Explicit zoom is untouched. */
 .account-overview{padding:16px clamp(12px,2vw,28px)}
 .account-overview>header{margin-bottom:16px}
-.overview-sessions{max-width:none;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}
-.overview-session{position:relative;gap:10px;padding:10px 10px 38px;border-radius:10px}
-.overview-session h2{font-size:16px;margin-bottom:5px}
-.overview-session header p{margin:2px 0;line-height:1.35}
-.overview-session>.overview-sharing{position:absolute;right:10px;bottom:8px;margin:0;font-size:12px;line-height:1.4}
-.overview-miniature{height:90px}
-.overview-displays{gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(90px,100%),1fr))}
-.overview-display-name{padding:4px 6px}
-.overview-no-display{min-height:90px}
-@media(max-width:560px){.overview-sessions{grid-template-columns:1fr}.overview-session{grid-template-columns:minmax(0,38%) minmax(0,1fr)}}
+.overview-sessions{max-width:1800px;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;align-items:stretch}
+.overview-session,.overview-session:has(.overview-displays>li:nth-child(2)){position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:8.9rem 7.5rem 2rem;gap:.5rem;padding:.75rem;border-radius:10px;min-width:0}
+.overview-session>header,.overview-session:has(.overview-displays>li:nth-child(2))>header{grid-column:1;grid-row:1;align-self:stretch;min-width:0;overflow:hidden}
+.overview-session h2{font-size:1.05rem;line-height:1.3;height:4.095rem;margin:0 0 .3rem}
+.overview-session h2 a{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.overview-session header p{font-size:.75rem;line-height:1.4;margin:.15rem 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.overview-display-slot{grid-column:1;grid-row:2;min-width:0;min-height:0}
+.overview-session .overview-displays{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:7.5rem;gap:.4rem;height:100%}
+.overview-displays li{min-width:0;min-height:0}
+.overview-displays a{height:100%;display:flex;flex-direction:column}
+.overview-session .overview-miniature{height:auto;flex:1;min-height:0}
+.overview-display-name{font-size:.7rem;padding:.25rem;gap:.2rem;flex:none;line-height:1.4;min-width:0}
+.overview-display-name>span:first-child{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.overview-no-display{box-sizing:border-box;min-height:0;height:100%;font-size:.8rem}
+.overview-card-actions{grid-row:3;display:flex;align-items:center;gap:.65rem;min-width:0;padding-right:5.6rem;font-size:.75rem}
+.overview-details-toggle{font:inherit;color:inherit;border:0;background:transparent;text-decoration:underline;padding:.35rem 0;cursor:pointer}
+.overview-more-displays{white-space:nowrap}
+.overview-session>.overview-sharing{position:absolute;right:.75rem;bottom:.85rem;margin:0;font-size:.75rem;line-height:1.4}
+.overview-card-details{position:absolute;z-index:5;inset:.5rem;overflow:auto;overscroll-behavior:contain;padding:1rem;background:var(--surface,#f5f5f5);color:var(--text,#323232);border:2px solid var(--accent,#9690ff);border-radius:8px;font-size:.875rem;overflow-wrap:anywhere;box-shadow:0 8px 24px #0003}
+.overview-card-details h3{font-size:1rem;margin:0 0 .5rem}.overview-card-details p{margin:.5rem 0}.overview-card-details ul{padding-left:1.25rem}.overview-card-details a{display:inline-block;padding:.25rem 0}.overview-card-details button{display:block;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:.5rem;margin-top:.5rem}
+.account-overview button:focus-visible{outline:2px solid var(--text,#323232);outline-offset:3px}
+/* Small TV CSS viewports retain density without six skinny monitor columns. */
+@media(min-width:761px) and (max-height:500px){.overview-sessions{grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr))}.overview-session,.overview-session:has(.overview-displays>li:nth-child(2)){grid-template-rows:7.5rem 4.8rem 1.8rem;gap:.35rem;padding:.6rem}.overview-session h2{font-size:.95rem;height:3.705rem}.overview-session header p{font-size:.68rem;margin:.05rem 0}.overview-session .overview-displays{grid-template-rows:4.8rem}.overview-card-actions{gap:.4rem}.overview-session>.overview-sharing{right:.6rem;bottom:.7rem}}
+@media(max-width:560px){.overview-sessions{grid-template-columns:minmax(0,1fr)}}

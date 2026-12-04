@@ -1,4 +1,4 @@
-export interface NativeCapabilities {version:1;platform:"phone"|"tv";origin:string;publicKey:string;deviceId:string;pushConfigured:boolean;bootEnabled:boolean;bootAsked:boolean;shareError?:string}
+export interface NativeCapabilities {version:1;platform:"phone"|"tv";origin:string;publicKey:string;deviceId:string;installationId:string;model:string;appName:string;pushConfigured:boolean;bootEnabled:boolean;bootAsked:boolean;shareError?:string}
 type Bridge={postMessage:(data:string)=>void;onmessage:((event:{data:string})=>void)|null};
 declare global {interface Window {KanvasNative?:Bridge}}
 const pending=new Map<string,{resolve:(value:unknown)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>}>();
@@ -14,9 +14,9 @@ export function installTvNavigation(){
  document.documentElement.dataset.nativeTv="true";
  const key=(event:KeyboardEvent)=>{
   if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.target instanceof HTMLInputElement||event.target instanceof HTMLTextAreaElement||event.target instanceof HTMLSelectElement)return;
-  if(event.key==="Escape"||event.key==="BrowserBack"){if(location.pathname!=="/"){event.preventDefault();location.assign("/");}return;}
+  if(event.key==="Escape"||event.key==="BrowserBack"){if(document.querySelector("dialog[open]"))return;if(location.pathname!=="/"){event.preventDefault();location.assign("/");}return;}
   if(!["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key))return;
-  const modal=document.querySelector<HTMLElement>(".native-panel[open]");
+  const modal=document.querySelector<HTMLElement>("dialog[open]");
   if(location.pathname!=="/"&&!modal)return;
   const scope=modal??document;
   const candidates=Array.from(scope.querySelectorAll<HTMLElement>("a[href],button:not(:disabled),summary,input:not(:disabled),select:not(:disabled)")).filter(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0&&!e.closest("[inert]"));
@@ -27,4 +27,18 @@ export function installTvNavigation(){
   if(next){event.preventDefault();next.e.focus();next.e.scrollIntoView({block:"nearest",inline:"nearest"});}
  };
  window.addEventListener("keydown",key);return()=>{window.removeEventListener("keydown",key);delete document.documentElement.dataset.nativeTv;};
+}
+
+let capabilities:Promise<NativeCapabilities|undefined>|undefined;
+/** Identification only. Cookies and CSRF remain the sole browser authority. */
+export function getNativeCapabilities():Promise<NativeCapabilities|undefined>{
+ if(!window.KanvasNative||window.top!==window)return Promise.resolve(undefined);
+ return capabilities??=nativeCall<NativeCapabilities>('capabilities').then(value=>{
+  if(value.version!==1||value.origin!==location.origin||!['phone','tv'].includes(value.platform)||!value.publicKey||!/^[A-Za-z0-9_-]{1,100}$/.test(value.installationId)||typeof value.appName!=='string'||!value.appName.trim()||value.appName.length>80||typeof value.model!=='string'||value.model.length>100)throw new Error('Update the Kanvas app to connect native features.');
+  return value;
+ }).catch(error=>{capabilities=undefined;throw error;});
+}
+export async function nativeRegistration(){
+ const value=await getNativeCapabilities();
+ return value?{installationId:value.installationId,nativeApp:{name:value.appName,model:value.model,platform:value.platform}}:undefined;
 }

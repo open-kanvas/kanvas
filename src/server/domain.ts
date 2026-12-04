@@ -47,6 +47,7 @@ import {devicesViewDataSchema} from '../shared/devices-view.js';
 import {asyncEvery,asyncFlatMap,asyncMap} from './async-collections.js';
 import {livePushSchema} from '../shared/monitoring.js';
 import {Pointing} from './pointing.js';
+import {RemotePointing} from './remote-pointing.js';
 import {scoreboardDataSchema} from '../shared/event-views.js';
 import {Autoplay} from './autoplay.js';
 import {ToolLog} from './tool-log.js';
@@ -164,6 +165,7 @@ export class KanvasService implements McpService {
     async customTemplateCatalog(p: AuthPrincipal) { if(p.sessionAgentKeyId)return []; return this.customTemplates.catalog(p); }
     readonly autoplay: Autoplay;
     readonly pointing: Pointing;
+    readonly remotePointing: RemotePointing;
     readonly toolLog: ToolLog;
     readonly accounts: Accounts;
     readonly topology: Topology;
@@ -209,6 +211,7 @@ export class KanvasService implements McpService {
         this.board = new MessageBoard(this);
         this.pickers = new Pickers(this);
         this.pointing = new Pointing(this);
+        this.remotePointing = new RemotePointing(this);
         this.toolLog = new ToolLog(this);
         this.autoplay = new Autoplay(this);
         this.accounts = new Accounts(this);
@@ -377,7 +380,7 @@ export class KanvasService implements McpService {
     }
     subscribe(principal: AuthPrincipal, listener: (event: SessionEvent) => void): () => void {
         return this.onEvent(async (event) => {
-            if (event.type === 'identify' || event.type === 'pointing')
+            if (event.type === 'identify' || event.type === 'pointing' || event.type === 'remote-pointer')
                 return;
             try {
                 if(principal.sessionAgentKeyId)await this.auth.assertCurrent(principal,'read',event.sessionId);else await this.access(principal,event.sessionId);

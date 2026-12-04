@@ -23,7 +23,7 @@ export type PointingTarget=z.infer<typeof pointingTargetSchema>;
 export interface SharedPointer {id:string;name:string;revision:number;anchor:PointingAnchor;point?:{x:number;y:number};pinned:boolean;createdAt:string;expiresAt:number;color:string}
 export interface PointingState {canConfigure?:boolean;enabled:boolean;tools?:boolean;revision:number;canPoint:boolean;canPointScope?:'calling-principal';eligibilityReason?:'disabled'|'agent-read-only'|'capture-only'|'view-only'|'eligible';pointers:SharedPointer[];/** Server clock in epoch ms, so a browser with a wrong clock still fades marks on time. */serverNow?:number}
 /** One pointing gesture as an agent receives it with its next response. */
-export interface PointingEvent {seq:number;at:string;sessionId:string;displayId:string;display:string;by:string;pinned:boolean;revision:number;template?:string;title?:string;anchor:PointingAnchor;point?:{x:number;y:number};target?:PointingTarget;summary:string}
+export interface PointingEvent {resolvedBy?:string;seq:number;at:string;sessionId:string;displayId:string;display:string;by:string;pinned:boolean;revision:number;template?:string;title?:string;anchor:PointingAnchor;point?:{x:number;y:number};target?:PointingTarget;summary:string}
 /** Stable semantic text fingerprint, not a credential or security primitive. */
 export function pointingTextKey(text:string){let h=2166136261;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,16777619);}return(h>>>0).toString(16).padStart(8,'0');}
 /** One plain sentence for the agent; built from recorded fields only. */

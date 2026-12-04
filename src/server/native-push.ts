@@ -48,6 +48,7 @@ export class NativePush {
      if(grants.filter(g=>g.deviceId===d.id&&g.expiresAt>Date.now()).length>=100)throw new AppError('LIMIT_REACHED','Too many pending native actions.',429);
      const token=opaque();await this.devices.store.put('native-action',{id:hash(token),deviceId:d.id,ownerId:d.ownerId,sessionId:n.sessionId,itemId:n.itemId,revision:n.revision,expiresAt:envelope.expiresAt,actions:envelope.actions.map(a=>a.action)});envelope.actionToken=token;
     }else envelope.actions=[];
+    if(current){const final=await current();if(!final||final.ownerId!==n.ownerId||final.itemId!==n.itemId||final.revision!==n.revision)return;const refreshed=notificationEnvelope(final,d.id);if(refreshed.expiresAt<=Date.now())return;Object.assign(envelope,refreshed,{actions:envelope.actions,actionToken:envelope.actionToken});}
     const network=this.transport!.send(r.token,envelope);void network.catch(()=>{});return {network};
    });if(flight){await flight.network;sent++;}}catch{failed++;}
   }return {state:'configured' as const,sent,failed};

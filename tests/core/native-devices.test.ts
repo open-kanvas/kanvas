@@ -210,3 +210,10 @@ it('revalidates native notifications per provider invocation and removes content
  const n={...notice(owner.user!.id),notificationContent:true,notification:{title:'PRIVATE',body:'PRIVATE BODY'}};let calls=0;await h.runtime.native.push.notify(n,async()=>++calls===1?n:undefined);expect(payloads).toHaveLength(0);
  calls=0;await h.runtime.native.push.notify(n,async()=>{calls++;return {...n,notificationContent:calls===1};});expect(payloads).toHaveLength(2);expect(payloads.every(p=>p.body==='Open Kanvas to review this request.')).toBe(true);
 });
+
+it('native PiP reads only the current host attached same-session source and never grants source access or mutation',async()=>{
+ h=await startHarness();const {owner,session,display,source}=await temporaryScreen(),approved=success(await owner.request<any>('POST','/api/native/devices/'+source.deviceId+'/authorize-screen',{confirm:true})),d={...source,deviceId:approved.deviceId},viewer=h.browser(),inset=await owner.display(session.id);
+ await owner.submit(session.id,[inset.id],{version:1,template:'fact',data:{text:'PiP source'}});const host=await h.runtime.store.get<any>('display',display.id);host.pictureInPicture={sourceDisplayId:inset.id,position:'bottom-right',width:.3};await h.runtime.store.put('display',host);success(await viewer.request('POST','/api/native/prove',await proof(d,'bootstrap')));
+ const path='/api/sessions/'+session.id+'/displays/'+display.id+'/picture-in-picture';expect(success(await viewer.request<any>('GET',path)).source.id).toBe(inset.id);denied(await viewer.request('GET','/api/sessions/'+session.id+'/displays/'+inset.id));denied(await viewer.request('POST',path,{sourceDisplayId:inset.id}),[401,404]);denied(await viewer.request('GET','/api/sessions/'+session.id+'/decisions'),[401]);
+ const other=await owner.session(),foreign=await owner.display(other.id);host.pictureInPicture.sourceDisplayId=foreign.id;await h.runtime.store.put('display',host);expect(success(await viewer.request('GET',path))).toBeNull();await h.runtime.native.revoke(owner.user!.id,d.deviceId);expect((await viewer.request('GET',path)).status).toBe(401);
+});

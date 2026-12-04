@@ -44,7 +44,7 @@ export function recordHttpOperation(category:'agent'|'account'|'api'|'page',stat
  if(!/^(POST|PUT|PATCH|DELETE) /.test(operation))return false;
  const path=operation.slice(operation.indexOf(' ')+1);
  if(path==='/api/diagnostics'||/^\/api\/devices\/:deviceId(?:\/windows\/:windowId)?\/report$/.test(path))return false;
- if(/^\/api\/sessions\/:id\/displays\/:displayId\/(observe|applied|delivery|paint-timing|navigation\/(viewport|ack)|video-commands\/:commandId\/result)$/.test(path))return false;
+ if(/^\/api\/sessions\/:id\/displays\/:displayId\/(observe|applied|delivery|paint-timing|navigation\/(viewport|ack)|video-commands\/:commandId\/result|picture-in-picture\/:sourceDisplayId\/video-commands\/:commandId\/result)$/.test(path))return false;
  return true;
 }
 

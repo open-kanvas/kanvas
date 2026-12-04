@@ -593,7 +593,7 @@ export class KanvasService implements McpService {
                 host: string;
                 reason: string;
                 at: string;
-            }>('image-diagnostic', display.sessionId)).filter(x => x.displayId === display.id && x.revision === display.revision).map(({ host, reason, at }) => ({ host, reason, at })), view: display.view ? retainedProvenance(display.view) as ViewSpec : null, ...((['iframe', 'website'].includes(displayedLeaf(display.view)?.template ?? '') || (displayedLeaf(display.view)?.template === 'web' && displayedLeaf(display.view)?.data.embed === true)) ? { remoteContent: { verified: false as const, note: 'Only the frame container is observed. Cross-origin content and embedding permission are controlled by the remote publisher.' } } : {}), ...(alias ? { shortUrl: `${this.publicUrl}/s/${alias.id}` } : {}), serverNow: now(), ...(principal ? { responseState: (await this.engagement.projection(stored, principal.participantId ?? principal.userId)) } : {}), videoCommand: (await this.video.pending(stored)), viewerUrl: new URL(`/view/${encodeURIComponent(display.sessionId)}/${encodeURIComponent(display.id)}`, this.publicUrl).href };
+            }>('image-diagnostic', display.sessionId)).filter(x => x.displayId === display.id && x.revision === display.revision).map(({ host, reason, at }) => ({ host, reason, at })), view: display.view ? retainedProvenance(display.view) as ViewSpec : null, ...((['iframe', 'website'].includes(displayedLeaf(display.view)?.template ?? '') || (displayedLeaf(display.view)?.template === 'web' && displayedLeaf(display.view)?.data.embed === true)) ? { remoteContent: { verified: false as const, note: 'Only the frame container is observed. Cross-origin content and embedding permission are controlled by the remote publisher.' } } : {}), ...(alias ? { shortUrl: `${this.publicUrl}/s/${alias.id}` } : {}), serverNow: now(), ...(principal ? { responseState: (await this.engagement.projection(stored, principal.participantId ?? principal.userId)) } : {}), videoCommand: (await this.video.pending(stored, true)), viewerUrl: new URL(`/view/${encodeURIComponent(display.sessionId)}/${encodeURIComponent(display.id)}`, this.publicUrl).href };
     }
     async detail(principal: AuthPrincipal, sessionId: string, requestedDisplayId?: string) {
         return this.store.snapshot(async () => {
@@ -1595,6 +1595,11 @@ export class KanvasService implements McpService {
             let command!: Awaited<ReturnType<VideoControls['create']>>;
             (await this.store.transaction(async () => { command = (await this.video.create(display, input.requestId, input.command)); (await this.saveRequest(principal, input.sessionId, input.requestId, 'video-command', input, command.id)); }));
             this.emit({ type: 'display', sessionId: input.sessionId, displayId: display.id, revision: display.revision });
+            // Notify host-scoped receivers without exposing unrelated source events.
+            for (const host of await this.store.list<DisplayRecord>('display', input.sessionId)) {
+                if (host.pictureInPicture?.sourceDisplayId === display.id && !host.held)
+                    this.emit({ type: 'update', sessionId: input.sessionId, displayId: host.id });
+            }
             return command;
         });
     }

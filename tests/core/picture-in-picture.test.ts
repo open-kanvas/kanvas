@@ -88,3 +88,43 @@ it('readmits held inset monitor requests after detaching instead of leaking the 
  const sent=await fetch(h.baseUrl+new URL(stream.postUrl).pathname,{method:'POST',headers:{host:'127.0.0.1','content-type':'application/json'},body:JSON.stringify({source:'test',event:'PRIVATE-INSET-SENTINEL'})});expect(sent.status).toBe(202);
  const answer=await pending;expect(answer.status).toBe(404);expect(answer.text).not.toContain('PRIVATE-INSET-SENTINEL');expect((svc.monitorStreams as any).waiting).toBe(0);
 });
+
+it('routes source playback through authorized hosts with bounded fanout, acknowledgments and stale guards',async()=>{
+ h=await startHarness();const o=await h.account(),other=await h.account(),s=await o.session(),a=await o.display(s.id),b=await o.display(s.id),c=await o.display(s.id),svc=h.runtime.service,p={userId:o.user!.id};
+ const {pictureContent,acknowledgePictureVideo}=await import('../../src/server/picture-in-picture.js');
+ const set=(host:string,source:string|null)=>svc.execute('kanvas.display.pip.update',{sessionId:s.id,displayId:host,sourceDisplayId:source,requestId:randomUUID()},p);
+ await o.submit(s.id,[b.id],{version:1,template:'video',data:{url:'https://example.com/video.mp4'}});
+ await set(a.id,b.id);await set(c.id,b.id);
+ const events:any[]=[];const unsubscribe=svc.onEvent(event=>{events.push(event);});
+ const issue=(action='pause')=>svc.videoControl(p,{sessionId:s.id,displayId:b.id,requestId:randomUUID(),command:{action}});
+ const state={status:'applied',currentTime:0,paused:true,muted:false,fullscreen:false,volume:1,playbackRate:1};
+ const cmd=await issue();expect(events.some(e=>e.displayId===a.id&&e.type==='update')).toBe(true);expect(events.some(e=>e.displayId===c.id&&e.type==='update')).toBe(true);unsubscribe();
+ expect((await pictureContent(svc,p,s.id,a.id))?.source.videoCommand?.id).toBe(cmd.id);
+ expect((await svc.video.get(await svc.display(p,s.id,b.id),cmd.id))?.status).toBe('pending');
+ const first=await acknowledgePictureVideo(svc,p,s.id,a.id,b.id,cmd.id,state);expect(first.status).toBe('applied');
+ // One receiver cannot swallow the command before another host polls it.
+ expect((await pictureContent(svc,p,s.id,c.id))?.source.videoCommand?.id).toBe(cmd.id);
+ expect(await acknowledgePictureVideo(svc,p,s.id,c.id,b.id,cmd.id,{...state,status:'failed'})).toEqual(first);
+ expect(await acknowledgePictureVideo(svc,p,s.id,a.id,b.id,cmd.id,state)).toEqual(first);
+ await expect(acknowledgePictureVideo(svc,{userId:other.user!.id},s.id,a.id,b.id,cmd.id,state)).rejects.toThrow();
+ await expect(acknowledgePictureVideo(svc,p,s.id,a.id,c.id,cmd.id,state)).rejects.toThrow(/attached/);
+ const browserId=randomUUID(),pairingId=randomUUID(),expiresAt=Date.now()+60000;
+ await svc.store.put('browser',{id:browserId,userId:p.userId,scopedSessionId:s.id,scopedDisplayId:a.id,pairingId,expiresAt});
+ await svc.store.put('pairing',{id:pairingId,status:'approved',ownerId:p.userId,sessionId:s.id,displayId:a.id,browserSessionId:browserId,grantExpiresAt:expiresAt});
+ const receiver={...p,browserId,pairingId,scopedSessionId:s.id,scopedDisplayId:a.id};
+ await expect(svc.display(receiver,s.id,b.id)).rejects.toThrow();
+ const paired=await issue();expect((await pictureContent(svc,receiver,s.id,a.id))?.source.videoCommand?.id).toBe(paired.id);
+ expect((await acknowledgePictureVideo(svc,receiver,s.id,a.id,b.id,paired.id,state)).status).toBe('applied');
+ await svc.store.put('browser',{id:browserId,userId:p.userId,scopedSessionId:s.id,scopedDisplayId:a.id,pairingId,expiresAt,captureOnly:true});
+ await expect(acknowledgePictureVideo(svc,{...receiver},s.id,a.id,b.id,paired.id,state)).rejects.toThrow();
+ const expiring=await issue();await svc.store.put('video-command',{...expiring,expiresAt:new Date(Date.now()-1).toISOString()});
+ expect((await pictureContent(svc,p,s.id,a.id))?.source.videoCommand).toBeUndefined();
+ expect((await acknowledgePictureVideo(svc,p,s.id,a.id,b.id,expiring.id,state)).status).toBe('expired');
+ const stale=await issue();await o.submit(s.id,[b.id],fact('Replacement'));
+ expect((await acknowledgePictureVideo(svc,p,s.id,a.id,b.id,stale.id,state)).status).toBe('superseded');
+ await set(a.id,null);await expect(acknowledgePictureVideo(svc,p,s.id,a.id,b.id,stale.id,state)).rejects.toThrow(/attached/);
+ await o.submit(s.id,[b.id],{version:1,template:'video',data:{url:'https://example.com/video.mp4'}});await set(a.id,b.id);
+ await svc.updateDisplay(p,s.id,a.id,{held:true});expect((await pictureContent(svc,p,s.id,a.id))?.source.videoCommand).toBeUndefined();
+ await expect(acknowledgePictureVideo(svc,p,s.id,a.id,b.id,stale.id,state)).rejects.toThrow(/hold/);
+ await svc.updateDisplay(p,s.id,b.id,{held:true});await expect(issue()).rejects.toThrow(/hold/);
+});

@@ -27,6 +27,7 @@ export class VideoControls {
   }
   async create(display: DisplayRecord, requestId: string, raw: unknown): Promise<Awaited<VideoCommandRecord>> {
     return this.store.atomic(async () => {
+    if (display.held) throw new AppError('DISPLAY_HELD', 'Release the display hold before controlling playback.', 409);
     if (!this.video(display.view)) throw new AppError('NOT_VIDEO', 'This display does not currently show a video.', 400);
     const input = videoControlInput.parse(raw);
     for (const previous of (await this.store.list<VideoCommandRecord>('video-command', display.sessionId))) if (previous.displayId === display.id && ['pending', 'blocked'].includes(previous.status)) (await this.store.put('video-command', { ...previous, status: 'superseded' }));
@@ -42,15 +43,19 @@ export class VideoControls {
     let command = commandId ? (await this.store.get<VideoCommandRecord>('video-command', commandId)) : (await this.store.list<VideoCommandRecord>('video-command', display.sessionId)).filter(c => c.displayId === display.id).at(-1);
     if (!command || command.sessionId !== display.sessionId || command.displayId !== display.id) return;
     if (command.status === 'pending' || command.status === 'blocked') {
-      if (command.expectedRevision !== display.revision) command = { ...command, status: 'superseded' };
+      if (display.held || command.expectedRevision !== display.revision) command = { ...command, status: 'superseded' };
       else if (Date.parse(command.expiresAt!) <= Date.now()) command = { ...command, status: 'expired' };
     }
     return command;
   }
-  async pending(display: DisplayRecord): Promise<Awaited<VideoControlCommand | undefined>> {
-    const command = (await this.get(display)); if (!command || !['pending', 'blocked'].includes(command.status)) return;
+  // Applied means one browser acknowledged, not every direct/inset receiver.
+  // Deliver only the latest command until its original expiry; each renderer deduplicates IDs.
+  async pending(display: DisplayRecord, includeApplied = false): Promise<Awaited<VideoControlCommand | undefined>> {
+    const command = (await this.get(display));
+    if (!command || !(includeApplied ? ['pending', 'blocked', 'applied'] : ['pending', 'blocked']).includes(command.status)
+      || Date.parse(command.expiresAt!) <= Date.now() || command.expectedRevision !== display.revision || display.held) return;
     const { id, action, time, value, fullscreen, expectedRevision, expiresAt } = command;
-    return { id, action, time, value, fullscreen, expectedRevision, expiresAt, status: command.status as 'pending'|'blocked' };
+    return { id, action, time, value, fullscreen, expectedRevision, expiresAt, status: command.status === 'blocked' ? 'blocked' : 'pending' };
   }
   async acknowledge(display: DisplayRecord, commandId: string, raw: unknown): Promise<Awaited<VideoCommandRecord>> {
     return this.store.atomic(async () => {

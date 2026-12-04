@@ -1,4 +1,4 @@
-import {pictureContent,updatePicture} from './picture-in-picture.js';
+import {acknowledgePictureVideo,pictureContent,updatePicture} from './picture-in-picture.js';
 import {sharesReadSchema,shareRevokeSchema} from '../shared/shares.js';
 import {derivedViewLabel} from '../shared/view-label.js';
 import {iconUrl,parseIconId} from '../shared/pickers.js';
@@ -603,6 +603,7 @@ export function mountExperience(app:Express,experience:Experience,browser:(req:R
   app.get('/api/sessions/:id/displays/:displayId/overview',async (req,res)=>res.json({data:(await experience.overview((await browser(req)),...ids(req)))}));
   app.get('/api/sessions/:id/displays/:displayId/overview/preview',async (req,res)=>{const query=z.object({sourceDisplayId:slot,revision:z.coerce.number().int().nonnegative()}).strict().parse(req.query);res.json({data:(await experience.overviewPreview((await browser(req)),...ids(req),query.sourceDisplayId,query.revision))});});
   app.post('/api/sessions/:id/displays/:displayId/picture-in-picture',async(req,res)=>res.json({data:await updatePicture(experience.service,await browser(req),{...req.body,sessionId:String(req.params.id),displayId:String(req.params.displayId)})}));
+  app.post('/api/sessions/:id/displays/:displayId/picture-in-picture/:sourceDisplayId/video-commands/:commandId/result',async(req,res)=>res.json({data:await acknowledgePictureVideo(experience.service,await browser(req),...ids(req),String(req.params.sourceDisplayId),String(req.params.commandId),req.body)}));
   app.get('/api/sessions/:id/displays/:displayId/picture-in-picture',async(req,res)=>res.json({data:await pictureContent(experience.service,await browser(req),...ids(req))}));
   app.get('/api/sessions/:id/displays/:displayId/grid',async (req,res)=>res.json({data:(await experience.displayGrid((await browser(req)),...ids(req)))}));
   app.post('/api/sessions/:id/displays/:displayId/settings',async (req,res)=>{

@@ -38,7 +38,7 @@ describe('public documentation', () => {
     }
     expect(existsSync('docs/mission.md')).toBe(false);
     const readme = readFileSync('README.md','utf8');
-    expect(readme).toContain('free to try'); expect(readme).toContain('https://kanvas.host/docs/reference');
+    expect(readme).toContain('free to try'); expect(readme).toContain('[Docs](docs/README.md)');
     expect(readme).not.toMatch(/while you speak|while you are still talking|~190|will not be merged/);
     expect(readFileSync('SECURITY.md','utf8')).toContain('mailto:kanvas@open-kanvas.ai');
   });

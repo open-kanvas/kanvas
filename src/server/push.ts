@@ -4,7 +4,7 @@ import webpush from 'web-push';
 import {z} from 'zod';
 import type {Express,Request} from 'express';
 import type {KanvasService} from './domain.js';
-import {type AuthPrincipal,type BrowserSession,hash,opaque} from './auth.js';
+import {type AuthPrincipal,type BrowserSession,fullBrowser,hash,opaque} from './auth.js';
 import {AppError,now} from './store.js';
 import type {SessionRecord} from '../shared/types.js';
 const hosts=new Set(['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com']);
@@ -61,12 +61,18 @@ export class SessionPush{
   });
   const display=(await this.service.store.list<{id:string}>('display',item.sessionId))[0];if(!display)return;
   for(const target of targets){
-   const current=await this.service.store.get<Saved>('push-subscription',target.id);if(!current||current.ownerId!==item.ownerId||current.browserId!==target.browserId)continue;const browser=await this.service.store.get<BrowserSession>('browser',target.browserId);if(!browser||browser.userId!==item.ownerId||browser.expiresAt<=Date.now()||browser.scopedSessionId||!safePushEndpoint(target.subscription.endpoint))continue;
-   const privacy=await this.service.store.get<{settings:{notificationContent?:boolean}}>('decision-settings',item.ownerId);const content=privacy?.settings.notificationContent===true&&item.settings.notificationContent?item.notification:undefined;
-   const actionToken=opaque();const actions=decisionActions(item).filter(action=>action!=='answered'&&!(item.direction==='agent'&&action==='acknowledged')).map(action=>({action,title:action==='approved'?'Approve':action==='denied'?'Deny':action==='stopped'?'Stop':action==='released'?'Release':'Acknowledge'}));await this.service.store.put('decision-browser-action',{id:hash(actionToken),browserId:target.browserId,ownerId:item.ownerId,sessionId:item.sessionId,itemId:item.id,revision:item.revision,expiresAt:Math.min(Date.now()+300000,item.deadlineAt+item.settings.graceSeconds*1000),actions:actions.map(x=>x.action)});
-   const payload=JSON.stringify({actionToken,actions,type:'kanvas.decision',itemId:item.id,sessionId:item.sessionId,revision:item.revision,kind:item.kind,urgency:item.urgency,title:content?.title??'Kanvas needs you',body:content?.body??'Open your signed-in device to review an item.',contentAllowed:!!content,url:'/view/'+encodeURIComponent(item.sessionId)+'/'+encodeURIComponent(display.id),tag:'kanvas-decision-'+item.id});
-   const latest=await this.service.store.get<Saved>('push-subscription',target.id);if(!latest||latest.browserId!==target.browserId||latest.ownerId!==item.ownerId)continue;
-   try{if(options.send)await options.send(latest.subscription,payload);else await webpush.sendNotification(latest.subscription,payload,{TTL:300,timeout:5000,urgency:item.urgency==='urgent'?'high':item.urgency==='quiet'?'low':'normal',vapidDetails:{subject:options.subject,publicKey:options.publicKey,privateKey:options.privateKey}});}catch{/* Provider acceptance is never a decision receipt. */}
+   // Serialize validation and provider invocation with revocation/answer/settings writes.
+   // Do NOT await network completion under the database lock.
+   const dispatch=await this.service.store.atomic(async()=>{
+    const valid=await this.service.decisions.notificationCurrent(item);if(!valid)return;
+    const current=await this.service.store.get<Saved>('push-subscription',target.id),browser=await this.service.store.get<BrowserSession>('browser',target.browserId);
+    if(!current||current.ownerId!==item.ownerId||current.browserId!==target.browserId||!browser||browser.userId!==item.ownerId||!fullBrowser(browser)||Math.min(browser.expiresAt,browser.idleExpiresAt??browser.expiresAt,browser.absoluteExpiresAt??browser.expiresAt)<=Date.now()||!safePushEndpoint(current.subscription.endpoint))return;
+    const content=valid.contentAllowed?valid.item.notification:undefined,actionToken=opaque();
+    const actions=decisionActions(valid.item).filter(action=>action!=='answered'&&!(item.direction==='agent'&&action==='acknowledged')).map(action=>({action,title:action==='approved'?'Approve':action==='denied'?'Deny':action==='stopped'?'Stop':action==='released'?'Release':'Acknowledge'}));
+    await this.service.store.put('decision-browser-action',{id:hash(actionToken),browserId:target.browserId,ownerId:item.ownerId,sessionId:item.sessionId,itemId:item.id,revision:item.revision,expiresAt:Math.min(Date.now()+300000,item.deadlineAt+(item.kind==='checkin'?item.settings.graceSeconds*1000:0)),actions:actions.map(x=>x.action)});
+    const payload=JSON.stringify({actionToken,actions,type:'kanvas.decision',itemId:item.id,sessionId:item.sessionId,revision:item.revision,kind:item.kind,urgency:item.urgency,title:content?.title??'Kanvas needs you',body:content?.body??'Open your signed-in device to review an item.',contentAllowed:!!content,url:'/view/'+encodeURIComponent(item.sessionId)+'/'+encodeURIComponent(display.id),tag:'kanvas-decision-'+item.id});
+    try{return {sent:(options.send?options.send(current.subscription,payload):webpush.sendNotification(current.subscription,payload,{TTL:300,timeout:5000,urgency:item.urgency==='urgent'?'high':item.urgency==='quiet'?'low':'normal',vapidDetails:{subject:options.subject,publicKey:options.publicKey,privateKey:options.privateKey}})).catch(()=>{})};}catch{return;}
+   });await dispatch?.sent;
   }
  }
  async canNotify(ownerId:string){

@@ -6,7 +6,7 @@ import {decisionSettingsSchema,mergeDecisionSettings,effectiveDelivery,type Deci
 import type {SessionRecord} from '../shared/types.js';
 interface Delivery {id:string;sessionId:string;ownerId:string;recipientId:string;recipientName:string;requestedBy:DecisionItem['creator'];at:number;status:'sending'|'accepted'|'listed'|'undeliverable';reason:string;accepted:number}
 interface Target {id:string;ownerId:string;browserId:string;subscription:{endpoint:string;keys:{p256dh:string;auth:string}}}
-/** Notification-only escalation to an existing member. Never grants access or answer authority. */
+/** Delivery to an existing member. Current owner selection authorizes only actually escalated items, never session ownership or owner action tokens. */
 export async function deliverPersonEscalation(s:KanvasService,options:PushOptions|undefined,input:DecisionItem){
  const recipientId=input.settings.escalationUserId;if(!recipientId||!input.escalatedAt)return;
  const settings=async(userId:string)=>decisionSettingsSchema.parse((await s.store.get<{settings:unknown}>('decision-settings',userId))?.settings??{});

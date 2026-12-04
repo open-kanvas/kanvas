@@ -379,6 +379,8 @@ export async function createApp(options: AppOptions = {}) {
     app.post('/api/sessions/:id/decisions/:itemId/answer',operation('kanvas.decision.answer',req=>({...sessionArgs(req),itemId:String(req.params.itemId)})));
     app.post('/api/sessions/:id/decisions/:itemId/withdraw',operation('kanvas.decision.withdraw',req=>({...sessionArgs(req),itemId:String(req.params.itemId)})));
     app.post('/api/sessions/:id/decisions/:itemId/checkpoint',operation('kanvas.decision.checkpoint',req=>({...sessionArgs(req),itemId:String(req.params.itemId)})));
+    app.post('/api/sessions/:id/decisions/show',operation('kanvas.decision.show',sessionArgs));
+    app.post('/api/sessions/:id/decision-relay-grants',operation('kanvas.decision.relay.grant',sessionArgs));
     app.post('/api/decision-notification-action',async(req,res)=>send(res,await service.decisions.browserAction(await browser(req),req.body)));
     app.get('/api/sessions/:id/decision-escalation-recipients',async(req,res)=>send(res,await service.decisions.escalationRecipients(await browser(req),String(req.params.id))));
     app.get('/api/decision-settings',async(req,res)=>send(res,await service.decisions.configuration(await browser(req))));

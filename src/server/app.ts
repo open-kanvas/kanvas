@@ -1,3 +1,4 @@
+import {deliverNativeDecision} from './native-decision-delivery.js';
 import {NativeDevices,mountNativeDevices,type NativeOptions} from './native-devices.js';
 import {LimitError} from './limit-errors.js';
 import {eventContext,markFailure,noteRecordingFailure,telemetryRecordingHealth} from './raw-events.js';
@@ -157,7 +158,8 @@ export async function createApp(options: AppOptions = {}) {
         throw error;
     }
     service.accounts.serviceAdmins = new Set(options.serviceAdmins ?? []);
-    const native = new NativeDevices(service,options.nativeOptions);
+    const native = new NativeDevices(service,{...options.nativeOptions,answer:options.nativeOptions?.answer??((p,args)=>service.decisions.answer(p,args))});
+    service.decisions.setNativeDelivery(item=>deliverNativeDecision(native,item));
     const app = express();
     app.disable('x-powered-by');
     app.set('trust proxy', 'loopback');

@@ -1,4 +1,7 @@
-/** Audited operation effects. Shared by canonical annotations, discovery and dispatch.
+/** Group placement with candidate annotations pending owner resolution. Shared by canonical annotations, discovery and dispatch.
+ * destructive:false below is not certified accurate: official MCP means only
+ * additive updates; lifecycle/settings/revocations are non-additive. See
+ * docs/architecture/mcp-operation-effects.md. Do not silently change policy.
  * Read-only operations always belong to operate, including access/archive reads.
  * Archive/restore are reversible but intentionally grouped with permanent removal.
  */

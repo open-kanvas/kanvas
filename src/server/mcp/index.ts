@@ -606,9 +606,24 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
     const parserError: ErrorRequestHandler = (error, req, res, next) => {
         if (res.headersSent)
             return next(error);
-        const status = error && typeof error === 'object' && error.status === 413 ? 413 : 400;
-        const reason = error instanceof AppError ? error.code : error?.type === 'entity.too.large' ? 'PAYLOAD_TOO_LARGE' : error?.type === 'entity.parse.failed' ? 'INVALID_JSON' : undefined;
-        httpError(req, res, status, status === 413 ? 'MCP request body exceeds the size limit.' : 'Malformed MCP request body.', status === 413 ? -32600 : -32700, reason);
+        // Express forwards earlier admission errors here too. A quota or origin
+        // rejection is not a JSON parser failure, and must keep its HTTP status.
+        if (error instanceof AppError) {
+            const status = [400, 401, 403, 404, 409, 413, 422, 429, 503].includes(error.status) ? error.status : 500;
+            if (status === 429) res.set('Retry-After', '60'); // admission window is 60 seconds
+            const message = status === 429 ? 'Too many requests. Retry after the admission window.' : status === 401 ? 'Publisher authorization required.' : status === 403 ? 'Publisher access denied.' : status >= 500 ? 'KANVAS MCP could not complete this request.' : 'MCP request was rejected.';
+            return httpError(req, res, status, message, status >= 500 ? -32603 : -32600, error.code);
+        }
+        if (error?.type === 'entity.too.large')
+            return httpError(req, res, 413, 'MCP request body exceeds the size limit.', -32600, 'PAYLOAD_TOO_LARGE');
+        if (['encoding.unsupported', 'charset.unsupported'].includes(error?.type))
+            return httpError(req, res, 415, 'Unsupported MCP request body encoding.', -32600);
+        if (['entity.parse.failed', 'request.aborted', 'request.size.invalid'].includes(error?.type)
+            || ['Z_DATA_ERROR', 'Z_BUF_ERROR'].includes(error?.code))
+            return httpError(req, res, 400, 'Malformed MCP request body.', -32700, 'INVALID_JSON');
+        // Do not blame client JSON for an unrelated middleware/server failure or
+        // expose its message, body, headers, credentials or stack.
+        httpError(req, res, 500, 'KANVAS MCP could not complete this request.', -32603, 'MCP_TRANSPORT_ERROR');
     };
     app.use(path, parserError);
     return {

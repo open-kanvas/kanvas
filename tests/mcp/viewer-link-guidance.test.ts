@@ -109,6 +109,8 @@ describe('real guide, catalogue and MCP result integration', () => {
     });
     it('delivers all four handoff hints through both SDK protocol eras without automatic shares or fabricated delivery', async () => {
         server = await harness();
+        // Explicitly request all hints; ordinary repetition remains compact.
+        Object.assign(server.service, { responseContext: async () => ({ fullOrientation: true }) });
         const identity = server.service.issue('owner');
         const connections = await Promise.all([server.modern(identity), server.legacy(identity)]);
         for (const { client } of connections) {

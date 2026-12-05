@@ -4,7 +4,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { Client as LegacyClient } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport as LegacyTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, expect, it, vi } from 'vitest';
-import { operationEntries } from '../../src/server/mcp/operations';
+import { operationTable } from '../../src/server/mcp/operations';
 import type { DisplayRecord, UpdateRecord } from '../../src/shared/types';
 import { fact, startHarness, type Harness } from '../core/harness';
 const harnesses: Harness[] = [], clients: (Client | LegacyClient)[] = [];
@@ -33,7 +33,7 @@ it.each(['modern', 'legacy'] as const)('performs first publication and ordinary 
     const inventory = await client.callTool({ name: 'kanvas_discover', arguments: { catalog: 'operations', action: 'list' } });
     expect(((inventory.content as {
         text: string;
-    }[])[0]).text.split('\n').filter(line => line.includes(' — '))).toHaveLength(operationEntries().filter(op=>!op.definition.serviceAdminOnly).length);
+    }[])[0]).text.split('\n').filter(line => line.includes(' — '))).toHaveLength([...operationTable().values()].filter(op=>!op.definition.serviceAdminOnly).length);
     const contract = await client.callTool({ name: 'kanvas_discover', arguments: { catalog: 'operations', action: 'get', id: 'kanvas.publish' } });
     const definition = (contract.structuredContent as any).data.entry;
     expect(definition.requiredInputs).not.toContain('sessionId');

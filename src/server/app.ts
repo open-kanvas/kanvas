@@ -415,7 +415,7 @@ export async function createApp(options: AppOptions = {}) {
     app.post('/api/sessions/:id/displays/:displayId/video-control', operation("kanvas.video.control", displayArgs));
     app.get('/api/sessions/:id/displays/:displayId/video-status', operation("kanvas.video.status", req => ({ ...displayArgs(req), ...(req.query.commandId ? { commandId: req.query.commandId } : {}) })));
     app.post('/api/sessions/:id/displays/:displayId/video-commands/:commandId/result', async (req, res) => send(res, (await service.videoAcknowledge((await browser(req)), String(req.params.id), String(req.params.displayId), String(req.params.commandId), bodyObject(req)))));
-    app.get('/api/sessions/:id/remote-pointer/targets',async(req,res)=>send(res,await service.remotePointing.targets(await browser(req),String(req.params.id))));
+    app.get('/api/sessions/:id/remote-pointer/targets',async(req,res)=>send(res,await service.remotePointing.targets(await browser(req),String(req.params.id),typeof req.query.tabId==='string'?req.query.tabId:undefined)));
     app.get('/api/sessions/:id/displays/:displayId/remote-pointer/geometry/:receiverId',async(req,res)=>send(res,await service.remotePointing.geometry(await browser(req),String(req.params.id),String(req.params.displayId),String(req.params.receiverId))));
     app.post('/api/sessions/:id/displays/:displayId/remote-pointer/geometry/:receiverId',async(req,res)=>send(res,await service.remotePointing.geometry(await browser(req),String(req.params.id),String(req.params.displayId),String(req.params.receiverId),bodyObject(req))));
     app.post('/api/sessions/:id/displays/:displayId/remote-pointer',async(req,res)=>send(res,await service.remotePointing.move(await browser(req),String(req.params.id),String(req.params.displayId),bodyObject(req))));
@@ -531,7 +531,7 @@ export async function createApp(options: AppOptions = {}) {
         res.write(': connected\n\n');
         const targetWindow = displayId && !pointerOnly ? (await service.devices.windows.forTab(principal, typeof req.query.tabId === 'string' ? req.query.tabId : undefined)) : undefined;
         const windowReceiver = targetWindow ? (await service.devices.windows.stream(principal, targetWindow.deviceId, targetWindow.id, data => res.write(`event: window-command\ndata: ${JSON.stringify(data)}\n\n`))) : undefined;
-        const pointerReceiver=displayId&&!pointerOnly&&!principal.captureOnly?service.remotePointing.register(principal,sessionId,displayId):undefined;
+        const pointerReceiver=displayId&&!pointerOnly&&!principal.captureOnly?service.remotePointing.register(principal,sessionId,displayId,typeof req.query.tabId==='string'?req.query.tabId:undefined):undefined;
         if(pointerReceiver)res.write('event: pointer-receiver\ndata: '+JSON.stringify({receiverId:pointerReceiver.id,sessionId,displayId})+'\n\n');
         let closed = false;
         const disconnectDisplay = displayId && !principal.captureOnly && !pointerOnly ? (await service.connectDisplay(principal, sessionId, displayId)) : () => { };

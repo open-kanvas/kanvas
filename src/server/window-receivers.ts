@@ -151,14 +151,14 @@ export class WindowReceivers {
         });
     }
     /** Reuses authenticated core device/window identity; installation metadata is never authority. */
-    async pointerRead(p:AuthPrincipal,raw:unknown){const a=remotePointerReadSchema.parse(raw),w=await this.window(p,a.deviceId,a.windowId);await this.service.access(p,a.sessionId);return {window:await this.public(w),...await this.service.remotePointing.operationTargets(p,a.sessionId),note:'Command receipts describe execution at that time, not current sensor or physical-screen proof. Check connected and live targets; receiver IDs change on reconnect.'};}
+    async pointerRead(p:AuthPrincipal,raw:unknown){const a=remotePointerReadSchema.parse(raw),w=await this.window(p,a.deviceId,a.windowId);await this.service.access(p,a.sessionId);return {window:await this.public(w),...await this.service.remotePointing.operationTargets(p,a.sessionId,{browserId:w.browserId,tabId:w.tabId}),note:'Command receipts describe execution at that time, not current sensor or physical-screen proof. Check connected and live targets; receiver IDs change on reconnect.'};}
     async pointerControl(p:AuthPrincipal,raw:unknown){return this.service.store.atomic(async()=>{
         const a=remotePointerControlSchema.parse(raw),w=await this.window(p,a.deviceId,a.windowId,true);
         const browser=await this.service.store.get<BrowserSession>('browser',w.browserId);
         if(!browser||!fullBrowser(browser)||browser.userId!==p.userId||browser.expiresAt<=Date.now())throw new AppError('FORBIDDEN','Choose your current full-account phone sign-in.',403);
         await this.service.display(p,a.sessionId,a.displayId);
         const phone={userId:p.userId,browserId:w.browserId};await this.service.auth.assertCurrent(phone);
-        if(a.action!=='disable')await this.service.remotePointing.authorizeControl(phone,a.sessionId,a.displayId,a.receiverId!);
+        if(a.action!=='disable')await this.service.remotePointing.authorizeControl(phone,a.sessionId,a.displayId,a.receiverId!,{browserId:w.browserId,tabId:w.tabId});
         const key=hash(p.userId+':pointer:'+a.requestId),digest=hash(JSON.stringify(a)),prior=await this.service.store.get<{digest:string;commandId:string}>('device-request',key);
         if(prior){if(prior.digest!==digest)throw new AppError('REQUEST_ID_CONFLICT','Request ID used for another pointer command.',409);return {window:await this.public(w),commandId:prior.commandId,superseded:w.command?.id!==prior.commandId};}
         this.service.assertRevision(a.expectedVersion,w.version);
@@ -283,7 +283,7 @@ export class WindowReceivers {
             const pointer=z.object({destination:z.literal('pointer'),commandId:identifier,status:z.enum(['pending-consent','waiting-motion','applied','refused','unavailable'])}).strict().safeParse(raw);
             if(pointer.success){const a=pointer.data,w=await this.window(p,deviceId,windowId,false,true),c=w.command;
                 if(!c||c.id!==a.commandId||!('destination' in c)||c.destination!=='pointer'||c.expiresAt<=Date.now())throw new AppError('STALE_COMMAND','Pointer command no longer current.',409);
-                if(c.action!=='disable'&&a.status!=='unavailable'&&a.status!=='refused')await this.service.remotePointing.authorizeControl(p,c.sessionId,c.displayId,c.receiverId!);
+                if(c.action!=='disable'&&a.status!=='unavailable'&&a.status!=='refused')await this.service.remotePointing.authorizeControl(p,c.sessionId,c.displayId,c.receiverId!,{browserId:w.browserId,tabId:w.tabId});
                 if(c.status!=='pending')return {recorded:false,status:c.pointerStatus,reason:'TERMINAL_RECEIPT'};
                 if(c.pointerStatus==='waiting-motion'&&a.status==='pending-consent')return {recorded:false,status:c.pointerStatus,reason:'STALE_RECEIPT'};
                 c.pointerStatus=a.status;c.status=a.status==='pending-consent'||a.status==='waiting-motion'?'pending':a.status;if(a.status==='applied')c.appliedAt=now();
@@ -356,7 +356,7 @@ export class WindowReceivers {
             let command = current.command;
             if (command?.status !== 'pending' || command.expiresAt <= Date.now())
                 command = undefined;
-            if(command&&'destination' in command&&command.destination==='pointer'&&command.action!=='disable')await this.service.remotePointing.authorizeControl(p,command.sessionId,command.displayId,command.receiverId!);
+            if(command&&'destination' in command&&command.destination==='pointer'&&command.action!=='disable')await this.service.remotePointing.authorizeControl(p,command.sessionId,command.displayId,command.receiverId!,{browserId:current.browserId,tabId:current.tabId});
             if (command && !('destination' in command))
                 (await this.service.display(p, command.sessionId, command.displayId));
             send({ deviceId, windowId, connected: true, overviewScale: await this.scale(current), command });

@@ -471,6 +471,7 @@ export class Experience {
                 throw new AppError('NOT_FOUND', 'Notification unavailable.', 404);
             if (toast.ownerId && (p.scopedDisplayId || p.userId !== toast.ownerId))
                 throw new AppError('NOT_FOUND', 'Notification unavailable.', 404);
+            if (!await this.service.decisions.toastVisible(p, toast)) throw new AppError('NOT_FOUND', 'Notification unavailable.', 404);
             const key = this.dismissalKey(p.userId, sessionId), prior = (await this.store.get<{
                 ids: string[];
             }>('toast-dismissed', key))?.ids ?? [];
@@ -482,6 +483,7 @@ export class Experience {
             (await this.store.put('toast-dismissed', { id: key, sessionId, accountId: p.userId, ids }));
             const displays = new Set(live.filter(x => (x.groupId ?? x.id) === group).map(x => x.displayId));
             displays.add(displayId);
+            if (toast.decisionDetail) for (const item of live) if (item.ownerId === p.userId && item.decisionDetail && (item.groupId ?? item.id) === group) await this.store.delete('toast', item.id);
             // Tell this account's other open windows now instead of at their next poll.
             for (const target of displays)
                 this.service.emit({ type: 'toast', sessionId, displayId: target });

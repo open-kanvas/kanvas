@@ -28,7 +28,7 @@ describe("operation contracts coverage 1", () => {
         const client = await connect(p.userId), foreign = await connect(other.user!.id), readOnly = await connect(p.userId, ['read']);
         expect((await client.listTools()).tools.map(t => t.name).sort()).toEqual(['kanvas_delete','kanvas_discover','kanvas_operate','kanvas_share']);
         const exercised = new Set<string>();
-        const request = (c: Client | LegacyClient, id: string, args: Record<string, unknown>) => c.callTool({ name: 'kanvas_operate', arguments: { operationId: id, arguments: args } });
+        const request = (c: Client | LegacyClient, id: string, args: Record<string, unknown>) => c.callTool({ name: id === 'kanvas.guidance.suggestions.save' ? 'kanvas_share' : id === 'kanvas.guidance.suggestions.delete' ? 'kanvas_delete' : 'kanvas_operate', arguments: { operationId: id, arguments: args } });
         const call = async (id: string, args: Record<string, unknown>) => { const r = await request(client, id, args); expect(r.isError, JSON.stringify(r.structuredContent)).not.toBe(true); exercised.add(id); return (r.structuredContent as {
             data: any;
         }).data; };

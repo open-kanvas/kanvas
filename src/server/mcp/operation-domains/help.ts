@@ -36,7 +36,7 @@ export const helpOperations: readonly Definition[] = [
     },
 {
         name: "kanvas.guide", summary: "Read concise workflow guidance when learning Kanvas capabilities or planning publication without requiring an existing session.",
-        description: "Learn how to show useful content on a screen: current displays and revisions, templates, viewer browser location/timezone for local weather or near-me requests, and quiet outcome-focused conversation. Start here even without a session; optional topic selects a short focused guide. Read kanvas_operate with operationId:\"kanvas.session.state\" and arguments:{\u2026} for current permissions and held displays, not cached metadata. Read-only documentation; it does not publish or grant access.",
+        description: "Learn how to show useful content on a screen: current displays and revisions, templates, viewer browser location/timezone for local weather or near-me requests, and quiet outcome-focused conversation. Available without a session; optional topic selects a short focused guide. Read kanvas_operate with operationId:\"kanvas.session.state\" and arguments:{\u2026} for current permissions and held displays, not cached metadata. Read-only documentation; it does not publish or grant access.",
         schema: z.strictObject({ topic: z.enum(GUIDE_TOPICS).default('getting-started') }), readOnly: true,
         domain: "help",
         requiredScope: "read",

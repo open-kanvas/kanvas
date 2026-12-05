@@ -2,7 +2,7 @@ import {afterEach,describe,expect,it} from 'vitest';
 import {harness} from './harness.js';
 const running:Awaited<ReturnType<typeof harness>>[]=[];
 afterEach(async()=>{for(const h of running.splice(0))await h.close();});
-const pointer='If you have not loaded the overview in this conversation, call discover with no arguments once to get every operation and template name.';
+const pointer='kanvas_discover with no arguments returns the documentation overview and operation/tool map.';
 describe('f1ffebf8 transport validation recovery',()=>{
  it.each(['modern','legacy'] as const)('%s reports safe typo paths, correct route fields, overview and no mutation',async era=>{
   const h=await harness();running.push(h);const {client}=await h[era](h.service.issue('owner'));

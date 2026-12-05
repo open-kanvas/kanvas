@@ -9,7 +9,7 @@ Open Kanvas and sign in. Add your service's HTTPS /mcp endpoint as a remote MCP 
 Kanvas provides four tools:
 
 - **Discover Kanvas** returns documentation, operation schemas, templates and help. It does not read your current sessions or perform tasks.
-- **Operate Kanvas** reads authorized state and performs everyday reversible work: publishing supplied content, editing, navigation, session lifecycle and settings. Some requested operations can contact external URLs or render external resources.
+- **Operate Kanvas** reads authorized state and performs routine work, including non-additive changes: publishing supplied content, editing, navigation, session lifecycle and settings. Some requested operations can contact external URLs or render external resources.
 - **Delete Kanvas content** archives, restores and permanently removes authorized content. Sessions, displays and retained views must already be archived before permanent deletion.
 - **Share Kanvas** changes access, sends requested invitations and shares with others.
 
@@ -22,3 +22,5 @@ Kanvas reads and writes authorized account and session data. It does not generat
 ## Claude-specific acceptance before publishing instructions
 
 The owner must connect the candidate as an authenticated custom connector and record the four actual tool names, available permission choices and prompts for each class. Do not publish invented menu labels or promise that annotations alone produce a particular Claude permission UX. Directory submission and reviewer-account creation are separate owner actions.
+
+Candidate annotation accuracy remains NOT MET: official MCP destructiveHint:false means only additive updates. Operate includes session ending/settings replacement and Share includes revoke/remove. These false annotations and the openWorld owner decision remain unresolved; no non-destructive or directory-compliance claim is made. Persistent never-dismissed decision details can retain their decision beyond 30 days indefinitely. Discovery includes authorized private-template documentation, not live session-state reads.

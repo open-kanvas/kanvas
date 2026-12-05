@@ -122,7 +122,7 @@ describe('discovery visibility and bounded recovery regression',()=>{
   expect(missing.isError).toBe(true);const body=missing.structuredContent as any;
   expect(body.recovery.discovery.get.arguments.id).toBe('kanvas.checklist.update');
   expect(body.recovery.discovery.resolve.arguments.query).toBe('scroll to the bottom');
-  expect(body.firstContact).toBeUndefined();expect(JSON.stringify(body)).toContain('call discover with no arguments');
+  expect(body.firstContact).toBeUndefined();expect(JSON.stringify(body)).toContain('kanvas_discover with no arguments');
   expect(unwrap(await client.callTool({name:body.recovery.discovery.fallback.tool,arguments:body.recovery.discovery.fallback.arguments})).entry.inputSchema.properties.subtasks).toBeDefined();
  });
 

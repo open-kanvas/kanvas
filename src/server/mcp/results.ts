@@ -172,7 +172,7 @@ export function safeError(error: unknown): SafeError {
     }
     return { code, message: messages[code] };
 }
-const OVERVIEW_POINTER = 'If you have not loaded the overview in this conversation, call discover with no arguments once to get every operation and template name.';
+const OVERVIEW_POINTER = 'kanvas_discover with no arguments returns the documentation overview and operation/tool map.';
 
 export function toolFailure(error: unknown, diagnosticId?: string, profile: McpProfile = "discovery", canonicalName?: string): CallToolResult {
     const failure = { ...safeError(error), ...(diagnosticId ? { diagnosticId } : {}) };

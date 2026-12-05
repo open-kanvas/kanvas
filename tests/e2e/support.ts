@@ -163,8 +163,8 @@ export async function signOutWorkspace(page: Page) {
 }
 
 /** Set up disposable content through the retained business API, not the removed console. */
-export async function createSession(page: Page, name: string): Promise<string> {
-  const result=await sessionApi<{id:string;name:string}>(page,'/api/sessions','POST',{name});
+export async function createSession(page: Page, name: string, initialDisplay = true): Promise<string> {
+  const result=await sessionApi<{id:string;name:string}>(page,'/api/sessions','POST',{name,initialDisplay});
   expect(result.status).toBe(200);expect(result.data?.name).toBe(name);return result.data!.id;
 }
 export async function createDisplay(page: Page, sessionId: string, name: string): Promise<DisplayRecord> {
@@ -183,7 +183,7 @@ export async function sessionApi<T>(page: Page, path: string, method = 'GET', bo
   const allowedAccountRead = method === 'GET' && ['/api/start', '/api/devices', '/api/account/details','/api/auth/me','/api/auth/sessions'].includes(path);
   const allowedLoginConsent=method==='POST'&&['/api/login/lookup','/api/login/decide','/api/auth/sessions/revoke'].includes(path);
   const allowedWindowPresent = method === 'POST' && /^\/api\/devices\/[A-Za-z0-9_-]+\/windows\/[A-Za-z0-9_-]+\/(present|overview)$/.test(path);
-  if (!path.startsWith('/api/sessions') && path !== '/api/tokens' && !allowedAccountRead && !allowedWindowPresent && !allowedLoginConsent) throw new Error('Browser fixture helper permits scoped session APIs, read-only account discovery, explicit window targeting and test token creation.');
+  if (!path.startsWith('/api/sessions') && path !== '/api/tokens' && !allowedAccountRead && !allowedWindowPresent && !allowedLoginConsent && !(path==='/api/preferences' && ['GET','PATCH'].includes(method))) throw new Error('Browser fixture helper permits scoped session APIs, read-only account discovery, explicit window targeting and test token creation.');
   return page.evaluate(async ({ path, method, body }) => {
     const me = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
     if (!me.ok) return { status: me.status, code: 'FIXTURE_NOT_SIGNED_IN' };

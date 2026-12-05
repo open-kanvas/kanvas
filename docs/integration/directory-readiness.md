@@ -46,3 +46,15 @@ Create an isolated owner-approved reviewer account containing only synthetic dat
 Reviewer instructions: sign in using privately delivered credentials; complete OAuth; refresh tools; confirm all four exact names and titles; record actual permission options; read discovery; use Operate to list and publish a synthetic view; try an intentionally wrong dispatcher and confirm refusal; archive/restore the disposable view using Delete; demonstrate active permanent-delete refusal, then archive and delete only the disposable view; create/revoke an authorized sample share using Share. Record requests, response status and client prompt behavior without secrets. Finally revoke OAuth/share access and close any fixture sessions according to owner-approved retention.
 
 Actual Claude acceptance record must include date/client version/account identity (non-secret), endpoint, screenshot of exactly four tools, each tool's available permission choices, prompts observed for valid calls and wrong-group refusal, disconnect/reconnect/root-reload behavior, and explicit deviations. Physical receiver permissions are separate from Claude tool approvals.
+
+## Current directory-source audit (2026-12-05)
+
+Reviewed https://claude.com/docs/connectors/building/submission and https://claude.com/docs/connectors/building/review-criteria (HTTP 200). These sources may change; recheck at submission. Portal requirements do not imply acceptance.
+
+- **Owner action:** supply company/app identity, contact and security/support contacts, accurate data-handling/privacy answers and an approved brand icon. Never invent an entity, ownership rights or a compliance acknowledgment.
+- **Draft limits:** app name ≤100 characters, short description ≤200, long description ≤2000; choose 1–5 actual portal categories. Validate final copy and permanent slug in the real portal.
+- **Owner action:** declare relevant owned UI and open-link origins where the portal requests them. External monitoring/rendered URLs are not implicitly owned origins.
+- **Conditional:** MCP App carousel requires 3–5 PNG screenshots at least 1000 pixels wide under the current instructions. The ordinary external receiver connector is not automatically an embedded MCP App; confirm applicability before supplying screenshots.
+- **Not met:** test every tool in MCP Inspector or actual Claude. Review guidance recommends both; internal SDK tests are not a substitute. Record the actual four tool titles, permission choices and success/refusal/error prompts, not inferred annotation behavior.
+- **Owner decision:** review criteria describe destructiveHint:true for modifying/deleting data; the requested mixed read/reversible-write Operate intentionally uses false. This is an explicit directory-policy assessment item, not established compliance. The additional openWorldHint conflict is separately recorded above.
+- **Not performed:** authenticated custom-connector UX, reviewer provisioning, submission, policy acknowledgments and live documentation publication. Parent/owner must perform these after approved DEV deployment.

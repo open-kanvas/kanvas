@@ -35,7 +35,7 @@ describe('four-tool authenticated HTTP contract', () => {
                 }[])[0]).text).toContain('(complete)');
                 const searched = data(await client.callTool({ name: 'kanvas_discover', arguments: { catalog, action: 'search', query: 'display' } }));
                 expect(searched.results.length).toBeGreaterThan(0);
-                expect(Object.keys(searched.results[0]).filter((key: string) => key !== 'example').sort()).toEqual(['description', 'id', 'tool']);
+                expect(Object.keys(searched.results[0]).filter((key: string) => key !== 'example').sort()).toEqual(catalog==='operations'?['description', 'id', 'tool']:['description','id']);
                 const got = data(await client.callTool({ name: 'kanvas_discover', arguments: { catalog, action: 'get', id: searched.results[0].id } }));
                 expect(got.entry.id).toBe(searched.results[0].id);
             }

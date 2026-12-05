@@ -43,7 +43,7 @@ describe('contextual discovery and first contact',()=>{
   const ids=helpCatalog().map(x=>x.id);expect(ids).toContain('kanvas.help.about');expect(ids).toContain('kanvas.help.what-is-kanvas');expect(ids).toContain('kanvas.help.publish');expect(ids).not.toContain('kanvas.help.'+'submit');
   for(const query of ['about kanvas','what is kanvas']){const out=discoveryCatalog.query('help','search',{query,limit:5},context);expect(JSON.stringify(out.results)).toMatch(/kanvas.help.(about|what-is-kanvas)/);}
   expect(JSON.stringify(helpCatalog().find(x=>x.id==='kanvas.help.getting-started.steps')!.detail())).toContain('Human-facing first instruction');
-  expect(discoveryToolDefinitions()[0].description).toMatch(/^Start here. Once per conversation/);expect(profileInstructions('discovery')).toContain('no arguments');expect(FIRST_DISPLAY_LINK_GUIDANCE).toContain('prefer the returned shortUrl');expect(profileInstructions('discovery')).not.toContain('Show literal returned viewer URLs on first use');
+  expect(discoveryToolDefinitions()[0].description).toMatch(/^Read Kanvas documentation:/);expect(profileInstructions('discovery')).toContain('documentation only');expect(FIRST_DISPLAY_LINK_GUIDANCE).toContain('prefer the returned shortUrl');expect(profileInstructions('discovery')).not.toContain('Show literal returned viewer URLs on first use');
  });});
 });
 
@@ -64,7 +64,7 @@ it.each(['modern','legacy'])('%s repeats authorized distinct guidance on catalog
  if(era==='modern'){client=new Client({name:'guidance-current',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',h.baseUrl),{requestInit:{headers}}));}
  else{client=new LegacyClient({name:'guidance-legacy',version:'1'});await client.connect(new LegacyTransport(new URL('/mcp',h.baseUrl),{requestInit:{headers}}));}
  for(const args of [{catalog:'operations',action:'list'},{catalog:'operations',action:'search',query:'guidance'},{catalog:'operations',action:'get',id:'kanvas.guidance.read'},{catalog:'operations',action:'get',id:'nonexistent'}]){
-  const result=await client.callTool({name:'kanvas_discover',arguments:args});expect(JSON.stringify(result)).toContain('agentGuidance');expect(JSON.stringify(result)).toContain('Show things when they are easier to see than to say');
+  const result=await client.callTool({name:'kanvas_discover',arguments:args});expect(JSON.stringify(result)).not.toContain('agentGuidance');expect(JSON.stringify(result)).not.toContain('Show things when they are easier to see than to say');
  }
  for(const [sessionId,expected] of [[s.id,true],[foreign.id,false]] as const){const result=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.session.state',arguments:{sessionId}}});expect(JSON.stringify(result).includes('Only publish when I ask')).toBe(expected);expect(JSON.stringify(result)).not.toContain('PRIVATE FOREIGN GUIDANCE');expect(JSON.stringify(result)).toContain('Show things when they are easier to see than to say');}
  const malformed=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.flashcards.control',arguments:{sessionId:s.id}}});expect(malformed.isError).toBe(true);expect(JSON.stringify(malformed)).toContain('Only publish when I ask');

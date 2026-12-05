@@ -43,7 +43,7 @@ test.describe("split screen coverage 1", () => {
             data: T;
         }).data; };
         const current = () => waitForDisplay(page, s, d.id, x => x.revision > 0 && x.appliedRevision === x.revision), show = async (view: ViewSpec) => { await publishPrepared(page, s, [d.id], view); return current(); };
-        const nav = async (navigation: unknown) => { const before = await current(); return call("kanvas_call", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: before.revision, requestId: randomUUID(), navigation }); };
+        const nav = async (navigation: unknown) => { const before = await current(); return call("kanvas_operate", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: before.revision, requestId: randomUUID(), navigation }); };
         return { account, s, d, v, call, client, current, show, nav };
     }
     async function photo(page: Page, info: TestInfo, name: string) { await expect(page.locator('.viewer-toast')).toHaveCount(0, { timeout: 15000 }); await page.evaluate(() => document.fonts.ready); await mkdir(info.outputPath('visuals'), { recursive: true }); await page.screenshot({ path: `${info.outputPath('visuals')}/${info.project.name}-${name}.png`, animations: 'disabled' }); }
@@ -63,7 +63,7 @@ test.describe("split screen coverage 1", () => {
                 await expect.poll(() => scroll.evaluate(e => e.scrollHeight - e.clientHeight)).toBeGreaterThan(50);
                 await a.nav({ action: 'scroll', y: 1 });
                 await expect.poll(() => scroll.evaluate(e => e.scrollTop / Math.max(1, e.scrollHeight - e.clientHeight))).toBeGreaterThan(.98);
-                await expect.poll(async () => { const r = await a.call("kanvas_call", "kanvas.navigation.read", { sessionId: a.s, displayId: a.d.id }); return r.viewers.some((v: any) => v.status === 'applied' && v.scroll?.maxY > 50 && v.scroll?.y > .98); }).toBe(true);
+                await expect.poll(async () => { const r = await a.call("kanvas_operate", "kanvas.navigation.read", { sessionId: a.s, displayId: a.d.id }); return r.viewers.some((v: any) => v.status === 'applied' && v.scroll?.maxY > 50 && v.scroll?.y > .98); }).toBe(true);
                 const after = await a.current();
                 expect(after.view).toEqual(before.view);
                 expect(after.revision).toBe(before.revision);
@@ -118,7 +118,7 @@ const view=(template:string,data:Record<string,unknown>,extra:Record<string,unkn
 const shown=async(page:Page,viewer:Page,s:string,displayId:string,spec:ViewSpec)=>{await publishPrepared(page,s,[displayId],spec);const current=await waitForDisplay(page,s,displayId,x=>x.revision>0&&x.appliedRevision===x.revision);await expect(viewer.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision',String(current.revision));return current;};
 const setup=async(page:Page,name:string)=>{await register(page);const s=await createSession(page,name),d=await createDisplay(page,s,'Display'),viewer=await openViewer(page,s,d.id);return {s,d,viewer};};
 const mcp=async(page:Page,baseURL:string)=>{const token=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Nov14 fixture',scopes:['read','publish']});const {Client,StreamableHTTPClientTransport}=await import('@modelcontextprotocol/client');const client=new Client({name:'nov14-fixture',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL),{requestInit:{headers:{Authorization:'Bearer '+token.data!.token}}}));return client;};
-const use=async(client:Awaited<ReturnType<typeof mcp>>,canonical:string,args:Record<string,unknown>)=>{const result=await client.callTool({name:'kanvas_call',arguments:{operationId:operationId(canonical),arguments:args}});return {isError:result.isError===true,structured:result.structuredContent as Record<string,any>};};
+const use=async(client:Awaited<ReturnType<typeof mcp>>,canonical:string,args:Record<string,unknown>)=>{const result=await client.callTool({name:'kanvas_operate',arguments:{operationId:operationId(canonical),arguments:args}});return {isError:result.isError===true,structured:result.structuredContent as Record<string,any>};};
 const fact=(text:string)=>({version:1,template:'fact',data:{text}});
 const pane=(id:string,inner:Record<string,unknown>=fact(id))=>({id,view:inner});
 const pie=(kind:'pie'|'donut')=>({version:1,template:'chart',data:{kind,series:[{name:'Share',points:[{x:'Alpha',y:40},{x:'Beta',y:30},{x:'Gamma',y:20},{x:'Delta',y:10}]}]}});
@@ -174,7 +174,7 @@ test.describe("split screen coverage 4", () => {
             data: T;
         }).data; };
         const current = () => waitForDisplay(page, s, d.id, x => x.revision > 0 && x.appliedRevision === x.revision), show = async (view: ViewSpec) => { await publishPrepared(page, s, [d.id], view); return current(); };
-        const nav = async (navigation: unknown) => { const before = await current(); return call("kanvas_call", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: before.revision, requestId: randomUUID(), navigation }); };
+        const nav = async (navigation: unknown) => { const before = await current(); return call("kanvas_operate", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: before.revision, requestId: randomUUID(), navigation }); };
         return { account, s, d, v, call, client, current, show, nav };
     }
     async function photo(page: Page, info: TestInfo, name: string) { await expect(page.locator('.viewer-toast')).toHaveCount(0, { timeout: 15000 }); await page.evaluate(() => document.fonts.ready); await mkdir(info.outputPath('visuals'), { recursive: true }); await page.screenshot({ path: `${info.outputPath('visuals')}/${info.project.name}-${name}.png`, animations: 'disabled' }); }
@@ -185,7 +185,7 @@ test.describe("split screen coverage 4", () => {
             await a.show({ version: 1, template: 'code', data: { kind: 'split', panels: [{ id: 'caller', kind: 'code', path: 'caller.ts', code: lines, language: 'typescript' }, { id: 'definition', kind: 'diff', path: 'definition.ts', before: lines, after: lines.replace('source230 = 230', 'source230 = 231'), language: 'typescript' }] } });
             await expect(a.v.locator('.viewer-candidate [data-code-panel]')).toHaveCount(2);
             await a.nav({ action: 'gotoLine', panelId: 'definition', side: 'before', line: 230 });
-            await expect.poll(async () => { const r = await a.call("kanvas_call", "kanvas.navigation.read", { sessionId: a.s, displayId: a.d.id }); return r.viewers.some((v: any) => v.status === 'applied' && v.matches === 1); }).toBe(true);
+            await expect.poll(async () => { const r = await a.call("kanvas_operate", "kanvas.navigation.read", { sessionId: a.s, displayId: a.d.id }); return r.viewers.some((v: any) => v.status === 'applied' && v.matches === 1); }).toBe(true);
             await expect(a.v.locator('.viewer-candidate [data-code-panel="definition"] [data-code-before="230"]')).toHaveClass(/highlighted/);
             const previousScroll = await a.v.locator('.viewer-candidate [data-code-panel="definition"] .code-scroll').evaluate(e => e.scrollTop);
             await a.nav({ action: 'gotoLine', panelId: 'caller', line: 280 });

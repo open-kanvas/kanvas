@@ -50,7 +50,7 @@ import { DIAGRAM_MAX_FILL } from '../../src/client/renderers/Diagrams';
 
 
 describe('unified checklist contracts replace retired checklist behavior',()=>{
- it('rejects the retired checklist patch action',()=>{expect(resolveToolCall('discovery','kanvas_call',{operationId:'kanvas.view.patch',arguments:{sessionId:'s',displayId:'d',requestId:'r',operations:[{op:'checklist',action:'update',itemId:'one',value:{checked:true}}]}}).error).toBeDefined();});
+ it('rejects the retired checklist patch action',()=>{expect(resolveToolCall('discovery','kanvas_operate',{operationId:'kanvas.view.patch',arguments:{sessionId:'s',displayId:'d',requestId:'r',operations:[{op:'checklist',action:'update',itemId:'one',value:{checked:true}}]}}).error).toBeDefined();});
  it('keeps weather wind one-line and renders a canonical navigable checklist',()=>{
   const html=renderToStaticMarkup(<Renderer view={validateView({version:1,template:'calendar',data:{view:'three-day',anchorDate:'2026-09-27',timeZone:'UTC',items:[],weather:[{time:'2026-09-27T09:00:00Z',condition:'sun',temperature:12,wind:{speed:3,unit:'m/s',direction:'NW'}}]}})}/>);expect(html).toContain('weather-wind');expect(html).not.toContain('<br');
   const list=renderToStaticMarkup(<Renderer view={validateView({version:1,template:'checklist',data:{items:[{id:'a',title:'First'}]}})}/>);expect(list).toContain('data-navigation-scroll');expect(list).toContain('First');

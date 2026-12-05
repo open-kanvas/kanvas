@@ -45,16 +45,16 @@ import type { Harness } from '../core/harness';
 describe("discovery coverage 1", () => {
     const context = { principal: { userId: 'account-a', scopes: ['read', 'publish'] } };
     const ajv = new Ajv2020({ strict: false, validateFormats: false, allErrors: true });
-    describe('two-tool discoverable catalog', () => {
-        it('publishes only two compact fixed schemas with conservative dispatcher annotations', () => {
+    describe('four-tool discoverable catalog', () => {
+        it('publishes four compact fixed schemas with explicit group annotations', () => {
             const definitions = discoveryToolDefinitions();
             expect(definitions.map(tool => tool.name)).toEqual(DISCOVERY_TOOL_NAMES);
             expect(JSON.stringify(definitions).length).toBeLessThan(9000);
             for (const definition of definitions) {
                 ajv.compile(definition.inputSchema);
-                expect(definition.annotations?.readOnlyHint).toBe(definition.name !== 'kanvas_call');
+                expect(definition.annotations?.readOnlyHint).toBe(definition.name === 'kanvas_discover');
             }
-            expect(definitions.at(-1)?.annotations).toMatchObject({ destructiveHint: true, openWorldHint: true, idempotentHint: false });
+            expect(definitions.at(-1)?.annotations).toMatchObject({ destructiveHint: false, openWorldHint: true, idempotentHint: false });
         });
         it('covers every public operation exactly once without duplicate catalog entries', () => {
             const catalog = operationCatalog();
@@ -78,7 +78,7 @@ describe("discovery coverage 1", () => {
                 expect(examples.length, item.id).toBeGreaterThan(0);
                 expect(detail.annotations).toBeDefined();
                 for (const example of examples) {
-                    expect(example.tool).toBe('kanvas_call');
+                    expect(example.tool).toBe(detail.tool);
                     expect(validate(example.arguments.arguments), `${item.id}: ${JSON.stringify(validate.errors)}`).toBe(true);
                     expect(parseCanonicalArguments(canonical, example.arguments.arguments), item.id).toBeDefined();
                     const routed = resolveToolCall('discovery', example.tool, example.arguments);
@@ -91,7 +91,7 @@ describe("discovery coverage 1", () => {
                     }
                     else
                         expect(routed.args).toEqual(legacy);
-                    expect(routed.reference).toEqual({ tool: 'kanvas_call', operation: item.id });
+                    expect(routed.reference).toEqual({ tool: detail.tool, operation: item.id });
                 }
             }
         });
@@ -102,7 +102,7 @@ describe("discovery coverage 1", () => {
             expect(response).toEqual(discoveryCatalog.query('tool', 'search', input, context));
             expect(response.nextCursor).toEqual(expect.any(String));
             for (const item of response.results as Record<string, unknown>[])
-                expect(Object.keys(item).filter(key => key !== 'example').sort()).toEqual(['description', 'id']);
+                expect(Object.keys(item).filter(key => key !== 'example').sort()).toEqual(['description', 'id', 'tool']);
             const exact = discoveryCatalog.query('tool', 'get', { id: 'kanvas.checklist.show' }, context);
             expect(exact.entry).toHaveProperty('inputSchema');
             expect(exact.entry).toHaveProperty('examples');
@@ -138,7 +138,7 @@ describe("discovery coverage 1", () => {
                 }).text;
                 const lines = text.split('\n').filter(line => line.includes(' — '));
                 expect(lines.length).toBe(discoveryCatalog.list(kind, context).length);
-                expect(lines.map(line => line.split(' — ')[0])).toEqual(discoveryCatalog.list(kind, context).map(item => item.id));
+                expect(lines.map(line => line.split(' — ')[0].split(' [')[0])).toEqual(discoveryCatalog.list(kind, context).map(item => item.id));
                 expect(text).toContain('(complete)');
                 expect(text).not.toContain('cursor=');
             }
@@ -152,8 +152,8 @@ describe("discovery coverage 1", () => {
             ])
                 expect(() => parseDiscoveryInput('kanvas_discover', raw)).toThrow();
             for (const operationId of ['__proto__', 'constructor', '../kanvas.session.state', 'kanvas.execute', 'kanvas.session.state;eval', 'kanvas.guide', 'kanvas.help', 'kanvas.template.get'])
-                expect(resolveToolCall('discovery', 'kanvas_call', { operationId, arguments: {} }).error).toBeDefined();
-            expect(resolveToolCall('discovery', 'kanvas_call', { operationId: 'kanvas.session.state', arguments: { sessionId: 'x', extra: true } }).error).toBeDefined();
+                expect(resolveToolCall('discovery', 'kanvas_operate', { operationId, arguments: {} }).error).toBeDefined();
+            expect(resolveToolCall('discovery', 'kanvas_operate', { operationId: 'kanvas.session.state', arguments: { sessionId: 'x', extra: true } }).error).toBeDefined();
             for (const name of ['kanvas_arbitrary_eval', 'kanvas_tool_use', 'kanvas_tool_search', 'kanvas_help_index', "kanvas.publish", 'kanvas_publish'])
                 expect(resolveToolCall('discovery', name, {}).error).toBeDefined();
         });
@@ -189,7 +189,7 @@ describe("discovery coverage 1", () => {
                     return;
                 if (typeof value.tool === 'string' && value.arguments) {
                     examples++;
-                    if (value.tool === 'kanvas_discover' || (value.tool === 'kanvas_call' && value.arguments.operationId === 'kanvas.discover'))
+                    if (value.tool === 'kanvas_discover' || (value.tool === 'kanvas_operate' && value.arguments.operationId === 'kanvas.discover'))
                         expect(() => parseDiscoveryRequest(value.tool, value.arguments)).not.toThrow();
                     else
                         expect(resolveToolCall('discovery', value.tool, value.arguments).error, JSON.stringify(value).slice(0, 200)).toBeUndefined();
@@ -244,7 +244,7 @@ describe("discovery coverage 1", () => {
             controller.abort();
             expect(() => catalog.query('template', 'list', {}, { ...context, signal: controller.signal })).toThrow();
         });
-        it('aligns full authored catalogs with the two-tool contract and meaningful unified help names', () => {
+        it('aligns full authored catalogs with the four-tool contract and meaningful unified help names', () => {
             for (const item of helpCatalog()) {
                 expect(item.id).toMatch(/^kanvas\.help\./);
                 expect(item.summary).not.toMatch(/^Agent guidance for/);
@@ -258,7 +258,7 @@ describe("discovery coverage 1", () => {
         });
         it('translates server-owned guidance and recipes without modifying argument/source literals', () => {
             const recipe = {
-                tool: "kanvas_call",
+                tool: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.publish",
                     arguments: {
@@ -269,20 +269,20 @@ describe("discovery coverage 1", () => {
             const transformed = publicExample(recipe, 'discovery') as any;
             expect(transformed.arguments.operationId).toBe('kanvas.publish');
             expect(transformed.arguments.arguments.view.data).toEqual(recipe.arguments.arguments.view.data);
-            expect(publicGuidanceText('Read kanvas_call with operationId:"kanvas.session.state" and arguments:{…}.', 'discovery')).toContain('operationId:"kanvas.session.state"');
-            const user = { question: 'kanvas_submit is literal user prose', context: { name: "kanvas.session.state" }, steps: ['Read kanvas_call with operationId:kanvas.session.state.'] };
+            expect(publicGuidanceText('Read kanvas_operate with operationId:"kanvas.session.state" and arguments:{…}.', 'discovery')).toContain('operationId:"kanvas.session.state"');
+            const user = { question: 'kanvas_submit is literal user prose', context: { name: "kanvas.session.state" }, steps: ['Read kanvas_operate with operationId:kanvas.session.state.'] };
             const result = (() => profileResultData("kanvas.help", user, 'discovery'))() as any;
             expect(result.question).toBe(user.question);
             expect(result.context).toEqual(user.context);
             expect(result.steps[0]).toContain('operationId');
-            expect(interactionRoutes('discovery').read).toMatchObject({ tool: 'kanvas_call', arguments: { operationId: 'kanvas.interactions.read' } });
+            expect(interactionRoutes('discovery').read).toMatchObject({ tool: 'kanvas_operate', arguments: { operationId: 'kanvas.interactions.read' } });
         });
     });
 });
 describe("discovery coverage 2", () => {
     let h!: Harness, client: Client | LegacyClient;
     afterEach(async () => { await client?.close(); await h?.close(); });
-    it.each(['modern', 'legacy'])('%s advertises only two tools and executes flashcard voice operations and diagnostics', async (era) => {
+    it.each(['modern', 'legacy'])('%s advertises exactly four tools and executes flashcard voice operations and diagnostics', async (era) => {
         h = await startHarness({ mcpProfile: "discovery" });
         const owner = await h.account(), s = await owner.session(), d = await owner.display(s.id), second = await owner.display(s.id);
         const token = await h.runtime.auth.issueToken(owner.user!.id, 'Disposable feedback regression', ['read', 'publish']), headers = { Authorization: 'Bearer ' + token.value };
@@ -294,9 +294,9 @@ describe("discovery coverage 2", () => {
             client = new LegacyClient({ name: 'feedback-legacy', version: '1' });
             await client.connect(new LegacyTransport(new URL('/mcp', h.baseUrl), { requestInit: { headers } }));
         }
-        expect((await client.listTools()).tools.map(t => t.name).sort()).toEqual(['kanvas_call', 'kanvas_discover']);
+        expect((await client.listTools()).tools.map(t => t.name).sort()).toEqual(['kanvas_delete', 'kanvas_discover', 'kanvas_operate', 'kanvas_share']);
         const call = async (operationId: string, args: Record<string, unknown>) => {
-            const result = await client.callTool({ name: 'kanvas_call', arguments: { operationId, arguments: args } });
+            const result = await client.callTool({ name: 'kanvas_operate', arguments: { operationId, arguments: args } });
             expect(result.isError, JSON.stringify(result.structuredContent)).not.toBe(true);
             return (result.structuredContent as {
                 data: any;

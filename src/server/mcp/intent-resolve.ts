@@ -1,3 +1,4 @@
+import {publicReference} from './operations.js';
 import {randomUUID} from 'node:crypto';
 import type {KanvasService} from '../domain.js';
 import type {AuthPrincipal} from '../auth.js';
@@ -8,7 +9,7 @@ import {templateViewSchema} from '../../shared/view-schemas.js';
 import {navigationCapabilities,navigationLeaf} from '../../shared/navigation.js';
 import {selectionKey} from '../../shared/selection.js';
 import {logEntries,type LogData} from '../../shared/task-views.js';
-const boundary='Read-only discovery; no execution or consent. Execute with kanvas_call only after the host checks user intent and operation annotations. Re-resolve after revision/target changes. Browser delivery requires actual acknowledgements.';
+const boundary='Read-only discovery; no execution or consent. Execute with the returned operation tool only after the host checks user intent and operation annotations. Re-resolve after revision/target changes. Browser delivery requires actual acknowledgements.';
 export async function resolveIntent(service: KanvasService, p: AuthPrincipal, raw: unknown) {
     const input = intentResolveSchema.parse(raw), query = input.query.toLowerCase(), parameters = input.parameters ?? {};
     const choices = [
@@ -179,6 +180,6 @@ export async function resolveIntent(service: KanvasService, p: AuthPrincipal, ra
     provenance(argumentsOut);
     for (const field of missing)
         fields[field] = 'missing';
-    return { ...base, status: ready ? 'ready' : 'needs_input', arguments: argumentsOut, fieldSources: fields, missingFields: [...missing], uncertainty, next: ready ? 'kanvas_call' : 'Supply missing fields in parameters and resolve again.', ...(ready ? { call: { tool: 'kanvas_call', arguments: { operationId, arguments: argumentsOut } } } : {}), delivery: "Submission acceptance is not browser paint. Inspect kanvas_call with operationId:\"kanvas.update.status\" and arguments:{\u2026} or kanvas_call with operationId:\"kanvas.navigation.read\" and arguments:{\u2026} receipts after execution." };
+    return { ...base, status: ready ? 'ready' : 'needs_input', arguments: argumentsOut, fieldSources: fields, missingFields: [...missing], uncertainty, next: ready ? publicReference(operationId)!.tool : 'Supply missing fields in parameters and resolve again.', ...(ready ? { call: { tool: publicReference(operationId)!.tool, arguments: { operationId, arguments: argumentsOut } } } : {}), delivery: "Submission acceptance is not browser paint. Inspect kanvas_operate with operationId:\"kanvas.update.status\" and arguments:{\u2026} or kanvas_operate with operationId:\"kanvas.navigation.read\" and arguments:{\u2026} receipts after execution." };
 }
 

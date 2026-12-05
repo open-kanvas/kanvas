@@ -187,7 +187,7 @@ describe("account coverage 2", () => {
                 name: string;
             }>('token')).find(token => token.userId === p.userId && token.name === 'Phone agent')!;
             const claude = await agentPrincipal('Claude agent'), codex = { userId: p.userId, agentId: stored.agentId, tokenId: stored.id };
-            const invoke = (principal: typeof claude, canonical: string, clientName: string, userAgent: string, sessionId?: string, createdSession?: boolean) => h.runtime.service.recordToolCall(principal, { id: randomUUID(), tool: 'kanvas_call', operation: canonical, canonical, sessionId, ...(createdSession ? { createdSession } : {}), timestamp: new Date().toISOString(), status: 'completed', durationMs: 5, clientContext: { clientName, clientVersion: '1.0.0', userAgent } });
+            const invoke = (principal: typeof claude, canonical: string, clientName: string, userAgent: string, sessionId?: string, createdSession?: boolean) => h.runtime.service.recordToolCall(principal, { id: randomUUID(), tool: 'kanvas_operate', operation: canonical, canonical, sessionId, ...(createdSession ? { createdSession } : {}), timestamp: new Date().toISOString(), status: 'completed', durationMs: 5, clientContext: { clientName, clientVersion: '1.0.0', userAgent } });
             await invoke(claude, "kanvas.session.create", 'Anthropic/ClaudeAI', 'Claude-User', s);
             await invoke(claude, "kanvas.publish", 'Anthropic/ClaudeAI', 'Claude-User', s);
             await invoke(codex, "kanvas.publish", 'openai-mcp (Codex)', 'openai-mcp/1.0.0', s);
@@ -294,7 +294,7 @@ describe("account coverage 5", () => {
     it('keeps optional context per connection, distinguishes inferred hints, and confines it to its account', async () => {
         h = await startHarness();
         const owner = await h.account(), other = await h.account(), s = await owner.session('Client history'), service = h.runtime.service, p = { userId: owner.user!.id, agentId: 'agent-one' };
-        const context = { tool: 'kanvas_call' as const, operation: 'kanvas.client.context.update', canonicalName: "kanvas.client.context.update", connectionId: 'connection-one', inferred: { clientName: 'MCP runtime', clientVersion: '1', userAgent: 'Test agent' } };
+        const context = { tool: 'kanvas_operate' as const, operation: 'kanvas.client.context.update', canonicalName: "kanvas.client.context.update", connectionId: 'connection-one', inferred: { clientName: 'MCP runtime', clientVersion: '1', userAgent: 'Test agent' } };
         const first: any = await inToolContext(context, () => service.execute("kanvas.client.context.update", { sessionId: s.id, clientDetails: { agent: 'Voice agent', model: 'Example', interaction_mode: 'voice' } }, p));
         expect(first).toMatchObject({ selfReported: { agent: 'Voice agent' }, inferred: { clientName: 'MCP runtime' }, verified: false });
         expect(first.conflicts).toHaveLength(1);

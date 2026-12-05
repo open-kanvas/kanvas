@@ -10,7 +10,7 @@ describe('f1ffebf8 transport validation recovery',()=>{
    ['kanvas.checklist.read',{sessionId:'alpha',checklistId:'private-list',itm:3},'itm','item'],
    ['kanvas.checklist.update',{sessionId:'alpha',checklistId:'private-list',requestId:'private-request',chek:[4]},'chek','check'],
   ] as const){
-   const response=await client.callTool({name:'kanvas_call',arguments:{operationId:operation,arguments:args}});
+   const response=await client.callTool({name:'kanvas_operate',arguments:{operationId:operation,arguments:args}});
    expect(response.isError).toBe(true);const body=response.structuredContent as any;
    expect(body.overview).toBe(pointer);expect(body.error.validateTool).toBeUndefined();expect(body.error.validateArguments).toBeUndefined();
    expect(body.error.issues).toContainEqual(expect.objectContaining({path:'input.'+key,hint:'Did you mean '+field+'?'}));
@@ -18,7 +18,7 @@ describe('f1ffebf8 transport validation recovery',()=>{
   }
   for(const wrapped of [false,true]){
    const input={catalog:'operations',action:'get',id:'kanvas.checklist.read',examples:true,extraUnsupported:true};
-   const response=await client.callTool(wrapped?{name:'kanvas_call',arguments:{operationId:'kanvas.discover',arguments:input}}:{name:'kanvas_discover',arguments:input});
+   const response=await client.callTool(wrapped?{name:'kanvas_operate',arguments:{operationId:'kanvas.discover',arguments:input}}:{name:'kanvas_discover',arguments:input});
    expect(response.isError).toBe(true);const body=response.structuredContent as any;
    expect(body.overview).toBe(pointer);expect(body.error.validateArguments).toBeUndefined();
    const unsupported=body.error.issues.find((issue:any)=>issue.problem==='Unsupported field.');
@@ -26,7 +26,7 @@ describe('f1ffebf8 transport validation recovery',()=>{
    expect(unsupported.allowedFields).not.toContain('query');
   }
   for(const operation of ['kanvas.checklist.reed','kanvas.checklist.show']){
-   const response=await client.callTool({name:'kanvas_call',arguments:{operationId:operation,arguments:{sessionId:'alpha',privateSecret:'do-not-echo'}}});
+   const response=await client.callTool({name:'kanvas_operate',arguments:{operationId:operation,arguments:{sessionId:'alpha',privateSecret:'do-not-echo'}}});
    expect(response.isError).toBe(true);const body=response.structuredContent as any;expect(body.overview).toBe(pointer);
    expect(body.error.validateTool).toBeUndefined();expect(body.error.validateArguments).toBeUndefined();expect(JSON.stringify(response)).not.toMatch(/do-not-echo|privateSecret/);
   }

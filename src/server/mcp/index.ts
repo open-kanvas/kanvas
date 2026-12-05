@@ -153,7 +153,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
             const outer = request.params.arguments ?? {};
             // Reserved read-only alias: validate both envelopes, then use discovery below.
             // Never feed its nested arguments back to the operation dispatcher.
-            const discoveryFallback = request.params.name === 'kanvas_call' && outer.operationId === 'kanvas.discover';
+            const discoveryFallback = request.params.name === 'kanvas_operate' && outer.operationId === 'kanvas.discover';
             const connectionId = guidanceConnectionId(current().request, request.params._meta, randomUUID());
             const guidanceArgs = guidanceContext(request.params.name, outer);
             // Aggregate friction counters: names, classes and sizes only.
@@ -174,7 +174,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                             status?: unknown;
                         };
                     } : undefined;
-                    const inner = request.params.name === 'kanvas_call' && outer.arguments && typeof outer.arguments === 'object' ? outer.arguments as {
+                    const inner = ['kanvas_operate','kanvas_delete','kanvas_share'].includes(request.params.name) && outer.arguments && typeof outer.arguments === 'object' ? outer.arguments as {
                         view?: {
                             template?: unknown;
                         };
@@ -255,7 +255,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                 friction(result, content, operation, connectionId);
                 return { ...result, content, ...(structuredContent ? { structuredContent } : {}) };
             };
-            if (discoveryFallback || (isDiscoveryTool(request.params.name) && request.params.name !== 'kanvas_call')) {
+            if (discoveryFallback || request.params.name === 'kanvas_discover') {
                 return (async () => {
                     const started = Date.now();
                     let status: 'completed' | 'failed' = 'completed';
@@ -271,7 +271,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                             return decorate({ content: [{ type: 'text' as const, text: JSON.stringify(result) }], structuredContent: result });
                         }
                         const principal = current().principal;
-                        const [privateTemplates, serviceAdmin, overviewContext] = await Promise.all([service.customTemplateCatalog?.(principal), service.discoveryIsAdmin?.(principal), raw.action === 'overview' ? service.discoveryOverview?.(principal) : undefined]);
+                        const [privateTemplates, serviceAdmin, overviewContext] = await Promise.all([service.customTemplateCatalog?.(principal), service.discoveryIsAdmin?.(principal), undefined]);
                         const result = discoveryResult('kanvas_discover', raw, {principal, signal: extra.mcpReq.signal, privateTemplates, serviceAdmin, overviewContext});
                         return raw.action === 'overview' ? result : decorate(result);
                     }
@@ -301,7 +301,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                 const record = async (status: 'completed' | 'failed', result?: unknown, error?: unknown) => {
                     if (!call.canonicalName || !call.reference)
                         return;
-                    const outer = request.params.arguments ?? {}, raw = request.params.name === 'kanvas_call' && outer.arguments && typeof outer.arguments === 'object' ? outer.arguments as Record<string, unknown> : outer, out = result as {
+                    const outer = request.params.arguments ?? {}, raw = ['kanvas_operate','kanvas_delete','kanvas_share'].includes(request.params.name) && outer.arguments && typeof outer.arguments === 'object' ? outer.arguments as Record<string, unknown> : outer, out = result as {
                         id?: unknown;
                         sessionId?: unknown;
                         session?: {
@@ -316,7 +316,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                     catch { noteRecordingFailure('tool'); /* Never change the tool result. */ }
                 };
                 if (call.error) {
-                    const raw = request.params.name === 'kanvas_call' ? (request.params.arguments?.arguments as Record<string, unknown> | undefined) ?? {} : request.params.arguments ?? {};
+                    const raw = ['kanvas_operate','kanvas_delete','kanvas_share'].includes(request.params.name) ? (request.params.arguments?.arguments as Record<string, unknown> | undefined) ?? {} : request.params.arguments ?? {};
                     let diagnosticId: string | undefined;
                     try {
                         if (mayRecordFailure)

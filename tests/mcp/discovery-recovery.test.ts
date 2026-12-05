@@ -9,22 +9,22 @@ import type {McpService} from '../../src/server/mcp/types.js';
 const running: Awaited<ReturnType<typeof harness>>[]=[];
 afterEach(async()=>{for(const h of running.splice(0))await h.close();});
 const unwrap=(result:any)=>{expect(result.isError,JSON.stringify(result.structuredContent)).not.toBe(true);return result.structuredContent.data;};
-const fallback=(client:any,args:object)=>client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.discover',arguments:args}});
+const fallback=(client:any,args:object)=>client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.discover',arguments:args}});
 
 describe('discovery visibility and bounded recovery regression',()=>{
  it('shares strict direct and reserved-route validation without fabricating an operation',()=>{
   const args={catalog:'operations',action:'search',query:'scroll'};
   const envelope={operationId:'kanvas.discover',arguments:args};
-  expect(parseDiscoveryRequest('kanvas_call',envelope)).toEqual(parseDiscoveryRequest('kanvas_discover',args));
-  expect(parseDiscoveryRequest('kanvas_call',{...envelope,activeContext:{sessionId:'outer'}}).activeContext).toEqual({sessionId:'outer'});
-  expect(parseDiscoveryRequest('kanvas_call',{...envelope,activeContext:{sessionId:'outer'},arguments:{...args,activeContext:null}}).activeContext).toBeNull();
-  expect(parseDiscoveryRequest('kanvas_call',{...envelope,activeContext:{sessionId:'outer'},arguments:{...args,activeContext:{sessionId:'inner'}}}).activeContext).toEqual({sessionId:'inner'});
+  expect(parseDiscoveryRequest('kanvas_operate',envelope)).toEqual(parseDiscoveryRequest('kanvas_discover',args));
+  expect(parseDiscoveryRequest('kanvas_operate',{...envelope,activeContext:{sessionId:'outer'}}).activeContext).toEqual({sessionId:'outer'});
+  expect(parseDiscoveryRequest('kanvas_operate',{...envelope,activeContext:{sessionId:'outer'},arguments:{...args,activeContext:null}}).activeContext).toBeNull();
+  expect(parseDiscoveryRequest('kanvas_operate',{...envelope,activeContext:{sessionId:'outer'},arguments:{...args,activeContext:{sessionId:'inner'}}}).activeContext).toEqual({sessionId:'inner'});
   for(const invalid of [
    {...envelope,injected:true}, {...envelope,arguments:{...args,extra:true}},
    {...envelope,arguments:envelope}, {...envelope,arguments:null},
    {...envelope,operationId:'kanvas.session.create'},
    {...envelope,activeContext:{sessionId:'invalid space'}},
-  ]) expect(()=>parseDiscoveryRequest('kanvas_call',invalid)).toThrow();
+  ]) expect(()=>parseDiscoveryRequest('kanvas_operate',invalid)).toThrow();
   expect(()=>parseDiscoveryRequest('other',args)).toThrow();
  });
 
@@ -72,33 +72,33 @@ describe('discovery visibility and bounded recovery regression',()=>{
   expect(unwrap(await fallback(client,{catalog:'operations',action:'resolve',query:'scroll to the bottom',sessionId:'alpha'})).operationId).toBe('kanvas.navigation.control');
   expect((await fallback(client,{catalog:'operations',action:'resolve',query:'scroll to the bottom',sessionId:'beta'})).isError).toBe(true);
   for(const args of [{operationId:'kanvas.discover',arguments:input},{catalog:'operations',action:'get',id:'kanvas.checklist.update',extra:true}])expect((await fallback(client,args)).isError).toBe(true);
-  expect((await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.discover',arguments:input,injected:true}})).isError).toBe(true);
+  expect((await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.discover',arguments:input,injected:true}})).isError).toBe(true);
   expect(h.service.calls).toHaveLength(0);
   h.service.tokens.delete(token);
   await expect(fallback(client,input)).rejects.toThrow();
  },30000);
  it.each(['modern','legacy'] as const)('%s returns bounded examples and allowed fields without echoing submitted private data',async era=>{
   const h=await harness();running.push(h);const {client}=await h[era](h.service.issue('owner'));
-  const unknown=await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.view.scroll',arguments:{private:'DO_NOT_ECHO'}}});
+  const unknown=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.view.scroll',arguments:{private:'DO_NOT_ECHO'}}});
   expect(unknown.isError).toBe(true);const r=unknown.structuredContent as any;
   expect(r.recovery.suggestions.length).toBeGreaterThan(0);expect(r.recovery.suggestions.length).toBeLessThanOrEqual(3);
   expect(r.recovery.suggestions.map((x:any)=>x.operationId)).toContain('kanvas.navigation.control');
   expect(r.recovery.suggestions.some((x:any)=>x.example)).toBe(true);
   expect(Buffer.byteLength(JSON.stringify(r.recovery))).toBeLessThan(9000);
   expect(JSON.stringify(unknown)).not.toContain('DO_NOT_ECHO');
-  const invalid=await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.checklist.update',arguments:{check:['example-subtask']}}});
+  const invalid=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.checklist.update',arguments:{check:['example-subtask']}}});
   expect(invalid.isError).toBe(true);expect((invalid.structuredContent as any).error.allowedFields).toContain('subtasks');
   expect((invalid.structuredContent as any).recovery.fallback.arguments.operationId).toBe('kanvas.discover');
   expect(JSON.stringify((invalid.structuredContent as any).recovery)).not.toContain('inputSchema');
-  const wrong=await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.publish',arguments:{requestId:'wrong',view:{version:1,template:'check-list',data:{}}}}});
+  const wrong=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.publish',arguments:{requestId:'wrong',view:{version:1,template:'check-list',data:{}}}}});
   expect(wrong.isError).toBe(true);const suggestions=(wrong.structuredContent as any).recovery.suggestions;
   expect(suggestions.map((x:any)=>x.id)).toContain('kanvas.template.checklist');
   expect(suggestions.find((x:any)=>x.id==='kanvas.template.checklist').example.template).toBe('checklist');
   expect(h.service.calls).toHaveLength(0);
  },30000);
  it('preserves explicit invalid targets and nested null on fallback guidance',()=>{
-  expect(guidanceContext('kanvas_call',{operationId:'kanvas.discover',activeContext:{sessionId:'other'},arguments:{catalog:'operations',action:'resolve',sessionId:null}})).toEqual({sessionId:null});
-  expect(guidanceContext('kanvas_call',{operationId:'kanvas.discover',activeContext:{sessionId:'other'},arguments:{activeContext:null}})).toBeUndefined();
+  expect(guidanceContext('kanvas_operate',{operationId:'kanvas.discover',activeContext:{sessionId:'other'},arguments:{catalog:'operations',action:'resolve',sessionId:null}})).toEqual({sessionId:null});
+  expect(guidanceContext('kanvas_operate',{operationId:'kanvas.discover',activeContext:{sessionId:'other'},arguments:{activeContext:null}})).toBeUndefined();
  });
  it('runs the actual resolver read-only and rejects unauthorized context before reading a display',async()=>{
   const display=vi.fn(async()=>({id:'d',revision:7,view:{version:1,template:'fact',data:{text:'source'}}}));
@@ -112,9 +112,9 @@ describe('discovery visibility and bounded recovery regression',()=>{
  it('keeps contextual discovery and schema lookup separate from write authorization',async()=>{
   const h=await harness();running.push(h);const token=h.service.issue('owner','read-only',['read']);const {client}=await h.modern(token);
   const got=unwrap(await fallback(client,{catalog:'operations',action:'get',id:'kanvas.session.create'}));expect(got.entry.annotations.readOnlyHint).toBe(false);
-  const denied=await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.session.create',arguments:{name:'Not authorized'}}});
+  const denied=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.session.create',arguments:{name:'Not authorized'}}});
   expect(denied.isError).toBe(true);expect(h.service.sessions.size).toBe(2);
-  const response=await fetch(h.url,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'kanvas_call',arguments:{operationId:'kanvas.discover',arguments:{catalog:'operations',action:'list'}}}})});
+  const response=await fetch(h.url,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'kanvas_operate',arguments:{operationId:'kanvas.discover',arguments:{catalog:'operations',action:'list'}}}})});
   expect(response.status).toBe(401);
  });
 
@@ -139,7 +139,7 @@ describe('discovery visibility and bounded recovery regression',()=>{
 
  it.each(['kanvas.scroll','kanvas.view.navigate','kanvas.feedback.create'])('suggests a real operation for reported near miss %s',async operationId=>{
   const h=await harness();running.push(h);const {client}=await h.modern(h.service.issue('owner'));
-  const result=await client.callTool({name:'kanvas_call',arguments:{operationId,arguments:{}}});
+  const result=await client.callTool({name:'kanvas_operate',arguments:{operationId,arguments:{}}});
   const suggestions=(result.structuredContent as any).recovery.suggestions;
   const expected=operationId.includes('feedback')?'kanvas.feedback.submit':'kanvas.navigation.control';
   expect(suggestions.map((x:any)=>x.operationId)).toContain(expected);

@@ -29,7 +29,7 @@ Run heavy jobs sequentially on small hosts. Full Playwright coverage includes de
 
 ## Changes
 
-Keep source contracts under `src/shared`, enforce authorization in domain operations, and preserve exact source values. New templates need validator, example, renderer and meaningful source/delivery tests. MCP changes must update the public operation table, discovery examples, guides and per-operation/HTTP contract tests without weakening response budgets. The only callable tools are `kanvas_discover` and `kanvas_call`; do not add profile aliases or a second operation registry. A prepared receipt is not a browser acknowledgement.
+Keep source contracts under `src/shared`, enforce authorization in domain operations, and preserve exact source values. New templates need validator, example, renderer and meaningful source/delivery tests. MCP changes must update the public operation table, discovery examples, guides and per-operation/HTTP contract tests without weakening response budgets. The only callable tools are `kanvas_discover` and `kanvas_operate`; do not add profile aliases or a second operation registry. A prepared receipt is not a browser acknowledgement.
 
 When behaviour changes, review what describes it in the same change: the help entry (`src/shared/help.ts`), tool/operation description and discovery hint, template guidance/schema/example, reader pages under `docs/`, and public website claims where relevant. In the PR, list each affected surface as updated, checked unchanged, or deferred with a reason; do not equate a title inventory or schema-valid example with a visual/behavioral audit. Website changes have their own repository and release authority.
 

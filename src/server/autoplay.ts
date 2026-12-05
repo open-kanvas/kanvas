@@ -51,7 +51,7 @@ export class Autoplay {
                     if (a.expectedVersion !== undefined)
                         this.service.assertRevision(a.expectedVersion, run.version);
                     if (a.runId !== undefined && a.runId !== run.runId)
-                        throw new AppError('AUTOPLAY_CHANGED', "This autoplay run has been replaced. Read kanvas_call with operationId:\"kanvas.autoplay.read\" and arguments:{\u2026} again.", 409);
+                        throw new AppError('AUTOPLAY_CHANGED', "This autoplay run has been replaced. Read kanvas_operate with operationId:\"kanvas.autoplay.read\" and arguments:{\u2026} again.", 409);
                     if (a.action === 'pause') {
                         if (run.status !== 'running')
                             throw new AppError('AUTOPLAY_STATE', 'Only a running playlist can pause.', 409);

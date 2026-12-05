@@ -45,7 +45,7 @@ it.each(['modern', 'legacy'] as const)('performs first publication and ordinary 
             viewerUrl: string;
             shortUrl: string;
         }[];
-    }>("kanvas_call", "kanvas.publish", {
+    }>("kanvas_operate", "kanvas.publish", {
         requestId: 'first', view: JSON.stringify({ version: 1, template: 'presentation', data: { slides: [fact('First'), fact('Second')], index: 0 } }),
     });
     expect(receipt.status).toBe('accepted');
@@ -53,13 +53,13 @@ it.each(['modern', 'legacy'] as const)('performs first publication and ordinary 
     expect(receipt.targets[0].shortUrl).toContain('/s/');
     expect(receipt.targetRef).toBeTruthy();
     let update: UpdateRecord;
-    await vi.waitFor(async () => { update = await call("kanvas_call", "kanvas.update.status", { sessionId: receipt.sessionId, requestId: 'first' }); expect(update.status).toBe('prepared'); });
-    const moved = await call<UpdateRecord>("kanvas_call", "kanvas.presentation.navigate", { sessionId: receipt.sessionId, displayId: receipt.displayIds[0], requestId: 'next', expectedRevision: String(update!.revisions[receipt.displayIds[0]]), action: 'next' });
-    const read = await call<UpdateRecord>("kanvas_call", "kanvas.update.status", { sessionId: receipt.sessionId, requestId: 'next' });
+    await vi.waitFor(async () => { update = await call("kanvas_operate", "kanvas.update.status", { sessionId: receipt.sessionId, requestId: 'first' }); expect(update.status).toBe('prepared'); });
+    const moved = await call<UpdateRecord>("kanvas_operate", "kanvas.presentation.navigate", { sessionId: receipt.sessionId, displayId: receipt.displayIds[0], requestId: 'next', expectedRevision: String(update!.revisions[receipt.displayIds[0]]), action: 'next' });
+    const read = await call<UpdateRecord>("kanvas_operate", "kanvas.update.status", { sessionId: receipt.sessionId, requestId: 'next' });
     expect(read.id).toBe(moved.id);
-    const current = await call("kanvas_call", "kanvas.display.current", { sessionId: receipt.sessionId, displayId: receipt.displayIds[0] });
+    const current = await call("kanvas_operate", "kanvas.display.current", { sessionId: receipt.sessionId, displayId: receipt.displayIds[0] });
     expect(current).toHaveProperty('view.data.index', 1);
-    const replay = await call<UpdateRecord>("kanvas_call", "kanvas.publish", { requestId: 'continued', targetRef: receipt.targetRef, view: fact('Same target.') });
+    const replay = await call<UpdateRecord>("kanvas_operate", "kanvas.publish", { requestId: 'continued', targetRef: receipt.targetRef, view: fact('Same target.') });
     expect(replay.sessionId).toBe(receipt.sessionId);
     expect((await h.runtime.store.list('session'))).toHaveLength(2);
     expect((await h.runtime.store.get('display', home[0].id))).toEqual(home[0]);

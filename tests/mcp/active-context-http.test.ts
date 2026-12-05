@@ -19,14 +19,14 @@ it.each(['modern','legacy'])('%s isolates per-call guidance context, overrides, 
  for(const sessionId of [a.id,b.id]){
   const expected=sessionId===a.id?'SESSION_ALPHA':'SESSION_BETA',activeContext={sessionId};
   verify(await call('kanvas_discover',{catalog:'operations',action:'search',query:'guidance',activeContext}),expected);
-  for(const operationId of ['kanvas.devices.read','kanvas.guidance.library.list']){const r=await call('kanvas_call',{operationId,arguments:{},activeContext});expect(r.isError).not.toBe(true);verify(r,expected);}
+  for(const operationId of ['kanvas.devices.read','kanvas.guidance.library.list']){const r=await call('kanvas_operate',{operationId,arguments:{},activeContext});expect(r.isError).not.toBe(true);verify(r,expected);}
  }
  const results=await Promise.all([a,b,a,b].map(s=>call('kanvas_discover',{catalog:'operations',action:'get',id:'kanvas.guidance.read',activeContext:{sessionId:s.id}})));
  results.forEach((r,i)=>verify(r,i%2?'SESSION_BETA':'SESSION_ALPHA'));
- verify(await call('kanvas_call',{operationId:'kanvas.session.state',arguments:{sessionId:b.id},activeContext:{sessionId:a.id}}),'SESSION_BETA');
- verify(await call('kanvas_call',{operationId:'kanvas.session.state',arguments:{sessionId:foreign.id},activeContext:{sessionId:a.id}}));
+ verify(await call('kanvas_operate',{operationId:'kanvas.session.state',arguments:{sessionId:b.id},activeContext:{sessionId:a.id}}),'SESSION_BETA');
+ verify(await call('kanvas_operate',{operationId:'kanvas.session.state',arguments:{sessionId:foreign.id},activeContext:{sessionId:a.id}}));
  for(const activeContext of [null,undefined,{sessionId:foreign.id}])verify(await call('kanvas_discover',{catalog:'operations',action:'list',...(activeContext===undefined?{}:{activeContext})}));
- const missing=await call('kanvas_call',{operationId:'kanvas.session.state',arguments:{},activeContext:{sessionId:a.id}});expect(missing.isError).toBe(true);verify(missing,'SESSION_ALPHA');
+ const missing=await call('kanvas_operate',{operationId:'kanvas.session.state',arguments:{},activeContext:{sessionId:a.id}});expect(missing.isError).toBe(true);verify(missing,'SESSION_ALPHA');
  const malformed=await call('kanvas_discover',{catalog:'operations',action:'list',activeContext:{sessionId:a.id,extra:true}});expect(malformed.isError).toBe(true);verify(malformed);
 },30000);
 

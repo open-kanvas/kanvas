@@ -120,7 +120,7 @@ describe('real guide, catalogue and MCP result integration', () => {
                 expect(detail.description).toContain(publicGuidanceText(VIEWER_LINK_TOOL_GUIDANCE[tool], 'discovery'));
             }
             const created = envelope(await client.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.session.create",
                     arguments: {
@@ -132,7 +132,7 @@ describe('real guide, catalogue and MCP result integration', () => {
             expect(created.data).not.toHaveProperty('viewerUrl');
             const sessionId = created.data.id;
             const registered = envelope(await client.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.display.register",
                     arguments: {
@@ -144,7 +144,7 @@ describe('real guide, catalogue and MCP result integration', () => {
             expect(registered.data.revision).toBe(0);
             for (const requestId of ['first-publication', 'next-revision']) {
                 const submitted = envelope(await client.callTool(operationRequest({
-                    name: "kanvas_call",
+                    name: "kanvas_operate",
                     arguments: {
                         operationId: "kanvas.publish",
                         arguments: {

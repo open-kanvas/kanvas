@@ -1,8 +1,8 @@
 # Kanvas MCP layer
 
-This folder exposes exactly two MCP tools to agents: **kanvas_discover** finds contracts and guidance, and **kanvas_call** executes a discovered operation. The public-ID operation table in `operations.ts` is the source of truth for 189 executable operations grouped by domain; each entry owns its schema, annotations, required scope and dispatch. Domain services retain authorization and state-transition rules.
+This folder exposes exactly four MCP tools: kanvas_discover for documentation, kanvas_operate for all reads and routine reversible work, kanvas_delete for archive/removal, and kanvas_share for access and sharing. operation-policy.ts owns effect classification; canonical.ts, operations.ts, discovery and both transports consume it. Wrong-tool calls are refused before execution.
 
-- **Entry and dispatch:** `index.ts` registers the two tools; `operations.ts` assembles the registry and `canonical.ts` assembles definitions. `wire-arguments`, `call-context`, `active-context`, `types` and `manage-map` support request handling.
+- **Entry and dispatch:** `index.ts` registers the four tools; `operations.ts` assembles the registry and `canonical.ts` assembles definitions. `wire-arguments`, `call-context`, `active-context`, `types` and `manage-map` support request handling.
 - **Discovery:** `discovery.ts` implements list/search/get; `tool-discovery.ts` derives metadata from definitions and `catalog.ts` validates calls. `local-search`, `intent-resolve` / `intent-schema`, `schema-properties` and `resources` cover ranking, intent and references.
 - **Guidance and responses:** `results.ts` wraps outcomes; `response-policy.ts` decides what to attach. `guide`, `profile-guidance`, `publishing-guidance`, `workflow-guidance`, `viewer-link-guidance`, `visual-intent`, `session-continuity` and `subscriptions` supply focused context.
 - **Domain definitions:** `operation-domains/` contains publish, session, display, monitor and other focused contracts, alongside `experience-tools`, `work-tools`, `account-tools`, `document-tools`, `event-tools`, `home-tools`, `sync-tools` and `invitation-tools`. `operation-fields.ts` holds shared schema fields and `guide-topics.ts` is a leaf contract independent of registry initialization; `canonical.ts` combines these with service-owned definitions.
@@ -16,7 +16,7 @@ See [the discovery architecture](../../../docs/architecture/mcp-discovery.md) fo
 
 The discover validator is a strict Zod discriminated union. z.toJSONSchema emits fields inside oneOf, not root properties. MCP SDK 2.4 preserves those branches in both protocol dialects; this is not a missing description or a stripped schema at registration. Hosts inspecting only root properties therefore presented discovery as parameterless. exposeSchemaProperties now projects host-visible fields while retaining strict per-action branches. Real modern/legacy HTTP tests compare tools/list to this contract and validate accepted/rejected calls with AJV.
 
-Reconnect after upgrades to refresh cached schemas. Fallback through kanvas_call:
+Reconnect after upgrades to refresh cached schemas. Fallback through kanvas_operate:
 
     {"operationId":"kanvas.discover","arguments":{"catalog":"operations","action":"get","id":"kanvas.tasklist.update"}}
 

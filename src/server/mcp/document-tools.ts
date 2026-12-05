@@ -60,7 +60,7 @@ export const plannerTools: Definition[] = [
         description: 'PLANNER PROPOSE: suggest moving (changed fields), adding (new itemId) or removing an item, each with a reason. Items change only when a proposal is accepted; one pending proposal per item, and reusing a proposal id replaces it.',
         domain: "planner",
         requiredScope: "publish",
-        discovery: {"group":"content","hint":"Propose moving, adding or removing plan items, each with a reason. Move: itemId plus the changed fields in item; add: a new itemId plus item with title, start and end. Items change only when accepted; one pending proposal per item, and reusing a proposal id replaces it. Colours and declared wishes are set with kanvas_call with operationId:\"kanvas.planner.edit\" and arguments:{…}.","examples":[{"sessionId":"session-id","displayId":"display-id","expectedRevision":3,"requestId":"planner-propose-1","proposals":[{"id":"move-boat","action":"move","itemId":"boat","item":{"start":"2026-11-06T13:00:00+01:00","end":"2026-11-06T17:00:00+01:00"},"reason":"Friday afternoon is open."}]}]},
+        discovery: {"group":"content","hint":"Propose moving, adding or removing plan items, each with a reason. Move: itemId plus the changed fields in item; add: a new itemId plus item with title, start and end. Items change only when accepted; one pending proposal per item, and reusing a proposal id replaces it. Colours and declared wishes are set with kanvas_operate with operationId:\"kanvas.planner.edit\" and arguments:{…}.","examples":[{"sessionId":"session-id","displayId":"display-id","expectedRevision":3,"requestId":"planner-propose-1","proposals":[{"id":"move-boat","action":"move","itemId":"boat","item":{"start":"2026-11-06T13:00:00+01:00","end":"2026-11-06T17:00:00+01:00"},"reason":"Friday afternoon is open."}]}]},
         searchAliases: ["kanvas.planner.propose"]
     },
     {
@@ -73,10 +73,10 @@ export const plannerTools: Definition[] = [
     },
     {
         name: "kanvas.planner.finalize", summary: "Mark a plan committed after proposals are resolved when preparing exportable results without writing external calendars.", schema: plannerFinalizeSchema,
-        description: "PLANNER FINALIZE: commit the plan once no proposals are pending; remaining conflicts are reported, not blocked. Kanvas never writes to calendars: read kanvas_call with operationId:\"kanvas.planner.read\" and arguments:{\u2026} with includeIcs and hand the iCalendar text to a calendar tool.",
+        description: "PLANNER FINALIZE: commit the plan once no proposals are pending; remaining conflicts are reported, not blocked. Kanvas never writes to calendars: read kanvas_operate with operationId:\"kanvas.planner.read\" and arguments:{\u2026} with includeIcs and hand the iCalendar text to a calendar tool.",
         domain: "planner",
         requiredScope: "publish",
-        discovery: {"group":"content","hint":"Commit the plan once no proposals are pending. Remaining conflicts are reported, not blocked. Afterwards kanvas_call with operationId:\"kanvas.planner.read\" and arguments:{…} with includeIcs gives iCalendar text for your calendar tool; Kanvas never writes to calendars.","examples":[{"sessionId":"session-id","displayId":"display-id","expectedRevision":3,"requestId":"planner-finalize-1"}]},
+        discovery: {"group":"content","hint":"Commit the plan once no proposals are pending. Remaining conflicts are reported, not blocked. Afterwards kanvas_operate with operationId:\"kanvas.planner.read\" and arguments:{…} with includeIcs gives iCalendar text for your calendar tool; Kanvas never writes to calendars.","examples":[{"sessionId":"session-id","displayId":"display-id","expectedRevision":3,"requestId":"planner-finalize-1"}]},
         searchAliases: ["kanvas.planner.finalize"]
     },
 ];

@@ -11,7 +11,7 @@ describe('conversation overview',()=>{
  it('accepts no arguments and explicit overview without requiring catalog or action',()=>{
   for(const args of [{},{action:'overview'}]) {
    expect(parseDiscoveryRequest('kanvas_discover',args).action).toBe('overview');
-   expect(parseDiscoveryRequest('kanvas_call',{operationId:'kanvas.discover',arguments:args}).action).toBe('overview');
+   expect(parseDiscoveryRequest('kanvas_operate',{operationId:'kanvas.discover',arguments:args}).action).toBe('overview');
   }
   const tools=discoveryToolDefinitions();
   expect(tools).toHaveLength(2);
@@ -62,7 +62,7 @@ describe('conversation overview',()=>{
   for(const args of examples){
    expect(validate(args),JSON.stringify(validate.errors)).toBe(true);
    const direct=await client.callTool({name:'kanvas_discover',arguments:args});
-   const wrapped=await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.discover',arguments:args}});
+   const wrapped=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.discover',arguments:args}});
    expect(data(direct)).toEqual(data(wrapped));
    expect(JSON.stringify(direct)).not.toContain('firstContact');
    if(args.action==='get')expect(JSON.stringify(direct)).toContain(OVERVIEW_POINTER);

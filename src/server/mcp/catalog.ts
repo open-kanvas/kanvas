@@ -22,8 +22,8 @@ interface RejectedCall {
 }
 /** One lookup and one validation path, shared by both MCP transports. */
 export function resolveToolCall(_profile: McpProfile, name: string, raw: unknown): ResolvedCall | RejectedCall {
-    if (name !== 'kanvas_call')
-        return { error: new InputError([{ path: 'tool', problem: 'Unknown tool. This connection exposes only kanvas_discover and kanvas_call. Refresh tools/list and use kanvas_discover to find the operation.' }]) };
+    if (!['kanvas_operate','kanvas_delete','kanvas_share'].includes(name))
+        return { error: new InputError([{ path: 'tool', problem: 'Unknown tool. This connection exposes kanvas_discover, kanvas_operate, kanvas_delete and kanvas_share. Refresh tools/list and use kanvas_discover to find the operation.' }]) };
     let input: Record<string, unknown>;
     try {
         input = parseDiscoveryInput(name, raw);
@@ -35,8 +35,9 @@ export function resolveToolCall(_profile: McpProfile, name: string, raw: unknown
     }
     const operation = operationTable().get(String(input.operationId));
     if (!operation)
-        return { error: Object.assign(new InputError([{ path: 'operationId', problem: 'Unknown operation ID. Choose a suggested operation and inspect its schema; discovery also works through kanvas_call operationId kanvas.discover.' }]), { discoveryRecovery: { suggestions: operationSuggestions(String(input.operationId)), search: { tool: 'kanvas_call', arguments: { operationId: 'kanvas.discover', arguments: { catalog: 'operations', action: 'search', query: 'describe the intended action' } } } } }) };
-    const canonicalName = operation.id, reference: ToolReference = { tool: 'kanvas_call', operation: operation.id };
+        return { error: Object.assign(new InputError([{ path: 'operationId', problem: 'Unknown operation ID. Choose a suggested operation and inspect its schema; discovery also works through kanvas_operate operationId kanvas.discover.' }]), { discoveryRecovery: { suggestions: operationSuggestions(String(input.operationId)), search: { tool: 'kanvas_operate', arguments: { operationId: 'kanvas.discover', arguments: { catalog: 'operations', action: 'search', query: 'describe the intended action' } } } } }) };
+    const canonicalName = operation.id, reference: ToolReference = { tool: operation.tool, operation: operation.id };
+    if (name !== operation.tool) return {error:new InputError([{path:'tool',problem: operation.id + ' belongs to ' + operation.tool + '. Use that tool with the same operationId and arguments.'}]),canonicalName,reference};
     let args: unknown;
     try {
         args = decodeWireArguments(operation.id, input.arguments);

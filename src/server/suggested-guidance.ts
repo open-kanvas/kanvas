@@ -33,7 +33,7 @@ export const suggestedGuidanceTools: Definition[] = [
         searchAliases: ["kanvas.guidance.suggestions.delete"]
     },
     {
-        name: "kanvas.guidance.suggestions.import", summary: "Copy a global suggestion into a new private prompt when adopting editable guidance without activating it.", schema: copy, idempotent: true, description: "Explicitly copy a selected global suggestion into a NEW private promptId. Omit expectedRevision to copy current content; provide the previewed revision to reject intervening edits. Never overwrites a personal prompt or activates guidance. The copy is independently editable; activate separately with kanvas_call with operationId:\"kanvas.guidance.library.activate\" and arguments:{\u2026}.",
+        name: "kanvas.guidance.suggestions.import", summary: "Copy a global suggestion into a new private prompt when adopting editable guidance without activating it.", schema: copy, idempotent: true, description: "Explicitly copy a selected global suggestion into a NEW private promptId. Omit expectedRevision to copy current content; provide the previewed revision to reject intervening edits. Never overwrites a personal prompt or activates guidance. The copy is independently editable; activate separately with kanvas_operate with operationId:\"kanvas.guidance.library.activate\" and arguments:{\u2026}.",
         domain: "guidance-suggestions",
         requiredScope: "publish",
         discovery: {"group":"guidance","hint":"Explicitly copy a suggestion to a new personal prompt, without activation.","examples":[{"suggestionId":"passive","expectedRevision":1,"promptId":"my-passive","requestId":"suggestion-import"}]},

@@ -308,7 +308,7 @@ describe("guidance coverage 7", () => {
             const lookup = async (query: string) => (await p.client.callTool({ name: 'kanvas_discover', arguments: { catalog: 'operations', action: 'get', id: query } })).structuredContent as any;
             const submit = (await lookup('kanvas.publish')).data.entry, viewer = (await lookup('kanvas.viewers.read')).data.entry;
             expect(JSON.stringify(submit)).toMatch(/current displays and revisions/);
-            expect(JSON.stringify(submit)).toContain('kanvas_call');
+            expect(JSON.stringify(submit)).toContain('kanvas_operate');
             expect(viewer.description?.slice(0, 500)).toMatch(/location.*weather|weather.*location/i);
             expect(p.client.getServerVersion()?.description).toMatch(/weather|near-me/);
             expect(p.client.getInstructions()).toContain('glanceable');

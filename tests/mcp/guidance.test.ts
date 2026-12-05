@@ -66,8 +66,8 @@ it.each(['modern','legacy'])('%s repeats authorized distinct guidance on catalog
  for(const args of [{catalog:'operations',action:'list'},{catalog:'operations',action:'search',query:'guidance'},{catalog:'operations',action:'get',id:'kanvas.guidance.read'},{catalog:'operations',action:'get',id:'nonexistent'}]){
   const result=await client.callTool({name:'kanvas_discover',arguments:args});expect(JSON.stringify(result)).toContain('agentGuidance');expect(JSON.stringify(result)).toContain('Show things when they are easier to see than to say');
  }
- for(const [sessionId,expected] of [[s.id,true],[foreign.id,false]] as const){const result=await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.session.state',arguments:{sessionId}}});expect(JSON.stringify(result).includes('Only publish when I ask')).toBe(expected);expect(JSON.stringify(result)).not.toContain('PRIVATE FOREIGN GUIDANCE');expect(JSON.stringify(result)).toContain('Show things when they are easier to see than to say');}
- const malformed=await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.flashcards.control',arguments:{sessionId:s.id}}});expect(malformed.isError).toBe(true);expect(JSON.stringify(malformed)).toContain('Only publish when I ask');
+ for(const [sessionId,expected] of [[s.id,true],[foreign.id,false]] as const){const result=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.session.state',arguments:{sessionId}}});expect(JSON.stringify(result).includes('Only publish when I ask')).toBe(expected);expect(JSON.stringify(result)).not.toContain('PRIVATE FOREIGN GUIDANCE');expect(JSON.stringify(result)).toContain('Show things when they are easier to see than to say');}
+ const malformed=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.flashcards.control',arguments:{sessionId:s.id}}});expect(malformed.isError).toBe(true);expect(JSON.stringify(malformed)).toContain('Only publish when I ask');
  const detail=(malformed.content as {text:string}[]).find(item=>item.text?.startsWith('{'));
  expect(detail).toBeDefined();expect(JSON.parse(detail!.text)).toEqual(malformed.structuredContent);
 },30000);
@@ -84,7 +84,7 @@ describe("guidance coverage 3", () => {
             await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', h.baseUrl), { requestInit: { headers: { 'Kanvas-Connection-Id': 'guidance-contract-connection', Authorization: `Bearer ${value}` } } }));
             return owner;
         };
-        const use = async (id: string, args: Record<string, unknown>) => { const result = await client!.callTool({ name: 'kanvas_call', arguments: { operationId: id, arguments: args } }); return { error: result.isError === true, body: result.structuredContent as Record<string, any> }; };
+        const use = async (id: string, args: Record<string, unknown>) => { const result = await client!.callTool({ name: 'kanvas_operate', arguments: { operationId: id, arguments: args } }); return { error: result.isError === true, body: result.structuredContent as Record<string, any> }; };
         it('every new operation is discoverable by its id and callable; legacy first-contact block stays absent', async () => {
             const owner = await connect(), session = await owner.session('Contract'), display = await owner.display(session.id);
             const exercised = new Set<string>();

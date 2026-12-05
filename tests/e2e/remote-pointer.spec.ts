@@ -56,7 +56,7 @@ test('Air selection requests permission in the same gesture and centres first sa
 
 test('agent operations select phone and receiver, report consent honestly, switch modes and disable; tools remain visible after reconnect',async({page,baseURL},info)=>{
  const {s,d,target,phone}=await setup(page);const token=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Pointer fixture',scopes:['read','publish']});const {Client,StreamableHTTPClientTransport}=await import('@modelcontextprotocol/client');const client=new Client({name:'pointer-fixture',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL!),{requestInit:{headers:{Authorization:'Bearer '+token.data!.token}}}));
- const call=async(operationId:string,args:Record<string,unknown>)=>{const r=await client.callTool({name:'kanvas_call',arguments:{operationId,arguments:args}});expect(r.isError,JSON.stringify(r.structuredContent)).not.toBe(true);return r.structuredContent as any;};
+ const call=async(operationId:string,args:Record<string,unknown>)=>{const r=await client.callTool({name:'kanvas_operate',arguments:{operationId,arguments:args}});expect(r.isError,JSON.stringify(r.structuredContent)).not.toBe(true);return r.structuredContent as any;};
  try{
  const tabId=await phone.evaluate(()=>sessionStorage.getItem('kanvas-window-identity'));console.log('phone tab identity present',!!tabId);
  // Read the registration response for this exact tab, never choose an arbitrary account window.

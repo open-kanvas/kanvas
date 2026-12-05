@@ -6,7 +6,7 @@ test('chart pointing follows wedge/bar/point geometry, snaps real line observati
   await register(page);const s=await createSession(page,'Semantic chart pointing'),d=await createDisplay(page,s,'Chart'),viewer=await openViewer(page,s,d.id);await viewer.setViewportSize({width:960,height:540});
   const token=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Chart gesture receipt',scopes:['read','publish']});
   const client=new Client({name:'chart-gesture',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL),{requestInit:{headers:{Authorization:`Bearer ${token.data!.token}`}}}));
-  const hear=async()=>{const result=await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.session.state',arguments:{sessionId:s}}});expect(result.isError).not.toBe(true);return result.structuredContent as any;};
+  const hear=async()=>{const result=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.session.state',arguments:{sessionId:s}}});expect(result.isError).not.toBe(true);return result.structuredContent as any;};
   try{
   await hear();
   const endpoint=`/api/sessions/${s}/displays/${d.id}/pointing`;

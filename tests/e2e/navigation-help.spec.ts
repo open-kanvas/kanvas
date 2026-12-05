@@ -27,7 +27,7 @@ async function setup(page: Page, info: TestInfo, baseURL: string, accountWide = 
     }).data; };
     const current = () => waitForDisplay(page, sessionId, display.id, d => d.revision > 0 && d.appliedRevision === d.revision);
     const show = async (view: ViewSpec) => { await publishPrepared(page, sessionId, [display.id], view); return current(); };
-    const nav = async (navigation: unknown, viewerId?: string) => { const d = await current(); return call("kanvas_call", "kanvas.navigation.control", { sessionId, displayId: display.id, requestId: randomUUID(), expectedRevision: d.revision, navigation, ...(viewerId ? { viewerId } : {}) }); };
+    const nav = async (navigation: unknown, viewerId?: string) => { const d = await current(); return call("kanvas_operate", "kanvas.navigation.control", { sessionId, displayId: display.id, requestId: randomUUID(), expectedRevision: d.revision, navigation, ...(viewerId ? { viewerId } : {}) }); };
     const configure = async (config: Partial<SessionConfig>) => { const detail = await sessionDetail(page, sessionId); const response = await sessionApi(page, `/api/sessions/${sessionId}/config`, 'PATCH', { expectedRevision: detail.session.configRevision, config }); expect(response.status).toBe(200); };
     return { sessionId, display, viewer, client, call, current, show, nav, configure };
 }
@@ -56,7 +56,7 @@ test('table browsing is independent, shared or presenter-led without editing the
         await s.nav({ action: 'page', page: 6 });
         await expect(s.viewer.locator('tbody')).toContainText('Item 51');
         await expect(other.locator('tbody')).toContainText('Item 51');
-        await expect.poll(async () => { const result = await s.call("kanvas_call", "kanvas.navigation.read", { sessionId: s.sessionId, displayId: s.display.id }); return result.viewers.filter((v: any) => v.status === 'applied').length; }).toBe(2);
+        await expect.poll(async () => { const result = await s.call("kanvas_operate", "kanvas.navigation.read", { sessionId: s.sessionId, displayId: s.display.id }); return result.viewers.filter((v: any) => v.status === 'applied').length; }).toBe(2);
         await s.configure({ syncMode: 'shared' });
         await expect(s.viewer.locator('.browsing-root')).toHaveAttribute('data-navigation-mode', 'shared');
         await pager(other).getByRole('button', { name: 'Previous' }).click();
@@ -92,7 +92,7 @@ test('agent scroll, section focus, highlighting and pins use real browser acknow
     try {
         const text = 'Opening section\n\n' + Array.from({ length: 35 }, (_, i) => `Paragraph ${i + 1}. The original exact value is 123.4500. Keep the full supplied prose readable.`).join('\n\n') + '\n\nFinal section\n\nThe final supplied statement.';
         const start = text.indexOf('Final section'), original = await s.show({ version: 1, template: 'document', data: { text, layout: 'reading', headings: [{ start: 0, end: 15, level: 2 }, { start, end: start + 13, level: 2 }] } }), reader = s.viewer.getByRole('region', { name: 'Document reader' });
-        const pin = await s.call("kanvas_call", "kanvas.pin.save", { sessionId: s.sessionId, displayId: s.display.id, requestId: randomUUID(), label: 'Original document' });
+        const pin = await s.call("kanvas_operate", "kanvas.pin.save", { sessionId: s.sessionId, displayId: s.display.id, requestId: randomUUID(), label: 'Original document' });
         await s.nav({ action: 'scroll', y: 1 });
         await expect(s.viewer.getByText('The final supplied statement.', { exact: true })).toBeInViewport();
         await s.nav({ action: 'search', query: 'Paragraph 20' });
@@ -110,13 +110,13 @@ test('agent scroll, section focus, highlighting and pins use real browser acknow
         expect((await s.current()).revision).toBe(original.revision);
         await s.show({ version: 1, template: 'fact', data: { text: 'A separate later view' } });
         const before = await s.current();
-        const receipt = await s.call("kanvas_call", "kanvas.pin.recall", { sessionId: s.sessionId, displayId: s.display.id, pinId: pin.id, requestId: 'recall-original', expectedRevision: before.revision });
+        const receipt = await s.call("kanvas_operate", "kanvas.pin.recall", { sessionId: s.sessionId, displayId: s.display.id, pinId: pin.id, requestId: 'recall-original', expectedRevision: before.revision });
         await s.current();
         await expect(s.viewer.locator('.document-article')).toContainText('The final supplied statement.');
         const restored = await s.current();
         expect(restored.revision).toBe(before.revision + 1);
         expect(restored.view?.data.text).toBe(text);
-        const retry = await s.call("kanvas_call", "kanvas.pin.recall", { sessionId: s.sessionId, displayId: s.display.id, pinId: pin.id, requestId: 'recall-original', expectedRevision: before.revision });
+        const retry = await s.call("kanvas_operate", "kanvas.pin.recall", { sessionId: s.sessionId, displayId: s.display.id, pinId: pin.id, requestId: 'recall-original', expectedRevision: before.revision });
         expect(retry.id).toBe(receipt.id);
         expect((await s.current()).revision).toBe(restored.revision);
         await photo(s.viewer, info, 'document-recalled');
@@ -152,7 +152,7 @@ test('late within-view input cannot navigate a replacement view or leave a stale
         expect(rejected.status()).toBe(409);
         expect((await rejected.json()).error.code).toBe('REVISION_CONFLICT');
         const cue = await s.nav({ action: 'reset' });
-        await expect.poll(async () => { const state = await s.call("kanvas_call", "kanvas.navigation.read", { sessionId: s.sessionId, displayId: s.display.id }); return state.commandId === cue.commandId && state.viewers.some((v: any) => v.status === 'applied'); }).toBe(true);
+        await expect.poll(async () => { const state = await s.call("kanvas_operate", "kanvas.navigation.read", { sessionId: s.sessionId, displayId: s.display.id }); return state.commandId === cue.commandId && state.viewers.some((v: any) => v.status === 'applied'); }).toBe(true);
         await expect(s.viewer.locator('.fact-text')).toHaveText('A newer supplied view must stay unchanged.');
         await expect(s.viewer.getByLabel('Dismiss navigation error')).toHaveCount(0);
         const current = await s.current();
@@ -245,7 +245,7 @@ test('device-window zoom isolation and same-content native scroll survive revisi
         const top = await scroller.evaluate(el => el.scrollTop);
         expect(top).toBeGreaterThan(500);
         const d = await s.current();
-        await s.call("kanvas_call", "kanvas.view.patch", { sessionId: s.sessionId, displayId: s.display.id, requestId: randomUUID(), expectedRevision: d.revision, operations: [{ op: 'appendText', path: '/data/text', value: '\n\nUpdated in place.' }] });
+        await s.call("kanvas_operate", "kanvas.view.patch", { sessionId: s.sessionId, displayId: s.display.id, requestId: randomUUID(), expectedRevision: d.revision, operations: [{ op: 'appendText', path: '/data/text', value: '\n\nUpdated in place.' }] });
         await s.current();
         await s.viewer.waitForTimeout(1500);
         const retained = await scroller.evaluate(el => el.scrollTop);
@@ -267,20 +267,20 @@ test('owned root overview viewport receives zoom and scroll without affecting si
         await s.show({ version: 1, template: 'fact', data: { text: 'Window receipt target' } });
         await s.nav({ action: 'zoom', scale: 1.5 });
         let devices: any;
-        await expect.poll(async () => { devices = await s.call("kanvas_call", "kanvas.devices.read"); return devices.devices.flatMap((d: any) => d.windows).filter((w: any) => w.current?.displayId === s.display.id).length; }).toBe(1);
+        await expect.poll(async () => { devices = await s.call("kanvas_operate", "kanvas.devices.read"); return devices.devices.flatMap((d: any) => d.windows).filter((w: any) => w.current?.displayId === s.display.id).length; }).toBe(1);
         const device = devices.devices.find((d: any) => d.windows.some((w: any) => w.current?.displayId === s.display.id)), w = device.windows.find((w: any) => w.current?.displayId === s.display.id);
-        await s.call("kanvas_call", "kanvas.window.overview", { deviceId: device.id, windowId: w.id, expectedVersion: w.version, requestId: randomUUID() });
+        await s.call("kanvas_operate", "kanvas.window.overview", { deviceId: device.id, windowId: w.id, expectedVersion: w.version, requestId: randomUUID() });
         await expect(s.viewer).toHaveURL(baseURL! + '/');
         await expect(s.viewer.locator('.account-overview')).toBeVisible();
         await expect.poll(() => s.viewer.locator('.account-overview').evaluate(el => getComputedStyle(el).zoom)).toBe('1.5');
-        const current = async () => { const all = await s.call("kanvas_call", "kanvas.devices.read"); return all.devices.find((d: any) => d.id === device.id).windows.find((x: any) => x.id === w.id); };
+        const current = async () => { const all = await s.call("kanvas_operate", "kanvas.devices.read"); return all.devices.find((d: any) => d.id === device.id).windows.find((x: any) => x.id === w.id); };
         await expect.poll(async () => (await current()).command?.status).toBe('applied');
         const input = { deviceId: device.id, windowId: w.id, expectedVersion: (await current()).version, requestId: randomUUID(), navigation: { action: 'zoom', scale: 2 } };
-        const result = await s.call("kanvas_call", "kanvas.window.viewport", input);
-        expect((await s.call("kanvas_call", "kanvas.window.viewport", input)).commandId).toBe(result.commandId);
+        const result = await s.call("kanvas_operate", "kanvas.window.viewport", input);
+        expect((await s.call("kanvas_operate", "kanvas.window.viewport", input)).commandId).toBe(result.commandId);
         await expect.poll(() => s.viewer.locator('.account-overview').evaluate(el => getComputedStyle(el).zoom)).toBe('2');
         await expect.poll(async () => (await current()).command?.status).toBe('applied');
-        await s.call("kanvas_call", "kanvas.window.viewport", { deviceId: device.id, windowId: w.id, expectedVersion: (await current()).version, requestId: randomUUID(), navigation: { action: 'scroll', y: 1 } });
+        await s.call("kanvas_operate", "kanvas.window.viewport", { deviceId: device.id, windowId: w.id, expectedVersion: (await current()).version, requestId: randomUUID(), navigation: { action: 'scroll', y: 1 } });
         await expect.poll(async () => (await current()).command?.status).toBe('applied');
         const scroll = await s.viewer.evaluate(() => ({ top: document.scrollingElement!.scrollTop, max: document.scrollingElement!.scrollHeight - window.innerHeight }));
         expect(scroll.max).toBeGreaterThan(0);

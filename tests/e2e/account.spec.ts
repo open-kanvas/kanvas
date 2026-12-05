@@ -32,7 +32,7 @@ import { advancedChartExamples } from '../../src/shared/advanced-chart-examples'
 test.describe("account coverage 1", () => {
 
 const evidence=()=>test.info().outputPath("screenshots");
-async function clientFor(page:Page){const issued=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Disposable November acceptance',scopes:['read','publish']});const client=new Client({name:'november-acceptance',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',page.url()),{requestInit:{headers:{Authorization:'Bearer '+issued.data!.token}}}));return {client,call:async(operationId:string,args:Record<string,unknown>)=>{const result=await client.callTool({name:'kanvas_call',arguments:{operationId,arguments:args}});expect(result.isError).not.toBe(true);return (result.structuredContent as any).data;}};}
+async function clientFor(page:Page){const issued=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Disposable November acceptance',scopes:['read','publish']});const client=new Client({name:'november-acceptance',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',page.url()),{requestInit:{headers:{Authorization:'Bearer '+issued.data!.token}}}));return {client,call:async(operationId:string,args:Record<string,unknown>)=>{const result=await client.callTool({name:'kanvas_operate',arguments:{operationId,arguments:args}});expect(result.isError).not.toBe(true);return (result.structuredContent as any).data;}};}
 async function setup(page:Page){await register(page);const s=await createSession(page,'November acceptance'),d=await createDisplay(page,s,'Target');return {s,d};}
 test('single-session screen signs out to root and may request account approval',async({page,browser})=>{
  const {s,d}=await setup(page);await publishPrepared(page,s,[d.id],{version:1,template:'fact',data:{text:'Scoped screen content'}});const context=await browser.newContext({viewport:page.viewportSize()!}),screen=await context.newPage();try{await screen.goto(new URL('/',page.url()).href);const code=screen.locator('.login-letters');await expect(code).toHaveAttribute('aria-label',/^Sign-in code [A-Z]{6}$/);const lookup=await sessionApi<any>(page,'/api/login/lookup','POST',{code:(await code.getAttribute('aria-label'))!.replace('Sign-in code ','')});expect(lookup.status).toBe(200);const consent=await sessionApi(page,'/api/login/decide','POST',{code:(await code.getAttribute('aria-label'))!.replace('Sign-in code ',''),approvalToken:lookup.data.approvalToken,approve:true,confirm:true,scope:'session',sessionId:s});expect(consent.status).toBe(200);await expect(screen).toHaveURL(new RegExp('/session/'+s+'$'));await expect(screen.getByRole('button',{name:'Display controls',exact:true})).toBeVisible();await screen.getByRole('button',{name:'Display controls',exact:true}).click();await expect(screen.getByRole('button',{name:'Enable notifications',exact:true})).toHaveCount(0);await screen.getByRole('button',{name:'Sign out of this screen',exact:true}).click();await expect(screen).toHaveURL(/\/$/);await expect(code).toHaveAttribute('aria-label',/^Sign-in code [A-Z]{6}$/);}finally{await context.close();}
@@ -48,7 +48,7 @@ const view=(template:string,data:Record<string,unknown>,extra:Record<string,unkn
 const shown=async(page:Page,viewer:Page,s:string,displayId:string,spec:ViewSpec)=>{await publishPrepared(page,s,[displayId],spec);const current=await waitForDisplay(page,s,displayId,x=>x.revision>0&&x.appliedRevision===x.revision);await expect(viewer.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision',String(current.revision));return current;};
 const setup=async(page:Page,name:string)=>{await register(page);const s=await createSession(page,name),d=await createDisplay(page,s,'Display'),viewer=await openViewer(page,s,d.id);return {s,d,viewer};};
 const mcp=async(page:Page,baseURL:string)=>{const token=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Nov10 fixture',scopes:['read','publish']});const {Client,StreamableHTTPClientTransport}=await import('@modelcontextprotocol/client');const client=new Client({name:'nov10-fixture',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL),{requestInit:{headers:{Authorization:'Bearer '+token.data!.token}}}));return client;};
-const use=async(client:Awaited<ReturnType<typeof mcp>>,operationId:string,args:Record<string,unknown>)=>{const result=await client.callTool({name:'kanvas_call',arguments:{operationId,arguments:args}});return {isError:result.isError===true,structured:result.structuredContent as Record<string,any>};};
+const use=async(client:Awaited<ReturnType<typeof mcp>>,operationId:string,args:Record<string,unknown>)=>{const result=await client.callTool({name:'kanvas_operate',arguments:{operationId,arguments:args}});return {isError:result.isError===true,structured:result.structuredContent as Record<string,any>};};
 const inside=(inner:{x:number;y:number;width:number;height:number},outer:{x:number;y:number;width:number;height:number},slack=1.5)=>inner.x>=outer.x-slack&&inner.y>=outer.y-slack&&inner.x+inner.width<=outer.x+outer.width+slack&&inner.y+inner.height<=outer.y+outer.height+slack;
 
 test('the session overview names the agent that created a session, and only that session (d630abcc)',async({page,baseURL})=>{
@@ -82,7 +82,7 @@ test.describe("account coverage 3", () => {
         const current = async () => { const r = (await sessionDetail(page, s)).displays.find(x => x.id === d.id)!; return r; };
         const painted = async (revision: number) => { await expect(v.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision', String(revision)); await expect(v.locator('.viewer-shell')).toHaveAttribute('data-render-status', 'ready'); };
         const show = async (view: ViewSpec) => { const before = await current(); await publishPrepared(page, s, [d.id], view); const next = await waitForDisplay(page, s, d.id, x => x.revision > before.revision && x.appliedRevision === x.revision); await painted(next.revision); return next; };
-        const nav = async (navigation: unknown) => call("kanvas_call", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: (await current()).revision, requestId: randomUUID(), navigation });
+        const nav = async (navigation: unknown) => call("kanvas_operate", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: (await current()).revision, requestId: randomUUID(), navigation });
         return { s, d, v, client, call, current, painted, show, nav };
     }
     type Fixture = Awaited<ReturnType<typeof setup>>;
@@ -94,10 +94,10 @@ test.describe("account coverage 3", () => {
         await page.screenshot({ path: `${info.outputPath('visuals')}/${info.project.name}-${name}.png`, animations: 'disabled' });
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(true);
     }
-    async function asset(a: Fixture, color = '#267f9f', w = 240, h = 120) { return a.call("kanvas_call", "kanvas.asset.import", { sessionId: a.s, name: 'Acceptance logo.svg', mimeType: 'image/svg+xml', base64: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" fill="${color}" stroke="#ffffff" stroke-width="2"/><circle cx="${w / 2}" cy="${h / 2}" r="${h / 3}" fill="#ffffff"/><text x="${w / 2}" y="${h / 2 + 5}" text-anchor="middle" fill="${color}" font-size="16">K</text></svg>`).toString('base64') }); }
+    async function asset(a: Fixture, color = '#267f9f', w = 240, h = 120) { return a.call("kanvas_operate", "kanvas.asset.import", { sessionId: a.s, name: 'Acceptance logo.svg', mimeType: 'image/svg+xml', base64: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" fill="${color}" stroke="#ffffff" stroke-width="2"/><circle cx="${w / 2}" cy="${h / 2}" r="${h / 3}" fill="#ffffff"/><text x="${w / 2}" y="${h / 2 + 5}" text-anchor="middle" fill="${color}" font-size="16">K</text></svg>`).toString('base64') }); }
     async function counterpart(a: Fixture, page: Page, browser: Browser, info: TestInfo, baseURL: string) {
         const context = await browser.newContext({ baseURL, viewport: info.project.name.startsWith('phone') ? { width: 1440, height: 900 } : { width: 390, height: 844 }, colorScheme: 'dark', reducedMotion: 'reduce' }), peer = await context.newPage(), account = await register(peer);
-        await a.call("kanvas_call", "kanvas.profile.update", { expectedRevision: 0, displayName: 'Alex · host' });
+        await a.call("kanvas_operate", "kanvas.profile.update", { expectedRevision: 0, displayName: 'Alex · host' });
         expect((await sessionApi(page, `/api/sessions/${a.s}/members`, 'POST', { username: account.username, role: 'viewer' })).status).toBe(200);
         await peer.goto(`/view/${a.s}/${a.d.id}`);
         await expect(peer.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision', String((await a.current()).revision));
@@ -129,7 +129,7 @@ test.describe("account coverage 3", () => {
                 };
             }>(page, '/api/auth/me');
             expect(me.status).toBe(200);
-            const sessionless = await a.call("kanvas_call", "kanvas.feedback.submit", { requestId: randomUUID(), title: 'Account observation', description: 'General observation without a session target.', client: 'other' });
+            const sessionless = await a.call("kanvas_operate", "kanvas.feedback.submit", { requestId: randomUUID(), title: 'Account observation', description: 'General observation without a session target.', client: 'other' });
             expect(sessionless.sessionId).toBeUndefined();
             expect(sessionless.authorId).toBe(me.data!.user.id);
             await tab(page, 'Activity');
@@ -145,14 +145,14 @@ test.describe("account coverage 3", () => {
             await page.getByLabel('Report list', { exact: true }).selectOption('account');
             await expect(page.getByRole('article', { name: 'Report: Account observation', exact: true })).toBeVisible();
             await expect(page.getByRole('article', { name: 'Report: Contextual observation', exact: true })).toBeVisible();
-            const records = await a.call("kanvas_call", "kanvas.reports.read", {});
+            const records = await a.call("kanvas_operate", "kanvas.reports.read", {});
             const own = records.reports.filter((r: any) => ['Account observation', 'Contextual observation'].includes(r.title));
             expect(own).toHaveLength(2);
             expect(own.every((r: any) => r.authorId === me.data!.user.id)).toBe(true);
             expect(own.find((r: any) => r.title === 'Contextual observation')).toMatchObject({ sessionId: a.s, displayId: a.d.id });
             expect(own.find((r: any) => r.title === 'Account observation').sessionId).toBeUndefined();
             const forbidden = await a.client.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.reports.read",
                     arguments: {
@@ -187,7 +187,7 @@ test.describe("account coverage 4", () => {
         const current = async () => { const r = (await sessionDetail(page, s)).displays.find(x => x.id === d.id)!; return r; };
         const painted = async (revision: number) => { await expect(v.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision', String(revision)); await expect(v.locator('.viewer-shell')).toHaveAttribute('data-render-status', 'ready'); };
         const show = async (view: ViewSpec) => { const before = await current(); await publishPrepared(page, s, [d.id], view); const next = await waitForDisplay(page, s, d.id, x => x.revision > before.revision && x.appliedRevision === x.revision); await painted(next.revision); return next; };
-        const nav = async (navigation: unknown) => call("kanvas_call", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: (await current()).revision, requestId: randomUUID(), navigation });
+        const nav = async (navigation: unknown) => call("kanvas_operate", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: (await current()).revision, requestId: randomUUID(), navigation });
         return { s, d, v, client, call, current, painted, show, nav };
     }
     type Fixture = Awaited<ReturnType<typeof setup>>;
@@ -236,5 +236,5 @@ test.describe("account coverage 4", () => {
     });
     async function photo(page: Page, info: TestInfo, name: string) { for (const notice of await page.getByRole('button', { name: 'Dismiss notification', exact: true }).all())
         await notice.click(); await page.evaluate(() => document.fonts.ready); await mkdir(info.outputPath('visuals'), { recursive: true }); await page.screenshot({ path: `${info.outputPath('visuals')}/${info.project.name}-${name}.png`, animations: 'disabled' }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(true); }
-    async function asset(a: Fixture, color = '#267f9f', w = 240, h = 120) { return a.call("kanvas_call", "kanvas.asset.import", { sessionId: a.s, name: 'Acceptance logo.svg', mimeType: 'image/svg+xml', base64: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" fill="${color}" stroke="#ffffff" stroke-width="2"/><circle cx="${w / 2}" cy="${h / 2}" r="${h / 3}" fill="#ffffff"/><text x="${w / 2}" y="${h / 2 + 5}" text-anchor="middle" fill="${color}" font-size="16">K</text></svg>`).toString('base64') }); }
+    async function asset(a: Fixture, color = '#267f9f', w = 240, h = 120) { return a.call("kanvas_operate", "kanvas.asset.import", { sessionId: a.s, name: 'Acceptance logo.svg', mimeType: 'image/svg+xml', base64: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" fill="${color}" stroke="#ffffff" stroke-width="2"/><circle cx="${w / 2}" cy="${h / 2}" r="${h / 3}" fill="#ffffff"/><text x="${w / 2}" y="${h / 2 + 5}" text-anchor="middle" fill="${color}" font-size="16">K</text></svg>`).toString('base64') }); }
 });

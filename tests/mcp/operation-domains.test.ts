@@ -35,13 +35,13 @@ describe('public operation domains', () => {
         ] as const){
           const operation=operationTable().get(operationId)!;
           expect(operation.schema).toBe(CANONICAL_TOOLS.find(definition=>definition.name===operationId)!.schema);
-          const resolved=resolveToolCall('discovery','kanvas_call',{operationId,arguments:args});
+          const resolved=resolveToolCall('discovery','kanvas_operate',{operationId,arguments:args});
           expect(resolved.error).toBeUndefined();expect(resolved.canonicalName).toBe(operationId);
         }
     });
     it('distinguishes session history, content gallery and per-display revisions by public ID', () => {
         for(const id of ['kanvas.sessions.list','kanvas.session.overview','kanvas.display.history','kanvas.display.navigate']){
-          expect(publicReference(id)).toEqual({tool:'kanvas_call',operation:id});
+          expect(publicReference(id)).toEqual({tool:'kanvas_operate',operation:id});
           expect(operationTable().get(id)?.definition.name).toBe(id);
         }
         expect(operationTable().get('kanvas.sessions.list')!.definition.discovery.hint).toContain('Session history');
@@ -53,15 +53,15 @@ describe('public operation domains', () => {
     it('derives honest annotations on individual operations, not broad grouped tools', () => {
         const annotations=(id:string)=>operationTable().get(id)!.annotations;
         expect(annotations('kanvas.sessions.list')).toMatchObject({readOnlyHint:true,destructiveHint:false,idempotentHint:true});
-        expect(annotations('kanvas.displays.clear')).toMatchObject({readOnlyHint:false,destructiveHint:true});
-        expect(annotations('kanvas.session.end')).toMatchObject({destructiveHint:true});
+        expect(annotations('kanvas.displays.clear')).toMatchObject({readOnlyHint:false,destructiveHint:false});
+        expect(annotations('kanvas.session.end')).toMatchObject({destructiveHint:false});
         // An omitted requestId intentionally creates a new report; a stable explicit ID deduplicates retries.
         expect(annotations('kanvas.feedback.submit')).toMatchObject({readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false});
     });
     it('rejects former grouped and flat callable names instead of installing hidden aliases', () => {
         for(const name of ['kanvas_session_history','kanvas_inspect','kanvas_feedback','kanvas_session_state','kanvas.session.state'])
           expect(resolveToolCall('discovery',name,{operation:'state',sessionId:'s'}).error?.issues[0].path).toBe('tool');
-        expect(resolveToolCall('discovery','kanvas_call',{operationId:'kanvas.nope',arguments:{}}).error?.issues[0].path).toBe('operationId');
+        expect(resolveToolCall('discovery','kanvas_operate',{operationId:'kanvas.nope',arguments:{}}).error?.issues[0].path).toBe('operationId');
     });
 });
 
@@ -89,35 +89,35 @@ describe('public domain workflows over HTTP', () => {
             isError?: boolean;
             structuredContent: Record<string, unknown>;
         }) => { expect(result.isError, JSON.stringify(result.structuredContent).slice(0, 300)).toBeFalsy(); return result.structuredContent.data as T; };
-        const session = data<SessionRecord>(await call("kanvas_call", "kanvas.session.create", { name: 'Domains workflow' }));
-        const display = data<DisplayRecord>(await call("kanvas_call", "kanvas.display.register", { sessionId: session.id, name: 'Main', width: 1000, height: 700 }));
+        const session = data<SessionRecord>(await call("kanvas_operate", "kanvas.session.create", { name: 'Domains workflow' }));
+        const display = data<DisplayRecord>(await call("kanvas_operate", "kanvas.display.register", { sessionId: session.id, name: 'Main', width: 1000, height: 700 }));
         expect(display.viewerUrl).toBe(`${ORIGIN}/view/${session.id}/${display.id}`);
-        const shown = await call("kanvas_call", "kanvas.publish", { sessionId: session.id, requestId: 'domains-show', displayIds: [display.id], view: fact('Hello from the domains profile') });
+        const shown = await call("kanvas_operate", "kanvas.publish", { sessionId: session.id, requestId: 'domains-show', displayIds: [display.id], view: fact('Hello from the domains profile') });
         data(shown);
         // Publication is asynchronous; read this profile's status operation until terminal.
         await vi.waitFor(async () => expect(data<{
             status: string;
-        }>(await call("kanvas_call", "kanvas.update.status", { sessionId: session.id, requestId: 'domains-show' })).status).toBe('prepared'), { timeout: 5000, interval: 50 });
-        const current = data<DisplayRecord>(await call("kanvas_call", "kanvas.display.current", { sessionId: session.id, displayId: display.id }));
+        }>(await call("kanvas_operate", "kanvas.update.status", { sessionId: session.id, requestId: 'domains-show' })).status).toBe('prepared'), { timeout: 5000, interval: 50 });
+        const current = data<DisplayRecord>(await call("kanvas_operate", "kanvas.display.current", { sessionId: session.id, displayId: display.id }));
         expect(current.view?.data.text).toBe('Hello from the domains profile');
-        const history = data<unknown>(await call("kanvas_call", "kanvas.sessions.list"));
+        const history = data<unknown>(await call("kanvas_operate", "kanvas.sessions.list"));
         expect(JSON.stringify(history)).toContain(session.id);
         const gallery = data<{
             entries?: unknown[];
             views?: unknown[];
-        }>(await call("kanvas_call", "kanvas.session.overview", { sessionId: session.id }));
+        }>(await call("kanvas_operate", "kanvas.session.overview", { sessionId: session.id }));
         expect(JSON.stringify(gallery)).toContain('Hello from the domains profile');
         const revisions = data<{
             entries: {
                 revision: number;
             }[];
-        }>(await call("kanvas_call", "kanvas.display.history", { sessionId: session.id, displayId: display.id }));
+        }>(await call("kanvas_operate", "kanvas.display.history", { sessionId: session.id, displayId: display.id }));
         expect(revisions.entries.map(entry => entry.revision)).toContain(current.revision);
         // The same discovered operation reads the retained revision without mutation.
-        const former = data<DisplayRecord>(await call("kanvas_call", "kanvas.display.current", { sessionId: session.id, displayId: display.id }));
+        const former = data<DisplayRecord>(await call("kanvas_operate", "kanvas.display.current", { sessionId: session.id, displayId: display.id }));
         expect(former.revision).toBe(current.revision);
         // Server-authored recovery guidance names the actual public tool.
-        const failed = await call("kanvas_call", "kanvas.display.current", { sessionId: session.id });
+        const failed = await call("kanvas_operate", "kanvas.display.current", { sessionId: session.id });
         expect(failed.isError).toBe(true);
         expect((failed.structuredContent.docs as {
             help: {
@@ -129,17 +129,17 @@ describe('public domain workflows over HTTP', () => {
         const report = data<{
             id: string;
             revision: number;
-        }>(await call("kanvas_call", "kanvas.feedback.submit", { sessionId: session.id, requestId: 'domains-report', title: 'Domains check', description: 'Filed through the unchanged feedback tool.' }));
+        }>(await call("kanvas_operate", "kanvas.feedback.submit", { sessionId: session.id, requestId: 'domains-report', title: 'Domains check', description: 'Filed through the unchanged feedback tool.' }));
         const updated = data<{
             status: string;
             revision: number;
-        }>(await call("kanvas_call", "kanvas.report.update", { sessionId: session.id, reportId: report.id, expectedRevision: report.revision, status: 'resolved', note: 'Verified in the domains profile test.' }));
+        }>(await call("kanvas_operate", "kanvas.report.update", { sessionId: session.id, reportId: report.id, expectedRevision: report.revision, status: 'resolved', note: 'Verified in the domains profile test.' }));
         expect(updated).toMatchObject({ status: 'resolved', revision: report.revision + 1 });
         const reports = data<{
             reports: {
                 id: string;
             }[];
-        }>(await call("kanvas_call", "kanvas.reports.read", { sessionId: session.id }));
+        }>(await call("kanvas_operate", "kanvas.reports.read", { sessionId: session.id }));
         expect(reports.reports.some(entry => entry.id === report.id)).toBe(true);
         const help = data<unknown>(await client.callTool({name:'kanvas_discover',arguments:{catalog:'help',action:'get',id:'kanvas.help.navigation.within-view'}}) as any);
         expect(JSON.stringify(help)).toContain('kanvas.navigation');
@@ -149,7 +149,7 @@ describe('public domain workflows over HTTP', () => {
             tools: number;
             operations: number;
         };
-        expect(server).toMatchObject({ profile: 'discovery', tools: 2, operations: CANONICAL_TOOLS.length - 3 });
+        expect(server).toMatchObject({ profile: 'discovery', tools: 4, operations: CANONICAL_TOOLS.length - 3 });
     });
     it('documents public operation IDs and the two wire tools', async () => {
         const h = await startHarness({ mcpProfile: "discovery" });
@@ -167,7 +167,7 @@ describe('public domain workflows over HTTP', () => {
         expect(reference).toContain('kanvas_discover');
         expect((await fetch(`${h.baseUrl}/docs/operations/kanvas_discover.json`)).status).toBe(200);
         const navigation = await (await fetch(`${h.baseUrl}/docs/navigation.within-view.md`)).text();
-        expect(navigation).toContain('kanvas_call');
+        expect(navigation).toContain('kanvas_operate');
         expect(navigation).not.toContain('kanvas_control');
         expect((await fetch(`${h.baseUrl}/docs/operations/kanvas.planner.read.json`)).status).toBe(200);
     });

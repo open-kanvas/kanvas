@@ -262,7 +262,7 @@ export class DisplaySync {
         }));
         return {
             sessionId: input.sessionId, groups,
-            next: groups.length ? "Navigate any linked display (kanvas_call with operationId:\"kanvas.presentation.navigate\" and arguments:{\u2026}, kanvas_call with operationId:\"kanvas.procedure.control\" and arguments:{\u2026} or on the display itself); the others follow. A republished deck keeps its own index: set data.index to position, or link again to re-align." : "No displays are linked. kanvas_call with operationId:\"kanvas.displays.sync\" and arguments:{\u2026} with action link and two or more displayIds links them.",
+            next: groups.length ? "Navigate any linked display (kanvas_operate with operationId:\"kanvas.presentation.navigate\" and arguments:{\u2026}, kanvas_operate with operationId:\"kanvas.procedure.control\" and arguments:{\u2026} or on the display itself); the others follow. A republished deck keeps its own index: set data.index to position, or link again to re-align." : "No displays are linked. kanvas_operate with operationId:\"kanvas.displays.sync\" and arguments:{\u2026} with action link and two or more displayIds links them.",
         };
     }
 }

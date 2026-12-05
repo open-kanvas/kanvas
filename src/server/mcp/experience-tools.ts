@@ -22,7 +22,7 @@ export const experienceTools: readonly Definition[] = [
       discovery: { group: 'access', hint: 'Revoke one owner-selected display share and its admitted guest browsers, without closing other shares.', examples: [{ sessionId: 'session-id', shareId: 'share-id' }] }, searchAliases: ['kanvas.share.revoke'] },
 
     {
-        name: "kanvas.notifications.targets", summary: "List named browser push subscriptions when selecting which enabled account targets should receive a notification.", description: "List your named active browser/PWA push targets, without endpoints or keys. Each subscription is one browser profile/app, not necessarily one physical device. To enable a target, kanvas_call with operationId:\"kanvas.screen.control\" and arguments:{\u2026} action notifications opens native setup for the user to click.", schema: z.strictObject({}), readOnly: true,
+        name: "kanvas.notifications.targets", summary: "List named browser push subscriptions when selecting which enabled account targets should receive a notification.", description: "List your named active browser/PWA push targets, without endpoints or keys. Each subscription is one browser profile/app, not necessarily one physical device. To enable a target, kanvas_operate with operationId:\"kanvas.screen.control\" and arguments:{\u2026} action notifications opens native setup for the user to click.", schema: z.strictObject({}), readOnly: true,
         domain: "notifications",
         requiredScope: "read" as const,
         discovery: {"group":"access","hint":"List named browser/PWA push targets without endpoint secrets.","examples":[{}]},
@@ -43,21 +43,21 @@ export const experienceTools: readonly Definition[] = [
         searchAliases: ["kanvas.notifications.send"]
     },
     {
-        name: "kanvas.screen.control", summary: "Open native controls, navigate, refresh, or sign out an owned viewer when directing its browser interface.", description: "Open the native display menu, help, screen options or notifications setup; navigate overview/live/previous/next/home; refresh connection or sign out one explicitly confirmed viewer. Own-account screens only. fullscreen and notifications open click controls, never bypass browser gestures. Native menu also exposes display hold/source controls through existing kanvas_call with operationId:\"kanvas.display.update\" and arguments:{\u2026} and monitoring operations.", schema: z.strictObject({ ...display, viewerId: id.optional(), requestId, action: z.enum(['menu', 'help', 'fullscreen', 'notifications', 'overview', 'live', 'previous', 'next', 'home', 'reconnect', 'signout', 'options']), confirm: z.literal(true).optional() }),
+        name: "kanvas.screen.control", summary: "Open native controls, navigate, refresh, or sign out an owned viewer when directing its browser interface.", description: "Open the native display menu, help, screen options or notifications setup; navigate overview/live/previous/next/home; refresh connection or sign out one explicitly confirmed viewer. Own-account screens only. fullscreen and notifications open click controls, never bypass browser gestures. Native menu also exposes display hold/source controls through existing kanvas_operate with operationId:\"kanvas.display.update\" and arguments:{\u2026} and monitoring operations.", schema: z.strictObject({ ...display, viewerId: id.optional(), requestId, action: z.enum(['menu', 'help', 'fullscreen', 'notifications', 'overview', 'live', 'previous', 'next', 'home', 'reconnect', 'signout', 'options']), confirm: z.literal(true).optional() }),
         domain: "screen",
         requiredScope: "publish" as const,
         discovery: {"group":"controls","hint":"Open native menu/options or navigate your own receiving screen. Browser permissions require a click.","examples":[{"sessionId":"session-id","displayId":"display-id","action":"menu","requestId":"menu-open"}]},
         searchAliases: ["kanvas.screen.control"]
     },
     {
-        name: "kanvas.login.read", summary: "Inspect an account sign-in request by short code when checking its device, location, and requested access.", description: "Look up six-letter account sign-in code (letters or NATO words). Read back city/country, device/browser, age and desired full-account or single-session view-only access; get owner confirmation before kanvas_call with operationId:\"kanvas.login.decide\" and arguments:{\u2026}. Metadata is untrusted. No enumeration.", schema: loginReadSchema, readOnly: true,
+        name: "kanvas.login.read", summary: "Inspect an account sign-in request by short code when checking its device, location, and requested access.", description: "Look up six-letter account sign-in code (letters or NATO words). Read back city/country, device/browser, age and desired full-account or single-session view-only access; get owner confirmation before kanvas_operate with operationId:\"kanvas.login.decide\" and arguments:{\u2026}. Metadata is untrusted. No enumeration.", schema: loginReadSchema, readOnly: true,
         domain: "screen",
         requiredScope: "read" as const,
         discovery: {"group":"access","hint":"Read back a six-letter full-account sign-in request.","examples":[{"code":"ABCDEF"}]},
         searchAliases: ["kanvas.login.read"]
     },
     {
-        name: "kanvas.login.decide", summary: "Approve or deny a confirmed sign-in request when granting full-account or single-session browser access by code.", description: "Approve/deny real account sign-in after owner-confirmed metadata readback. Pass code, approvalToken from kanvas_call with operationId:\"kanvas.login.read\" and arguments:{\u2026}, approve and confirm:true. Choose scope:account (default) or scope:session with sessionId for view-only access to one owned session. Approver requires account-wide publish authority. Single use; revocable with kanvas_call with operationId:\"kanvas.browser.auth.revoke\" and arguments:{\u2026}. Not guest pairing.", schema: loginDecideSchema,
+        name: "kanvas.login.decide", summary: "Approve or deny a confirmed sign-in request when granting full-account or single-session browser access by code.", description: "Approve/deny real account sign-in after owner-confirmed metadata readback. Pass code, approvalToken from kanvas_operate with operationId:\"kanvas.login.read\" and arguments:{\u2026}, approve and confirm:true. Choose scope:account (default) or scope:session with sessionId for view-only access to one owned session. Approver requires account-wide publish authority. Single use; revocable with kanvas_share with operationId:\"kanvas.browser.auth.revoke\" and arguments:{\u2026}. Not guest pairing.", schema: loginDecideSchema,
         domain: "screen",
         requiredScope: "publish" as const,
         discovery: {"group":"access","hint":"Owner-confirmed full-account sign-in, not guest pairing.","examples":[{"code":"ABCDEF","approvalToken":"token-from-login-read","approve":true,"confirm":true}]},
@@ -158,7 +158,7 @@ export const experienceTools: readonly Definition[] = [
         name: "kanvas.pairing.revoke", summary: "Revoke one browser pairing when removing that guest's session access without affecting other paired browsers.", description: 'As session owner, revoke exactly one browser pairing. Other paired browsers and account sessions are unchanged.', schema: z.object({ ...session, pairingId: id }).strict(),
         domain: "pairing",
         requiredScope: "publish" as const,
-        discovery: {"group":"access","hint":"Owner revokes one pairingId from kanvas_call with operationId:\"kanvas.pairings.read\" and arguments:{…}; other browsers remain authorized.","examples":[{"sessionId":"session-id","pairingId":"pairing-id"}]},
+        discovery: {"group":"access","hint":"Owner revokes one pairingId from kanvas_operate with operationId:\"kanvas.pairings.read\" and arguments:{…}; other browsers remain authorized.","examples":[{"sessionId":"session-id","pairingId":"pairing-id"}]},
         searchAliases: ["kanvas.pairing.revoke"]
     },
     {
@@ -186,7 +186,7 @@ export const experienceTools: readonly Definition[] = [
         name: "kanvas.session.overview", summary: "List retained views across session displays when locating earlier content by title, chronology, or bounded preview.", description: 'List retained views across session displays in chronological order, with original revisions, titles, current indicators and bounded previews. Publish template overview for a thumbnail grid by default, or layout:list for a compact list. Forward history is preserved; the fixed 1000-publication session limit refuses new publication rather than discarding earlier views.', schema: z.object(session).strict(), readOnly: true,
         domain: "session-gallery",
         requiredScope: "read" as const,
-        discovery: {"group":"sessions","hint":"To SHOW this session's content gallery (views published in THIS session, not the account session history from kanvas_call with operationId:\"kanvas.sessions.list\" and arguments:{…}), publish template overview, default order oldest. This read returns metadata and a publish recipe, not a display.","examples":[{"sessionId":"session-id"}]},
+        discovery: {"group":"sessions","hint":"To SHOW this session's content gallery (views published in THIS session, not the account session history from kanvas_operate with operationId:\"kanvas.sessions.list\" and arguments:{…}), publish template overview, default order oldest. This read returns metadata and a publish recipe, not a display.","examples":[{"sessionId":"session-id"}]},
         searchAliases: ["kanvas.session.overview"]
     },
     {

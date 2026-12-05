@@ -36,7 +36,7 @@ export class ClientCapture {
     private result(item: Capture) {
         const { requester: _private, revision: requestedRevision, ...result } = item;
         return { ...result, requestedRevision, captureId: item.id, source: 'consented-client-screen',
-            note: "A remote request cannot open the browser share picker. Ask the person to click once inside the existing Kanvas viewer, then choose a tab/window/screen in the native browser picker. The selected surface may differ from the Kanvas tab. No new Kanvas button or screen is added; no arbitrary scripts execute. Request expires after two minutes. Complete images are ordinary session-protected assets; use kanvas_call with operationId:\"kanvas.asset.export\" and arguments:{\u2026} for bytes." };
+            note: "A remote request cannot open the browser share picker. Ask the person to click once inside the existing Kanvas viewer, then choose a tab/window/screen in the native browser picker. The selected surface may differ from the Kanvas tab. No new Kanvas button or screen is added; no arbitrary scripts execute. Request expires after two minutes. Complete images are ordinary session-protected assets; use kanvas_operate with operationId:\"kanvas.asset.export\" and arguments:{\u2026} for bytes." };
     }
     async request(p: AuthPrincipal, a: {
         sessionId: string;

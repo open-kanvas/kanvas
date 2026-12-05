@@ -17,7 +17,7 @@ type OverviewCommand=Omit<DeviceCommand,'sessionId'|'displayId'> & {destination:
 export const windowViewportSchema=windowOverviewSchema.extend({navigation:z.union([navigationActionSchema.options[1],navigationActionSchema.options[3]])});
 type ViewportCommand=Omit<OverviewCommand,'destination'> & {destination:'viewport';viewport:{scale:number;x?:number;y?:number;deltaX?:number;deltaY?:number}};
 type WindowCommand=DeviceCommand|OverviewCommand|ViewportCommand|LinkCommand|RemotePointerCommand;
-export const connectionRedirectSchema = z.object({ connectionId: identifier.describe("Your connection: kanvas_call with operationId:\"kanvas.topology.read\" and arguments:{\u2026} connections[].id."), sessionId: identifier, displayId: identifier, requestId: identifier }).strict();
+export const connectionRedirectSchema = z.object({ connectionId: identifier.describe("Your connection: kanvas_operate with operationId:\"kanvas.topology.read\" and arguments:{\u2026} connections[].id."), sessionId: identifier, displayId: identifier, requestId: identifier }).strict();
 interface RegisteredWindow {
   clientVersion?:string;id:string;deviceId:string;ownerId:string;browserId:string;tabId:string;name:string;version:number;
   atOverview?:boolean;createdAt:string;lastSeenAt:string;sessionId?:string;displayId?:string;renderedRevision?:number;command?:WindowCommand;
@@ -235,7 +235,7 @@ export class WindowReceivers {
             if (!await this.online(w))
                 throw new AppError('WINDOW_OFFLINE', 'Open this browser window before targeting it.', 409);
             if (!w.atOverview || w.sessionId || w.command?.status === 'pending' && w.command.expiresAt > Date.now())
-                throw new AppError('VIEWPORT_UNAVAILABLE', "Return this window to overview and await its receipt first. For session content use kanvas_call with operationId:\"kanvas.navigation.control\" and arguments:{\u2026} with viewerId.", 409);
+                throw new AppError('VIEWPORT_UNAVAILABLE', "Return this window to overview and await its receipt first. For session content use kanvas_operate with operationId:\"kanvas.navigation.control\" and arguments:{\u2026} with viewerId.", 409);
             const n = a.navigation;
             if (n.action !== 'zoom' && n.action !== 'scroll')
                 throw new AppError('VIEWPORT_UNAVAILABLE', 'Use zoom or scroll.', 409);
@@ -255,7 +255,7 @@ export class WindowReceivers {
         return this.service.store.atomic(async () => {
             const a = connectionRedirectSchema.parse(raw), own = (await this.forConnection(p.userId, a.connectionId));
             if (!own)
-                throw new AppError('NOT_FOUND', "This connection is not one of your registered browser windows. Read kanvas_call with operationId:\"kanvas.topology.read\" and arguments:{\u2026} for your own connections (they carry windowId), or use kanvas_call with operationId:\"kanvas.window.present\" and arguments:{\u2026} with kanvas_call with operationId:\"kanvas.devices.read\" and arguments:{\u2026}.", 404);
+                throw new AppError('NOT_FOUND', "This connection is not one of your registered browser windows. Read kanvas_operate with operationId:\"kanvas.topology.read\" and arguments:{\u2026} for your own connections (they carry windowId), or use kanvas_operate with operationId:\"kanvas.window.present\" and arguments:{\u2026} with kanvas_operate with operationId:\"kanvas.devices.read\" and arguments:{\u2026}.", 404);
             const w = (await this.window(p, own.deviceId, own.id, true));
             (await this.service.display(p, a.sessionId, a.displayId));
             const key = hash(`${p.userId}:redirect:${a.requestId}`), digest = hash(JSON.stringify(a)), prior = (await this.service.store.get<{
@@ -275,7 +275,7 @@ export class WindowReceivers {
             w.version++;
             (await this.service.store.transaction(async () => { (await this.service.store.put('registered-window', w)); (await this.service.store.put('device-request', { id: key, digest, deviceId: w.deviceId, windowId: w.id, commandId: command.id, userId: p.userId, sessionId: a.sessionId, displayId: a.displayId, operation: 'connection.redirect', status: 'pending' })); }));
             this.events.emit(w.id);
-            return { window: (await this.public(w)), commandId: command.id, ...(from ? { from } : {}), note: "Pending until the window paints the target display; its command status in kanvas_call with operationId:\"kanvas.devices.read\" and arguments:{\u2026} becomes applied." };
+            return { window: (await this.public(w)), commandId: command.id, ...(from ? { from } : {}), note: "Pending until the window paints the target display; its command status in kanvas_operate with operationId:\"kanvas.devices.read\" and arguments:{\u2026} becomes applied." };
         });
     }
     async report(p: AuthPrincipal, deviceId: string, windowId: string, raw: unknown) {

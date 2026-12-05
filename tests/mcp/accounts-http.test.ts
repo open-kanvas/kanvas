@@ -33,29 +33,29 @@ it.each(['modern', 'legacy'])('%s MCP exposes and executes every account/history
         }).data;
     };
     const catalog = await client.listTools();
-    expect(catalog.tools).toHaveLength(2);
+    expect(catalog.tools).toHaveLength(4);
     for (const [canonical] of ACCOUNT_MAPPING) {
         const found = await client.callTool({ name: 'kanvas_discover', arguments: { catalog: 'operations', action: 'get', id: operationId(canonical) } });
         expect((found.structuredContent as any).data.entry.operationId).toBe(operationId(canonical));
     }
-    const profile = await call("kanvas_call", "kanvas.profile.read");
-    expect((await call("kanvas_call", "kanvas.profile.update", { expectedRevision: profile.revision, displayName: 'MCP profile' })).user.displayName).toBe('MCP profile');
-    let group = await call("kanvas_call", "kanvas.group.create", { kind: 'team', name: 'MCP team', requestId: randomUUID() });
-    expect((await call("kanvas_call", "kanvas.groups.list")).groups.some((g: any) => g.id === group.id)).toBe(true);
-    expect((await call("kanvas_call", "kanvas.group.read", { groupId: group.id })).name).toBe('MCP team');
-    group = await call("kanvas_call", "kanvas.group.update", { groupId: group.id, expectedRevision: group.revision, defaults: { theme: 'light' }, branding: { palette: ['#225588'] } });
-    group = await call("kanvas_call", "kanvas.group.member.set", { groupId: group.id, expectedRevision: group.revision, username: person.user!.username, role: 'member' });
-    expect((await call("kanvas_call", "kanvas.group.access.read", { sessionId: s.id })).grants).toHaveLength(0);
-    const grant = await call("kanvas_call", "kanvas.group.access.set", { sessionId: s.id, groupId: group.id, expectedRevision: 0, role: 'viewer' });
+    const profile = await call("kanvas_operate", "kanvas.profile.read");
+    expect((await call("kanvas_operate", "kanvas.profile.update", { expectedRevision: profile.revision, displayName: 'MCP profile' })).user.displayName).toBe('MCP profile');
+    let group = await call("kanvas_operate", "kanvas.group.create", { kind: 'team', name: 'MCP team', requestId: randomUUID() });
+    expect((await call("kanvas_operate", "kanvas.groups.list")).groups.some((g: any) => g.id === group.id)).toBe(true);
+    expect((await call("kanvas_operate", "kanvas.group.read", { groupId: group.id })).name).toBe('MCP team');
+    group = await call("kanvas_operate", "kanvas.group.update", { groupId: group.id, expectedRevision: group.revision, defaults: { theme: 'light' }, branding: { palette: ['#225588'] } });
+    group = await call("kanvas_share", "kanvas.group.member.set", { groupId: group.id, expectedRevision: group.revision, username: person.user!.username, role: 'member' });
+    expect((await call("kanvas_operate", "kanvas.group.access.read", { sessionId: s.id })).grants).toHaveLength(0);
+    const grant = await call("kanvas_share", "kanvas.group.access.set", { sessionId: s.id, groupId: group.id, expectedRevision: 0, role: 'viewer' });
     expect((await person.detail(s.id)).session.role).toBe('viewer');
-    const context = await call("kanvas_call", "kanvas.session.context.read", { sessionId: s.id });
-    expect((await call("kanvas_call", "kanvas.session.context.set", { sessionId: s.id, expectedRevision: context.context.revision, teamId: group.id })).effective.theme).toBe('light');
-    const activity = await call("kanvas_call", "kanvas.activity.read", { sessionId: s.id });
+    const context = await call("kanvas_operate", "kanvas.session.context.read", { sessionId: s.id });
+    expect((await call("kanvas_operate", "kanvas.session.context.set", { sessionId: s.id, expectedRevision: context.context.revision, teamId: group.id })).effective.theme).toBe('light');
+    const activity = await call("kanvas_operate", "kanvas.activity.read", { sessionId: s.id });
     expect(activity.retention).toMatchObject({ days: null, maximumServiceEvents: null, mode: 'indefinite' });
     expect(activity.entries.some((e: any) => e.type === 'session.group-access.changed')).toBe(true);
-    const analytics = await call("kanvas_call", "kanvas.analytics.read", { sessionId: s.id });
+    const analytics = await call("kanvas_operate", "kanvas.analytics.read", { sessionId: s.id });
     expect(validateView(analytics.chart).template).toBe('chart');
-    const topology = await call("kanvas_call", "kanvas.topology.read", { sessionId: s.id, includeLocation: true, expectedCountries: ['NO'] });
+    const topology = await call("kanvas_operate", "kanvas.topology.read", { sessionId: s.id, includeLocation: true, expectedCountries: ['NO'] });
     expect(topology.note).toContain('not a deletion guarantee');
     expect(topology.note).not.toContain('512');
     expect(topology.counts.windows).toBe(0);
@@ -66,22 +66,19 @@ it.each(['modern', 'legacy'])('%s MCP exposes and executes every account/history
         expect(result.truncated).not.toBe(true);
     }
     const exact = '{"amount":9007199254740993.001,"data":[true,null]}';
-    await call("kanvas_call", "kanvas.publish", { sessionId: s.id, displayIds: [d.id], requestId: randomUUID(), view: { version: 1, template: 'json', data: { json: exact } } });
-    await call("kanvas_call", "kanvas.group.access.set", { sessionId: s.id, groupId: group.id, expectedRevision: grant.revision, role: null });
+    await call("kanvas_operate", "kanvas.publish", { sessionId: s.id, displayIds: [d.id], requestId: randomUUID(), view: { version: 1, template: 'json', data: { json: exact } } });
+    await call("kanvas_share", "kanvas.group.access.set", { sessionId: s.id, groupId: group.id, expectedRevision: grant.revision, role: null });
     expect((await person.request('GET', '/api/sessions/' + s.id)).status).toBe(404);
     const archived = await owner.session('Synthetic archive fixture');
-    await call("kanvas_call", "kanvas.archive.create", { sessionId: archived.id, resource: 'session' });
-    expect((await call("kanvas_call", "kanvas.archive.list")).items.some((item: any) => item.targetId === archived.id)).toBe(true);
-    await call("kanvas_call", "kanvas.archive.restore", { sessionId: archived.id, resource: 'session' });
+    await call("kanvas_delete", "kanvas.archive.create", { sessionId: archived.id, resource: 'session' });
+    expect((await call("kanvas_operate", "kanvas.archive.list")).items.some((item: any) => item.targetId === archived.id)).toBe(true);
+    await call("kanvas_delete", "kanvas.archive.restore", { sessionId: archived.id, resource: 'session' });
     const disposable=await owner.display(archived.id),target={sessionId:archived.id,resource:'display',targetId:disposable.id};
-    const request=await call('kanvas_call','kanvas.archive.delete.request',{...target,confirmationDisplayId:disposable.id});
-    expect(request.words).toBeUndefined();
-    // Test-only observation of the disposable browser confirmation, not a production bypass.
-    const challenge:any=await h.runtime.store.get('delete-challenge',request.challengeId),toast:any=await h.runtime.store.get('toast',challenge.toastId);
-    expect(await call('kanvas_call','kanvas.archive.delete.confirm',{...target,challengeId:request.challengeId,words:toast.confirmationWords})).toMatchObject({deleted:true});
+    await call('kanvas_delete','kanvas.archive.create',target);
+    expect(await call('kanvas_delete','kanvas.archive.delete',target)).toMatchObject({deleted:true});
     expect(ACCOUNT_MAPPING.every(([, tool, operation]) => seen.has(tool + ':' + operation))).toBe(true);
     const forbidden = await client.callTool(operationRequest({
-        name: "kanvas_call",
+        name: "kanvas_operate",
         arguments: {
             operationId: "kanvas.analytics.read",
             arguments: {

@@ -28,14 +28,14 @@ test('one first publication opens the returned screen, continues slides without 
         const homes = await call<{
             id: string;
             name: string;
-        }[]>("kanvas_call", "kanvas.sessions.list");
+        }[]>("kanvas_operate", "kanvas.sessions.list");
         expect(homes).toHaveLength(1);
         expect(homes[0].name).toBe('Home');
         const input = { requestId: 'first-publication', view: { version: 1, template: 'presentation', showControls: true, data: { slides: [fact('First exact slide.'), fact('Second exact slide.'), fact('Third exact slide.')], index: 0 } } };
-        const [first, retry] = await Promise.all([call<Receipt>("kanvas_call", "kanvas.publish", input), call<Receipt>("kanvas_call", "kanvas.publish", input)]);
+        const [first, retry] = await Promise.all([call<Receipt>("kanvas_operate", "kanvas.publish", input), call<Receipt>("kanvas_operate", "kanvas.publish", input)]);
         expect(first.id).toBe(retry.id);
         expect(first.targetRef).toBe(retry.targetRef);
-        expect(await call("kanvas_call", "kanvas.sessions.list")).toHaveLength(2);
+        expect(await call("kanvas_operate", "kanvas.sessions.list")).toHaveLength(2);
         expect(first.sessionId).not.toBe(homes[0].id);
         expect(first.targets[0].viewerUrl).toBe(`${baseURL}/view/${first.sessionId}/${first.displayIds[0]}`);
         const viewer = await page.context().newPage();
@@ -45,26 +45,26 @@ test('one first publication opens the returned screen, continues slides without 
         let current = await waitForDisplay(page, sessionId, displayId, d => d.revision > 0 && d.appliedRevision === d.revision);
         await expect(viewer.getByText('First exact slide.', { exact: true })).toBeVisible();
         const next = { sessionId, displayId, requestId: 'spoken-next-slide', expectedRevision: current.revision, action: 'next' };
-        const moved = await call<UpdateRecord>("kanvas_call", "kanvas.presentation.navigate", next);
-        expect((await call<UpdateRecord>("kanvas_call", "kanvas.presentation.navigate", next)).id).toBe(moved.id);
+        const moved = await call<UpdateRecord>("kanvas_operate", "kanvas.presentation.navigate", next);
+        expect((await call<UpdateRecord>("kanvas_operate", "kanvas.presentation.navigate", next)).id).toBe(moved.id);
         await expect(viewer.getByText('Second exact slide.', { exact: true })).toBeVisible();
         await viewer.getByRole('button', { name: 'Next slide', exact: true }).click();
         current = await waitForDisplay(page, sessionId, displayId, d => d.view?.data.index === 2 && d.appliedRevision === d.revision);
         await expect(viewer.getByText('Third exact slide.', { exact: true })).toBeVisible();
         expect(current.view?.data.slides).toEqual(input.view.data.slides);
         const sourceText = 'So the quick brown fox jumped over the fence.', targetText = 'Den raske brune reven hoppet over gjerdet.';
-        const configured = await call<SessionRecord>("kanvas_call", "kanvas.settings.update", { sessionId, expectedRevision: 0, config: { theme: 'light' } });
-        await call("kanvas_call", "kanvas.publish", { targetRef: first.targetRef, requestId: 'supplied-translation', templateHint: 'translation', data: { sourceText, targetText, sourceLanguage: 'en', targetLanguage: 'nb' } });
+        const configured = await call<SessionRecord>("kanvas_operate", "kanvas.settings.update", { sessionId, expectedRevision: 0, config: { theme: 'light' } });
+        await call("kanvas_operate", "kanvas.publish", { targetRef: first.targetRef, requestId: 'supplied-translation', templateHint: 'translation', data: { sourceText, targetText, sourceLanguage: 'en', targetLanguage: 'nb' } });
         await waitForDisplay(page, sessionId, displayId, d => d.view?.template === 'translation' && d.appliedRevision === d.revision);
         await expect(viewer.getByText(sourceText, { exact: true })).toBeVisible();
         await expect(viewer.getByText(targetText, { exact: true })).toBeVisible();
         await info.attach('translation-receiving-screen', { body: await viewer.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
-        await call("kanvas_call", "kanvas.publish", { targetRef: first.targetRef, requestId: 'intentional-fact', view: fact(targetText) });
+        await call("kanvas_operate", "kanvas.publish", { targetRef: first.targetRef, requestId: 'intentional-fact', view: fact(targetText) });
         await waitForDisplay(page, sessionId, displayId, d => d.view?.template === 'fact' && d.appliedRevision === d.revision);
-        await call("kanvas_call", "kanvas.settings.update", { sessionId, expectedRevision: configured.configRevision, config: { theme: 'dark' } });
+        await call("kanvas_operate", "kanvas.settings.update", { sessionId, expectedRevision: configured.configRevision, config: { theme: 'dark' } });
         const state = await call<{
             session: SessionRecord;
-        }>("kanvas_call", "kanvas.session.state", { sessionId });
+        }>("kanvas_operate", "kanvas.session.state", { sessionId });
         expect(state.session.config).toMatchObject({ theme: 'dark' });
         expect(state).not.toHaveProperty('publicationDefaults');
         expect(state.session.config).not.toHaveProperty('mode');
@@ -73,10 +73,10 @@ test('one first publication opens the returned screen, continues slides without 
         const choice = await call<{
             status: string;
             resolutionRef: string;
-        }>("kanvas_call", "kanvas.publish", choiceInput);
+        }>("kanvas_operate", "kanvas.publish", choiceInput);
         expect(choice.status).toBe('needs_target');
         await expect(viewer.getByText(targetText, { exact: true })).toBeVisible();
-        await call("kanvas_call", "kanvas.publish", { ...choiceInput, resolution: { ref: choice.resolutionRef, sessionId, displayIds: [displayId] } });
+        await call("kanvas_operate", "kanvas.publish", { ...choiceInput, resolution: { ref: choice.resolutionRef, sessionId, displayIds: [displayId] } });
         await expect(viewer.getByText('Explicitly selected destination.', { exact: true })).toBeVisible();
         await viewer.close();
     }
@@ -98,7 +98,7 @@ test('a rejected external video explains its failure, retains the last good view
         await viewer.route(url, r => r.fulfill({ status: 200, contentType: 'video/mp4', body: 'Not playable media bytes.' }));
         const rejected = await publishPrepared(page, sessionId, [display.id], { version: 1, template: 'video', data: { url } });
         let update: UpdateRecord | undefined;
-        await expect.poll(async () => { update = await call<UpdateRecord>("kanvas_call", "kanvas.update.status", { sessionId, updateId: rejected.id }); return update.delivery?.[display.id]?.code; }).toBe('MEDIA_UNSUPPORTED');
+        await expect.poll(async () => { update = await call<UpdateRecord>("kanvas_operate", "kanvas.update.status", { sessionId, updateId: rejected.id }); return update.delivery?.[display.id]?.code; }).toBe('MEDIA_UNSUPPORTED');
         expect(update!.delivery?.[display.id]?.status).toBe('failed');
         await expect(viewer.getByText('Keep this known good view.', { exact: true })).toBeVisible();
         await expect(viewer.locator('.media-readiness-error')).toContainText('browser rejected this video source');
@@ -163,9 +163,9 @@ test('YouTube and Vimeo require provider readiness, fill the actual screen, and 
             expect(rect!.x + rect!.width).toBeLessThanOrEqual(viewer.viewportSize()!.width + 1);
             await frame.getByRole('button', { name: 'Play', exact: true }).click();
             const command = async (value: Record<string, unknown>) => {
-                const created = await call<VideoCommandRecord>("kanvas_call", "kanvas.video.control", { sessionId, displayId: display.id, expectedRevision: current.revision, requestId: randomUUID(), command: value });
+                const created = await call<VideoCommandRecord>("kanvas_operate", "kanvas.video.control", { sessionId, displayId: display.id, expectedRevision: current.revision, requestId: randomUUID(), command: value });
                 let result: VideoCommandRecord | undefined;
-                await expect.poll(async () => { result = await call<VideoCommandRecord>("kanvas_call", "kanvas.video.status", { sessionId, displayId: display.id, commandId: created.id }); return result.status; }).toBe('applied');
+                await expect.poll(async () => { result = await call<VideoCommandRecord>("kanvas_operate", "kanvas.video.status", { sessionId, displayId: display.id, commandId: created.id }); return result.status; }).toBe('applied');
                 return result!.result!;
             };
             expect((await command({ action: 'pause' })).paused).toBe(true);

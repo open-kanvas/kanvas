@@ -45,7 +45,7 @@ test.describe("settings coverage 1", () => {
             data: T;
         }).data; };
         const current = () => waitForDisplay(page, s, d.id, x => x.revision > 0 && x.appliedRevision === x.revision), show = async (view: ViewSpec) => { await publishPrepared(page, s, [d.id], view); return current(); };
-        const nav = async (navigation: unknown) => { const before = await current(); return call("kanvas_call", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: before.revision, requestId: randomUUID(), navigation }); };
+        const nav = async (navigation: unknown) => { const before = await current(); return call("kanvas_operate", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: before.revision, requestId: randomUUID(), navigation }); };
         return { account, s, d, v, call, client, current, show, nav };
     }
     async function photo(page: Page, info: TestInfo, name: string) { await expect(page.locator('.viewer-toast')).toHaveCount(0, { timeout: 15000 }); await page.evaluate(() => document.fonts.ready); await mkdir(info.outputPath('visuals'), { recursive: true }); await page.screenshot({ path: `${info.outputPath('visuals')}/${info.project.name}-${name}.png`, animations: 'disabled' }); }
@@ -63,8 +63,8 @@ test.describe("settings coverage 1", () => {
             await expect(tv.getByRole('region', { name: 'Your sessions' })).toBeVisible();
             const tvHome = new URL(tv.url()).pathname.split('/').at(-1)!;
             expect(tvHome).not.toBe(pcHome);
-            await expect.poll(async () => { const r = await a.call("kanvas_call", "kanvas.devices.read"); return r.devices.filter((d: any) => [pcHome, tvHome].includes(d.home.displayId) && d.connected).length; }).toBe(2);
-            const devices = (await a.call("kanvas_call", "kanvas.devices.read")).devices, pcDevice = devices.find((d: any) => d.home.displayId === pcHome), tvDevice = devices.find((d: any) => d.home.displayId === tvHome);
+            await expect.poll(async () => { const r = await a.call("kanvas_operate", "kanvas.devices.read"); return r.devices.filter((d: any) => [pcHome, tvHome].includes(d.home.displayId) && d.connected).length; }).toBe(2);
+            const devices = (await a.call("kanvas_operate", "kanvas.devices.read")).devices, pcDevice = devices.find((d: any) => d.home.displayId === pcHome), tvDevice = devices.find((d: any) => d.home.displayId === tvHome);
             const other = await sessionApi<{
                 id: string;
             }>(page, `/api/sessions/${a.s}/displays`, 'POST', { name: 'TV source', width: 1200, height: 800, pixelRatio: 1 });
@@ -74,19 +74,19 @@ test.describe("settings coverage 1", () => {
             // Publications can outlive a receiver reconnect. Recheck actual readiness
             // at each command boundary, rather than reuse the earlier discovery result.
             for (const target of [{ deviceId: pcDevice.id, displayId: a.d.id }, { deviceId: tvDevice.id, displayId: other.data!.id }]) {
-                await expect.poll(async () => { const current = (await a.call("kanvas_call", "kanvas.devices.read")).devices.find((d: any) => d.id === target.deviceId); return current?.connected; }).toBe(true);
-                const current = (await a.call("kanvas_call", "kanvas.devices.read")).devices.find((d: any) => d.id === target.deviceId);
-                await a.call("kanvas_call", "kanvas.device.present", { ...target, sessionId: a.s, expectedVersion: current.version, requestId: randomUUID() });
+                await expect.poll(async () => { const current = (await a.call("kanvas_operate", "kanvas.devices.read")).devices.find((d: any) => d.id === target.deviceId); return current?.connected; }).toBe(true);
+                const current = (await a.call("kanvas_operate", "kanvas.devices.read")).devices.find((d: any) => d.id === target.deviceId);
+                await a.call("kanvas_operate", "kanvas.device.present", { ...target, sessionId: a.s, expectedVersion: current.version, requestId: randomUUID() });
             }
             await expect(pc.locator('.viewer-candidate')).toContainText('PC-specific content');
             await expect(tv.locator('.viewer-candidate')).toContainText('TV-specific content');
-            await expect.poll(async () => { const d = (await a.call("kanvas_call", "kanvas.devices.read")).devices; return d.filter((x: any) => [pcDevice.id, tvDevice.id].includes(x.id) && x.command?.status === 'applied').length; }).toBe(2);
-            const participants = await a.call("kanvas_call", "kanvas.participants.read", { sessionId: a.s });
+            await expect.poll(async () => { const d = (await a.call("kanvas_operate", "kanvas.devices.read")).devices; return d.filter((x: any) => [pcDevice.id, tvDevice.id].includes(x.id) && x.command?.status === 'applied').length; }).toBe(2);
+            const participants = await a.call("kanvas_operate", "kanvas.participants.read", { sessionId: a.s });
             expect(participants.registeredDevices.map((d: any) => d.id)).toEqual(expect.arrayContaining([pcDevice.id, tvDevice.id]));
-            const preferences = await a.call("kanvas_call", "kanvas.preferences.read");
-            await a.call("kanvas_call", "kanvas.preferences.update", { expectedRevision: preferences.revision, config: { theme: 'system' } });
+            const preferences = await a.call("kanvas_operate", "kanvas.preferences.read");
+            await a.call("kanvas_operate", "kanvas.preferences.update", { expectedRevision: preferences.revision, config: { theme: 'system' } });
             const detail = await sessionDetail(page, a.s);
-            await a.call("kanvas_call", "kanvas.settings.update", { sessionId: a.s, expectedRevision: detail.session.configRevision, config: { theme: 'system' } });
+            await a.call("kanvas_operate", "kanvas.settings.update", { sessionId: a.s, expectedRevision: detail.session.configRevision, config: { theme: 'system' } });
             await pc.emulateMedia({ colorScheme: 'dark' });
             await tv.emulateMedia({ colorScheme: 'light' });
             await expect(pc.locator('.viewer-shell')).toHaveClass(/theme-dark/);
@@ -95,7 +95,7 @@ test.describe("settings coverage 1", () => {
             await expect(pc.locator('.viewer-shell')).toHaveClass(/theme-light/);
             await photo(tv, info, 'device-tv-system-theme');
             await tvContext.close();
-            await expect.poll(async () => { const d = (await a.call("kanvas_call", "kanvas.devices.read")).devices.find((d: any) => d.id === tvDevice.id); return d.connected; }).toBe(false);
+            await expect.poll(async () => { const d = (await a.call("kanvas_operate", "kanvas.devices.read")).devices.find((d: any) => d.id === tvDevice.id); return d.connected; }).toBe(false);
             await pc.goto('/start');
             await expect(pc.getByRole('region', { name: 'Your sessions' })).toBeVisible();
             await expect(pc.locator('.workspace')).toHaveCount(0);
@@ -118,7 +118,7 @@ const view=(template:string,data:Record<string,unknown>,extra:Record<string,unkn
 const shown=async(page:Page,viewer:Page,s:string,displayId:string,spec:ViewSpec)=>{await publishPrepared(page,s,[displayId],spec);const current=await waitForDisplay(page,s,displayId,x=>x.revision>0&&x.appliedRevision===x.revision);await expect(viewer.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision',String(current.revision));return current;};
 const setup=async(page:Page,name:string)=>{await register(page);const s=await createSession(page,name),d=await createDisplay(page,s,'Display'),viewer=await openViewer(page,s,d.id);return {s,d,viewer};};
 const mcp=async(page:Page,baseURL:string)=>{const token=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Nov10 fixture',scopes:['read','publish']});const {Client,StreamableHTTPClientTransport}=await import('@modelcontextprotocol/client');const client=new Client({name:'nov10-fixture',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL),{requestInit:{headers:{Authorization:'Bearer '+token.data!.token}}}));return client;};
-const use=async(client:Awaited<ReturnType<typeof mcp>>,operationId:string,args:Record<string,unknown>)=>{const result=await client.callTool({name:'kanvas_call',arguments:{operationId,arguments:args}});return {isError:result.isError===true,structured:result.structuredContent as Record<string,any>};};
+const use=async(client:Awaited<ReturnType<typeof mcp>>,operationId:string,args:Record<string,unknown>)=>{const result=await client.callTool({name:'kanvas_operate',arguments:{operationId,arguments:args}});return {isError:result.isError===true,structured:result.structuredContent as Record<string,any>};};
 const inside=(inner:{x:number;y:number;width:number;height:number},outer:{x:number;y:number;width:number;height:number},slack=1.5)=>inner.x>=outer.x-slack&&inner.y>=outer.y-slack&&inner.x+inner.width<=outer.x+outer.width+slack&&inner.y+inner.height<=outer.y+outer.height+slack;
 
 test('custom HTML follows the theme through tokens; older HTML keeps its page (2444dc0d)',async({page},info)=>{

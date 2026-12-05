@@ -32,7 +32,7 @@ test('privacy recovery on another signed-in browser restores the locked installa
   const token=await sessionApi<{token:string}>(recovery,'/api/tokens','POST',{name:'Recovery fixture',scopes:['read','publish']});
   const {Client,StreamableHTTPClientTransport}=await import('@modelcontextprotocol/client');const client=new Client({name:'recovery-fixture',version:'1'});
   await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL),{requestInit:{headers:{Authorization:'Bearer '+token.data!.token}}}));
-  try{diagnostics.allowHttp(page,'/api/',423);const result=await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.device.lock',arguments:{deviceId:devices.data!.devices[0].id}}});expect(result.isError).not.toBe(true);}finally{await client.close();}
+  try{diagnostics.allowHttp(page,'/api/',423);const result=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.device.lock',arguments:{deviceId:devices.data!.devices[0].id}}});expect(result.isError).not.toBe(true);}finally{await client.close();}
   await expect(page.getByText('Kanvas is locked on this device.',{exact:true})).toBeVisible();
   await recovery.getByRole('button',{name:'Refresh locked devices',exact:true}).click();
   await recovery.getByRole('button',{name:'Unlock',exact:true}).click();

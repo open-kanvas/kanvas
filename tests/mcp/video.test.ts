@@ -76,15 +76,15 @@ describe("video coverage 1", () => {
             }[])[0].text)).toBeLessThanOrEqual(384 * 1024);
             expect(catalog.tools.some(t => t.name === 'kanvas_games')).toBe(false);
             expect(operationEntries().some(entry => /^kanvas\.games?(?:\.|$)/.test(entry.operation))).toBe(false);
-            await call("kanvas_call", "kanvas.publish", { sessionId: s, displayIds: [d], requestId: 'progress-seed', view: { version: 1, template: 'progress', data: { task: 'Verify exact source', events: [] } } });
+            await call("kanvas_operate", "kanvas.publish", { sessionId: s, displayIds: [d], requestId: 'progress-seed', view: { version: 1, template: 'progress', data: { task: 'Verify exact source', events: [] } } });
             await owner.settle(s, 'progress-seed');
-            await call("kanvas_call", "kanvas.progress.append", { sessionId: s, displayId: d, expectedRevision: 1, requestId: 'append-1', event: { id: 'source', title: 'Source checked', description: '9007199254740993.001', status: 'completed' } });
+            await call("kanvas_operate", "kanvas.progress.append", { sessionId: s, displayId: d, expectedRevision: 1, requestId: 'append-1', event: { id: 'source', title: 'Source checked', description: '9007199254740993.001', status: 'completed' } });
             expect((await owner.detail(s)).displays[0].revision).toBe(2);
             (await h.runtime.store.put('address-entitlement', { id: owner.user!.id, customAddresses: true, expiresAt: Date.now() + 60000 }));
-            expect(await call("kanvas_call", "kanvas.address.customize", { sessionId: s, displayId: d, alias: 'testworkshop' })).toMatchObject({ alias: 'testworkshop', access: 'locator-only' });
+            expect(await call("kanvas_operate", "kanvas.address.customize", { sessionId: s, displayId: d, alias: 'testworkshop' })).toMatchObject({ alias: 'testworkshop', access: 'locator-only' });
             const invitation = await call<{
                 sent: boolean;
-            }>("kanvas_call", "kanvas.invite.create", { requestId: 'welcome-invite' });
+            }>("kanvas_share", "kanvas.invite.create", { requestId: 'welcome-invite' });
             expect(invitation.sent).toBe(false);
             expect([...seen].filter(x => CONTROL_MAPPING.some(([, tool, op]) => x === `${tool}:${op}`)).sort()).toEqual(CONTROL_MAPPING.map(([, tool, op]) => `${tool}:${op}`).sort());
             expect((await guest.request('GET', `/api/sessions/${s}`)).status).toBe(404);

@@ -13,12 +13,12 @@ const principal = async (a: Browser) => { const s = await h.runtime.auth.issueBr
 describe('platform feedback safeguards', () => {
     it('renders branded multipart sign-in and signup without unescaped link markup', () => { const mail = authEmail('https://example.test/#email-signin=test&x="<'); expect(mail.subject).toBe('Sign in to KANVAS'); expect(mail.html).toContain('&amp;x=&quot;&lt;'); expect(mail.text).toContain('10 minutes'); expect(authEmail('https://example.test/', true).html).toContain('Create your account'); });
     it('generates fresh omitted request IDs without inventing authorization or revisions', () => {
-      const call = () => resolveToolCall('discovery', 'kanvas_call', { operationId: 'kanvas.displays.clear', arguments: { sessionId: 's', displayIds: ['d'] } });
+      const call = () => resolveToolCall('discovery', 'kanvas_operate', { operationId: 'kanvas.displays.clear', arguments: { sessionId: 's', displayIds: ['d'] } });
       const one = call(), two = call();
       expect(one.error).toBeUndefined();
       expect(one.args?.requestId).toEqual(expect.any(String));
       expect(one.args?.requestId).not.toBe(two.args?.requestId);
-      const optional = resolveToolCall('discovery', 'kanvas_call', { operationId: 'kanvas.settings.update', arguments: { sessionId: 's', config: { theme: 'light' } } });
+      const optional = resolveToolCall('discovery', 'kanvas_operate', { operationId: 'kanvas.settings.update', arguments: { sessionId: 's', config: { theme: 'light' } } });
       expect(optional.error).toBeUndefined(); expect(optional.args?.expectedRevision).toBeUndefined();
     });
     it('audits every effectful requestId field without changing read selectors', () => {
@@ -105,29 +105,15 @@ describe('platform feedback safeguards', () => {
         expect(retained.some(e => e.view && e.archivedAt)).toBe(false);
         expect((await h.runtime.service.history.list(display)).entries).toHaveLength(63);
     });
-    it('requires an unexpired target-bound one-use visual code for permanent deletion', async () => {
+    it('requires archive before permanent display removal', async () => {
         h = await startHarness();
         const owner = await h.account(), p = await principal(owner), s = await owner.session(), d = await owner.display(s.id);
-        const input = { resource: 'display', sessionId: s.id, targetId: d.id, confirmationDisplayId: d.id } as const;
-        const { confirmationDisplayId: _confirmationDisplayId, ...target } = input;
-        const challenge: any = await h.runtime.service.archive.requestDelete(p, { ...input });
-        expect(challenge.words).toBeUndefined();
-        const row: any = await h.runtime.store.get('delete-challenge', challenge.challengeId);
-        const toast: any = await h.runtime.store.get('toast', row.toastId);
-        expect(toast.text).toContain('cannot be undone');
-        expect(toast.ownerId).toBe(p.userId);
-        const words = toast.confirmationWords;
-        const wrong: any = await h.runtime.service.archive.confirmDelete(p, { ...target, challengeId: challenge.challengeId, words: 'wrong words' });
-        expect(wrong.deleted).toBe(false);
-        row.expiresAt = Date.now() - 1;
-        await h.runtime.store.put('delete-challenge', row);
-        await expect(h.runtime.service.archive.confirmDelete(p, { ...target, challengeId: challenge.challengeId, words })).rejects.toMatchObject({ code: 'CONFIRMATION_EXPIRED' });
-        const fresh: any = await h.runtime.service.archive.requestDelete(p, { ...input });
-        const r: any = await h.runtime.store.get('delete-challenge', fresh.challengeId), t: any = await h.runtime.store.get('toast', r.toastId);
-        const code = t.confirmationWords;
-        expect(await h.runtime.service.archive.confirmDelete(p, { ...target, challengeId: fresh.challengeId, words: code })).toMatchObject({ deleted: true, recoverable: false });
-        expect(await h.runtime.store.get('display', d.id, true)).toBeUndefined();
-        await expect(h.runtime.service.archive.confirmDelete(p, { ...target, challengeId: fresh.challengeId, words: code })).rejects.toBeDefined();
+        const target = { resource: 'display', sessionId: s.id, targetId: d.id } as const;
+        await expect(h.runtime.service.archive.delete(p,target)).rejects.toMatchObject({code:'ARCHIVE_FIRST'});
+        await h.runtime.service.archive.create(p,target);
+        expect(await h.runtime.service.archive.delete(p,target)).toMatchObject({deleted:true,recoverable:false});
+        expect(await h.runtime.store.get('display',d.id,true)).toBeUndefined();
+        await expect(h.runtime.service.archive.delete(p,target)).rejects.toBeDefined();
     });
     it('enforces configurable session creation limits but ignores retired view-limit overrides', async () => {
         h = await startHarness();

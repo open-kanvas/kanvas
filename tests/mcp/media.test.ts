@@ -21,7 +21,7 @@ describe("media contracts",()=>{
  afterEach(async()=>{await client?.close().catch(()=>{});client=undefined;await h?.close();});
  const connect=async()=>{h=await startHarness({mcpProfile:'discovery'});const owner=await h.account(),{value}=await h.runtime.auth.issueToken(owner.user!.id,'Nov10 contract',['read','publish']);
   client=new Client({name:'nov10-contract',version:'9.9.9'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',h.baseUrl),{requestInit:{headers:{Authorization:`Bearer ${value}`}}}));return owner;};
- const use=async(id:string,args:Record<string,unknown>)=>{const result=await client!.callTool({name:'kanvas_call',arguments:{operationId:id,arguments:args}});return {error:result.isError===true,body:result.structuredContent as Record<string,any>};};
+ const use=async(id:string,args:Record<string,unknown>)=>{const result=await client!.callTool({name:'kanvas_operate',arguments:{operationId:id,arguments:args}});return {error:result.isError===true,body:result.structuredContent as Record<string,any>};};
  it('server information carries the real release, title, website and logo sizes; instructions open with the conduct',async()=>{
   await connect();const info=client!.getServerVersion() as Record<string,any>;
   expect(info).toMatchObject({name:'kanvas',title:'Kanvas',version:KANVAS_VERSION,websiteUrl:'https://open-kanvas.ai'});expect(info.version).not.toBe('1.0.0');

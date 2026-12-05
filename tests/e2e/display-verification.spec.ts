@@ -60,7 +60,7 @@ test('MCP visual readback returns real renderer pixels without impersonating phy
     await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', baseURL), { requestInit: { headers: { Authorization: `Bearer ${issued.data!.token}` } } }));
     const inspect = async () => {
         const result = await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.display.snapshot",
                 arguments: {
@@ -130,7 +130,7 @@ test('MCP visual readback returns real renderer pixels without impersonating phy
         expect(after.appliedRevision).toBe(before.appliedRevision);
         const other = await createSession(page, 'Not granted to capture identity');
         const forbidden = await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.display.snapshot",
                 arguments: {

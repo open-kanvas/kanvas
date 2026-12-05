@@ -561,7 +561,7 @@ export class KanvasService implements McpService {
         if (usage.active >= usage.limit)
             throw limitError({ code: 'SESSION_LIMIT_REACHED', limit: usage.limit, used: usage.active, resource: 'sessions', tier: usage.tier, whatYouCanDo: ['Keep using existing sessions (kanvas.sessions.list).', 'Archive a session that is no longer needed: kanvas.archive.create {resource:"session", sessionId}.'] });
         if (usage.stored >= usage.storedLimit)
-            throw limitError({ code: 'SESSION_STORAGE_LIMIT_REACHED', limit: usage.storedLimit, used: usage.stored, resource: 'storedSessions', tier: usage.tier, whatYouCanDo: ['Keep using existing sessions.', 'Permanently delete an archived session: kanvas.archive.list, then kanvas.archive.delete.request then kanvas.archive.delete.confirm.'] });
+            throw limitError({ code: 'SESSION_STORAGE_LIMIT_REACHED', limit: usage.storedLimit, used: usage.stored, resource: 'storedSessions', tier: usage.tier, whatYouCanDo: ['Keep using existing sessions.', 'Permanently delete an archived session: kanvas.archive.list, then kanvas.archive.delete through kanvas_delete.'] });
     }
     async createSession(principal: AuthPrincipal, name: string): Promise<Awaited<SessionRecord>> {
         return this.store.atomic(async () => {
@@ -955,7 +955,7 @@ export class KanvasService implements McpService {
                 (await this.access(principal, sessionId, 'owner'));
                 const mode = patch.syncMode ?? session.config.syncMode ?? 'independent', presenter = patch.presenterViewerId ?? session.config.presenterViewerId;
                 if (mode === 'presenter' && (!presenter || !(await this.experience.viewers(principal, sessionId)).some(v => v.id === presenter)))
-                    throw new AppError('PRESENTER_REQUIRED', "Select a connected viewer from kanvas_call with operationId:\"kanvas.viewers.read\" and arguments:{\u2026} before enabling presenter mode.", 409);
+                    throw new AppError('PRESENTER_REQUIRED', "Select a connected viewer from kanvas_operate with operationId:\"kanvas.viewers.read\" and arguments:{\u2026} before enabling presenter mode.", 409);
             }
             session.config = mergeConfig(session.config, patch);
             (await this.accounts.configChanged(sessionId, patch));
@@ -1189,7 +1189,7 @@ export class KanvasService implements McpService {
             if (display.held)
                 throw new AppError('DISPLAY_HELD', 'Release the display hold before navigating its slides.', 409);
             if (display.view?.template !== 'presentation')
-                throw new AppError('NOT_PRESENTATION', "This display does not show a presentation. Read kanvas_call with operationId:\"kanvas.display.current\" and arguments:{\u2026} to choose the intended display.");
+                throw new AppError('NOT_PRESENTATION', "This display does not show a presentation. Read kanvas_operate with operationId:\"kanvas.display.current\" and arguments:{\u2026} to choose the intended display.");
             const slides = display.view.data.slides as ViewSpec[], current = Number(display.view.data.index ?? 0);
             const index = input.action === 'next' ? Math.min(slides.length - 1, current + 1) : input.action === 'previous' ? Math.max(0, current - 1) : input.action === 'first' ? 0 : input.action === 'last' ? slides.length - 1 : input.index!;
             if (index >= slides.length)
@@ -1239,7 +1239,7 @@ export class KanvasService implements McpService {
             const retained = await this.history.retainedCount(input.sessionId);
             const pending = (await this.store.list<UpdateRecord>('update', input.sessionId)).filter(u => ['accepted', 'rendering'].includes(u.status)).reduce((n, u) => n + u.displayIds.length, 0);
             if (retained + pending + displays.length > viewLimit)
-                throw limitError({ code: 'VIEW_LIMIT_REACHED', limit: viewLimit, used: retained + pending, resource: 'views', tier: (await sessionUsageLimits(this.store, input.sessionId)).tier, whatYouCanDo: ['Everything already shown stays available.', 'Permanently delete retained views that are no longer needed (kanvas.archive.delete.request and kanvas.archive.delete.confirm on views); archived views still count.', 'Continue in a new session if the account has a free session slot.'] });
+                throw limitError({ code: 'VIEW_LIMIT_REACHED', limit: viewLimit, used: retained + pending, resource: 'views', tier: (await sessionUsageLimits(this.store, input.sessionId)).tier, whatYouCanDo: ['Everything already shown stays available.', 'Permanently delete retained views that are no longer needed (kanvas.archive.create then kanvas.archive.delete on views through kanvas_delete); archived views still count.', 'Continue in a new session if the account has a free session slot.'] });
             if (input.datasetId && !(await this.store.list<DatasetRecord>('dataset', input.sessionId)).some(d => d.id === input.datasetId))
                 throw new AppError('NOT_FOUND', 'The supplied dataset is unavailable.', 404);
             for (const assetId of input.assetIds ?? [])
@@ -1672,7 +1672,7 @@ export class KanvasService implements McpService {
                 const decision = z.object({ kind: z.literal('planner.review'), proposalId: z.string().min(1).max(128), decision: z.enum(['accept', 'reject', 'change']), comment: z.string().max(500).optional() }).strict().parse(value);
                 const data = plannerDataSchema.parse(leaf.data), proposal = required(data.proposals.find(entry => entry.id === decision.proposalId), 'This proposal is no longer pending.');
                 if (decision.decision === 'change')
-                    response = { proposalId: proposal.id, decision: 'change', ...(decision.comment ? { comment: decision.comment } : {}), note: "The viewer asked for another option. Propose an alternative with kanvas_call with operationId:\"kanvas.planner.propose\" and arguments:{\u2026}; reusing this proposal id replaces it." };
+                    response = { proposalId: proposal.id, decision: 'change', ...(decision.comment ? { comment: decision.comment } : {}), note: "The viewer asked for another option. Propose an alternative with kanvas_operate with operationId:\"kanvas.planner.propose\" and arguments:{\u2026}; reusing this proposal id replaces it." };
                 else {
                     (await this.access(principal, sessionId, 'editor'));
                     const reviewed = reviewPlanner(data, new Set(decision.decision === 'accept' ? [proposal.id] : []), new Set(decision.decision === 'reject' ? [proposal.id] : []));
@@ -2083,8 +2083,7 @@ export class KanvasService implements McpService {
             case "kanvas.archive.list": return this.archive.list(principal, a);
             case "kanvas.archive.create": return this.archive.create(principal, a);
             case "kanvas.archive.restore": return this.archive.restore(principal, a);
-            case "kanvas.archive.delete.request": return this.archive.requestDelete(principal, a);
-            case "kanvas.archive.delete.confirm": return this.archive.confirmDelete(principal, a);
+            case "kanvas.archive.delete": return this.archive.delete(principal, a);
             case "kanvas.pointer.control": return await this.devices.windows.pointerControl(principal,a);
             case "kanvas.pointer.read": return await this.devices.windows.pointerRead(principal,a);
             case "kanvas.pointing.configure": return (await this.pointing.configure(principal, a));
@@ -2247,7 +2246,7 @@ export class KanvasService implements McpService {
             }
             case "kanvas.template.get": {
                 (await this.fullAccount(principal));
-                return { ...(a.template === 'signage' ? { signCatalog, artwork: SIGNAGE_PROVENANCE, directions: SIGN_DIRECTIONS } : {}), ...(a.template === 'molecule' ? { library: moleculeLibrary, operations: { show: 'submit prepared molecule view', read: "kanvas_call with operationId:\"kanvas.display.current\" and arguments:{\u2026} plus library record for libraryId", update: 'view.patch with revision and requestId; set /data/highlightAtoms, /data/highlightBonds, /data/viewport; use replace_data for whole structure', fit: 'set /data/viewport to {zoom:1}', clear: 'set both highlight arrays to []' } } : {}), template: a.template, name: templateNames[a.template], schema: compactSchemaReferences(z.toJSONSchema(templateViewSchema(a.template), { unrepresentable: 'any', io: 'input', reused: 'ref' })), example: samples[a.template], ...(a.template === 'chart' ? { variants: chartVariantSamples } : a.template === 'countdown' ? { variants: { countUp: { version: 1, template: 'countdown', data: { direction: 'up', startedAt: '2026-09-14T01:00:00Z', label: 'Time since launch' }, source: { title: 'KANVAS example' } } }, controlTool: "kanvas.timer.control" } : {}), displayGuidance: TEMPLATE_DISPLAY_GUIDANCE[a.template], ...(a.template === 'weather' ? { viewerContext: "For local weather, first read kanvas_call with operationId:\"kanvas.viewers.read\" and arguments:{\u2026} for fresh consented browser location/timezone/locale. Supply sourced conditions and temperatures; KANVAS does not fetch weather." } : {}), note: 'This is the complete validation schema, not submit arguments. Presentation omits annotations/default hints to fit the response budget; read each leaf template for those. Examples are illustrative. Show one useful visual beat, omit redundant titles (showTitle:true explicitly keeps one), and preserve supplied source values, units and qualifications. Reference/reading content is available when deliberately requested.' };
+                return { ...(a.template === 'signage' ? { signCatalog, artwork: SIGNAGE_PROVENANCE, directions: SIGN_DIRECTIONS } : {}), ...(a.template === 'molecule' ? { library: moleculeLibrary, operations: { show: 'submit prepared molecule view', read: "kanvas_operate with operationId:\"kanvas.display.current\" and arguments:{\u2026} plus library record for libraryId", update: 'view.patch with revision and requestId; set /data/highlightAtoms, /data/highlightBonds, /data/viewport; use replace_data for whole structure', fit: 'set /data/viewport to {zoom:1}', clear: 'set both highlight arrays to []' } } : {}), template: a.template, name: templateNames[a.template], schema: compactSchemaReferences(z.toJSONSchema(templateViewSchema(a.template), { unrepresentable: 'any', io: 'input', reused: 'ref' })), example: samples[a.template], ...(a.template === 'chart' ? { variants: chartVariantSamples } : a.template === 'countdown' ? { variants: { countUp: { version: 1, template: 'countdown', data: { direction: 'up', startedAt: '2026-09-14T01:00:00Z', label: 'Time since launch' }, source: { title: 'KANVAS example' } } }, controlTool: "kanvas.timer.control" } : {}), displayGuidance: TEMPLATE_DISPLAY_GUIDANCE[a.template], ...(a.template === 'weather' ? { viewerContext: "For local weather, first read kanvas_operate with operationId:\"kanvas.viewers.read\" and arguments:{\u2026} for fresh consented browser location/timezone/locale. Supply sourced conditions and temperatures; KANVAS does not fetch weather." } : {}), note: 'This is the complete validation schema, not submit arguments. Presentation omits annotations/default hints to fit the response budget; read each leaf template for those. Examples are illustrative. Show one useful visual beat, omit redundant titles (showTitle:true explicitly keeps one), and preserve supplied source values, units and qualifications. Reference/reading content is available when deliberately requested.' };
             }
             case "kanvas.feedback.submit": return (await this.reports.submit(principal, 'feedback', a as unknown as FeedbackInput));
             case "kanvas.error.report": return (await this.reports.submit(principal, 'error', a as unknown as ErrorReportInput));
@@ -2358,7 +2357,7 @@ export class KanvasService implements McpService {
                 const result = await this.publication.show(principal, a as unknown as PublishInput);
                 if (a.clientDetails && 'sessionId' in result && typeof result.sessionId === 'string')
                     await this.recordAgentContext(principal, result.sessionId, a.clientDetails);
-                return (a.view as ViewSpec | undefined)?.template === 'settings' || a.templateHint === 'settings' ? { ...result, settingsGuidance: { tool: "kanvas.settings.update", sessionId: a.sessionId ?? ('sessionId' in result ? result.sessionId : undefined), readRevision: "Read kanvas_call with operationId:\"kanvas.session.state\" and arguments:{\u2026} for configRevision; pass it as expectedRevision.", nextAction: "Apply user-requested changes now via settings.update with config:{style,theme,accent,textSize,readingFontSize,readingWpm,readingZoom}. This is live configuration, not static display content. Account defaults use profile kanvas_call with operationId:\"kanvas.preferences.update\" and arguments:{\u2026} and its current revision; never change scope implicitly." } } : result;
+                return (a.view as ViewSpec | undefined)?.template === 'settings' || a.templateHint === 'settings' ? { ...result, settingsGuidance: { tool: "kanvas.settings.update", sessionId: a.sessionId ?? ('sessionId' in result ? result.sessionId : undefined), readRevision: "Read kanvas_operate with operationId:\"kanvas.session.state\" and arguments:{\u2026} for configRevision; pass it as expectedRevision.", nextAction: "Apply user-requested changes now via settings.update with config:{style,theme,accent,textSize,readingFontSize,readingWpm,readingZoom}. This is live configuration, not static display content. Account defaults use profile kanvas_operate with operationId:\"kanvas.preferences.update\" and arguments:{\u2026} and its current revision; never change scope implicitly." } } : result;
             }
             case "kanvas.presentation.navigate": return (await this.navigatePresentation(principal, a as unknown as PresentationNavigation));
             case "kanvas.displays.clear": return (await this.clear(principal, a.sessionId, a.displayIds, a.requestId));

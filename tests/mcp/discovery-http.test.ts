@@ -11,10 +11,10 @@ import { currentToolContext } from '../../src/server/mcp/call-context.js';
 const fixtureServers: Awaited<ReturnType<typeof harness>>[] = [], servers: Harness[] = [], clients: (Client | LegacyClient)[] = [];
 afterEach(async () => { await Promise.allSettled(clients.splice(0).map(c => c.close())); for (const h of fixtureServers.splice(0)) await h.close(); for (const h of servers.splice(0)) await h.close(); vi.restoreAllMocks(); });
 const data = (result: any): any => { expect(result.isError, JSON.stringify(result.structuredContent)).not.toBe(true); return result.structuredContent.data; };
-const use = (client: Client | LegacyClient, operationId: string, args: Record<string, unknown> = {}) => client.callTool({ name: 'kanvas_call', arguments: { operationId, arguments: args } });
+const use = (client: Client | LegacyClient, operationId: string, args: Record<string, unknown> = {}) => client.callTool({ name: 'kanvas_operate', arguments: { operationId, arguments: args } });
 
-describe('two-tool authenticated HTTP contract', () => {
-    it.each(['discovery', 'domains', 'twelve', 'legacy'] as const)('lists exactly two for configuration %s in both protocol eras; discovery records raw telemetry but never executes domain mutations', async (profile) => {
+describe('four-tool authenticated HTTP contract', () => {
+    it.each(['discovery', 'domains', 'twelve', 'legacy'] as const)('lists exactly four for configuration %s in both protocol eras; discovery records raw telemetry but never executes domain mutations', async (profile) => {
         const h = await harness({ profile: mcpProfile(profile) });
         fixtureServers.push(h);
         const record = vi.fn();
@@ -35,7 +35,7 @@ describe('two-tool authenticated HTTP contract', () => {
                 }[])[0]).text).toContain('(complete)');
                 const searched = data(await client.callTool({ name: 'kanvas_discover', arguments: { catalog, action: 'search', query: 'display' } }));
                 expect(searched.results.length).toBeGreaterThan(0);
-                expect(Object.keys(searched.results[0]).filter((key: string) => key !== 'example').sort()).toEqual(['description', 'id']);
+                expect(Object.keys(searched.results[0]).filter((key: string) => key !== 'example').sort()).toEqual(['description', 'id', 'tool']);
                 const got = data(await client.callTool({ name: 'kanvas_discover', arguments: { catalog, action: 'get', id: searched.results[0].id } }));
                 expect(got.entry.id).toBe(searched.results[0].id);
             }
@@ -67,7 +67,7 @@ describe('two-tool authenticated HTTP contract', () => {
         const { client } = await h[era](h.service.issue('owner'));
         const execute = vi.spyOn(h.service, 'execute').mockImplementation(async (name, args, principal, options) => {
             expect(options?.signal).toBeInstanceOf(AbortSignal);
-            expect(currentToolContext()).toMatchObject({ tool: 'kanvas_call', operation: 'kanvas.display.snapshot', canonicalName: "kanvas.display.snapshot" });
+            expect(currentToolContext()).toMatchObject({ tool: 'kanvas_operate', operation: 'kanvas.display.snapshot', canonicalName: "kanvas.display.snapshot" });
             expect(args.sessionId).toBe('alpha');
             expect(principal.userId).toBe('owner');
             return new VisualCaptureResult({ sessionId: 'alpha' }, Buffer.from(PNG, 'base64'), 'image/png');
@@ -75,7 +75,7 @@ describe('two-tool authenticated HTTP contract', () => {
         const result = await use(client, 'kanvas.display.snapshot', { sessionId: 'alpha', displayId: 'd' });
         expect(result.isError).not.toBe(true);
         expect(result.content).toContainEqual({ type: 'image', mimeType: 'image/png', data: PNG });
-        expect(record).toHaveBeenCalledWith(expect.objectContaining({ userId: 'owner' }), expect.objectContaining({ tool: 'kanvas_call', operation: 'kanvas.display.snapshot', sessionId: 'alpha', status: 'completed' }));
+        expect(record).toHaveBeenCalledWith(expect.objectContaining({ userId: 'owner' }), expect.objectContaining({ tool: 'kanvas_operate', operation: 'kanvas.display.snapshot', sessionId: 'alpha', status: 'completed' }));
         execute.mockRejectedValue(new Error('PRIVATE_ERROR_MUST_NOT_LEAK'));
         const error = await use(client, 'kanvas.display.snapshot', { sessionId: 'alpha', displayId: 'd' });
         expect(error.isError).toBe(true);
@@ -98,7 +98,7 @@ describe('two-tool authenticated HTTP contract', () => {
             entered();
             return new Promise((_resolve, reject) => context!.signal!.addEventListener('abort', () => { cancelled = true; reject(context!.signal!.reason); }, { once: true }));
         });
-        const call = { name: 'kanvas_call', arguments: { operationId: 'kanvas.session.state', arguments: { sessionId: 'alpha' } } };
+        const call = { name: 'kanvas_operate', arguments: { operationId: 'kanvas.session.state', arguments: { sessionId: 'alpha' } } };
         const promise = (era === 'modern' ? (client as Client).callTool(call, { signal: controller.signal }) : (client as LegacyClient).callTool(call, undefined, { signal: controller.signal })).then(() => false, () => true);
         await started;
         controller.abort();
@@ -155,14 +155,14 @@ describe('two-tool authenticated HTTP contract', () => {
 it.each(['modern','legacy'] as const)('%s exposes only the renamed operation contracts and rejects retired names without execution',async era=>{
  const h=await harness({profile:'discovery'});fixtureServers.push(h);
  const {client}=await h[era](h.service.issue('owner'));
- const replacements=['kanvas.publish','kanvas.session.start','kanvas.display.capture.request','kanvas.device.update','kanvas.displays.clear','kanvas.preferences.read','kanvas.settings.update','kanvas.media.copy.from.asset','kanvas.archive.create','kanvas.archive.restore','kanvas.archive.delete.request','kanvas.archive.delete.confirm','kanvas.board.preferences.update','kanvas.board.messages.seen','kanvas.board.message.edit','kanvas.board.message.delete'];
+ const replacements=['kanvas.publish','kanvas.session.start','kanvas.display.capture.request','kanvas.device.update','kanvas.displays.clear','kanvas.preferences.read','kanvas.settings.update','kanvas.media.copy.from.asset','kanvas.archive.create','kanvas.archive.restore','kanvas.archive.delete','kanvas.board.preferences.update','kanvas.board.messages.seen','kanvas.board.message.edit','kanvas.board.message.delete'];
  const retired=['kanvas.'+'submit','kanvas.account.'+'begin','kanvas.display.request.'+'capture','kanvas.device.'+'rename','kanvas.'+'clear','kanvas.preferences.'+'get','kanvas.config.'+'update','kanvas.media.'+'import','kanvas.archive.'+'manage','kanvas.board.'+'update'];
  const listed=JSON.stringify(await client.callTool({name:'kanvas_discover',arguments:{catalog:'operations',action:'list'}}));
  for(const id of replacements){
   expect(listed).toContain(id);
   const entry=data(await client.callTool({name:'kanvas_discover',arguments:{catalog:'operations',action:'get',id}})).entry;
   expect(entry.operationId).toBe(id);expect(entry.inputSchema.type).toBe('object');
-  const wrapped=data(await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.discover',arguments:{catalog:'operations',action:'get',id}}})).entry;
+  const wrapped=data(await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.discover',arguments:{catalog:'operations',action:'get',id}}})).entry;
   expect(wrapped).toEqual(entry);
  }
  const count=h.service.calls.length;

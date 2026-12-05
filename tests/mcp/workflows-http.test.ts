@@ -29,10 +29,10 @@ describe('workflows over both MCP protocols', () => {
         const c = await connect(legacy, '/mcp', { Authorization: `Bearer ${issued.value}` }), stranger = await connect(legacy, '/mcp', { Authorization: `Bearer ${foreign.value}` }), reader = await connect(legacy, '/mcp', { Authorization: `Bearer ${read.value}` });
         const call = async (name: string, operation: string, args: Record<string, unknown> = {}) => { const r = await c.callTool(operationRequest({ name, arguments: { operation, ...args } })); expect(r.isError, JSON.stringify(r.structuredContent)).not.toBe(true); return (r.structuredContent as any).data; };
         try {
-            const report = await call("kanvas_call", "kanvas.feedback.submit", { requestId: 'wire-report', title: 'Synthetic finding', description: 'Initial observation' });
-            expect(await call("kanvas_call", "kanvas.report.patch", { reportId: report.id, expectedRevision: 0, note: 'Follow-up observation' })).toMatchObject({ revision: 1, history: [{ note: 'Follow-up observation' }] });
+            const report = await call("kanvas_operate", "kanvas.feedback.submit", { requestId: 'wire-report', title: 'Synthetic finding', description: 'Initial observation' });
+            expect(await call("kanvas_operate", "kanvas.report.patch", { reportId: report.id, expectedRevision: 0, note: 'Follow-up observation' })).toMatchObject({ revision: 1, history: [{ note: 'Follow-up observation' }] });
             expect((await stranger.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.report.patch",
                     arguments: {
@@ -41,10 +41,10 @@ describe('workflows over both MCP protocols', () => {
                 }
             }))).isError).toBe(true);
             const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6Ot8AAAAASUVORK5CYII=';
-            const asset = await call("kanvas_call", "kanvas.asset.import", { sessionId: session.id, name: 'wire.png', mimeType: 'image/png', base64: pixel });
-            expect(await call("kanvas_call", "kanvas.asset.export", { sessionId: session.id, assetId: asset.id })).toMatchObject({ base64: pixel, complete: true });
+            const asset = await call("kanvas_operate", "kanvas.asset.import", { sessionId: session.id, name: 'wire.png', mimeType: 'image/png', base64: pixel });
+            expect(await call("kanvas_operate", "kanvas.asset.export", { sessionId: session.id, assetId: asset.id })).toMatchObject({ base64: pixel, complete: true });
             const readExport = await reader.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.asset.export",
                     arguments: {
@@ -55,7 +55,7 @@ describe('workflows over both MCP protocols', () => {
             expect(readExport.isError).not.toBe(true);
             expect((readExport.structuredContent as any).data.base64).toBe(pixel);
             expect((await stranger.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.asset.export",
                     arguments: {
@@ -64,7 +64,7 @@ describe('workflows over both MCP protocols', () => {
                 }
             }))).isError).toBe(true);
             const before = await h.runtime.service.sessions({ userId: owner.user!.id, tokenId: issued.token.id });
-            expect(await call("kanvas_call", "kanvas.session.start", { requestId: 'wire-start' })).toMatchObject({ status: 'needs_display' });
+            expect(await call("kanvas_operate", "kanvas.session.start", { requestId: 'wire-start' })).toMatchObject({ status: 'needs_display' });
             expect(await h.runtime.service.sessions({ userId: owner.user!.id, tokenId: issued.token.id })).toEqual(before);
         }
         finally {
@@ -82,22 +82,22 @@ describe('workflows over both MCP protocols', () => {
         const c = await connect(legacy, '/mcp', { Authorization: `Bearer ${issued.value}` }), reader = await connect(legacy, '/mcp', { Authorization: `Bearer ${read.value}` }), selected = await connect(legacy, '/mcp', { Authorization: `Bearer ${limited.value}` }), seen = new Set<string>();
         const call = async (name: string, operation: string, args: Record<string, unknown> = {}) => { const result = await c.callTool(operationRequest({ name, arguments: { operation, ...args } })); expect(result.isError).not.toBe(true); seen.add(`${name}:${operation}`); return (result.structuredContent as any).data; };
         try {
-            expect((await call("kanvas_call", "kanvas.devices.read")).devices[0]).toMatchObject({ id: device.id, connected: true });
-            const renamed = await call("kanvas_call", "kanvas.device.update", { deviceId: device.id, name: 'Living room TV', expectedVersion: device.version });
+            expect((await call("kanvas_operate", "kanvas.devices.read")).devices[0]).toMatchObject({ id: device.id, connected: true });
+            const renamed = await call("kanvas_operate", "kanvas.device.update", { deviceId: device.id, name: 'Living room TV', expectedVersion: device.version });
             expect(renamed.name).toBe('Living room TV');
-            const input = { deviceId: device.id, sessionId: s.id, displayId: d.id, expectedVersion: renamed.version, requestId: randomUUID() }, sent = await call("kanvas_call", "kanvas.device.present", input);
+            const input = { deviceId: device.id, sessionId: s.id, displayId: d.id, expectedVersion: renamed.version, requestId: randomUUID() }, sent = await call("kanvas_operate", "kanvas.device.present", input);
             expect(sent.device.command.status).toBe('pending');
-            expect((await call("kanvas_call", "kanvas.device.present", input)).commandId).toBe(sent.commandId);
-            expect((await call("kanvas_call", "kanvas.participants.read", { sessionId: s.id })).participants.filter((v: any) => v.connected)).toEqual([]);
+            expect((await call("kanvas_operate", "kanvas.device.present", input)).commandId).toBe(sent.commandId);
+            expect((await call("kanvas_operate", "kanvas.participants.read", { sessionId: s.id })).participants.filter((v: any) => v.connected)).toEqual([]);
             expect((await selected.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.devices.read",
                     arguments: {}
                 }
             }))).isError).toBe(true);
             expect((await reader.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.device.present",
                     arguments: {
@@ -106,7 +106,7 @@ describe('workflows over both MCP protocols', () => {
                 }
             }))).isError).toBe(true);
             expect((await reader.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.device.update",
                     arguments: {
@@ -133,15 +133,15 @@ describe('workflows over both MCP protocols', () => {
         try {
             const snapshot = async () => (await asyncMap(['session', 'display', 'short-address', 'navigation', 'diagnostic'], async (kind) => [kind, (await h.runtime.store.list(kind))]));
             const before = (await snapshot());
-            const start = await call("kanvas_call", "kanvas.start.read", {});
+            const start = await call("kanvas_operate", "kanvas.start.read", {});
             expect(start.sessions.map((x: any) => x.id)).toEqual([s.id]);
             expect(start.canCreate).toBe(false);
             expect((await snapshot())).toEqual(before); // HTTP authentication may update its own token's last-used record.
             const config = (await owner.detail(s.id)).session;
             const rename = { sessionId: s.id, expectedRevision: config.configRevision, name: 'Chosen source session' };
-            expect(await call("kanvas_call", "kanvas.session.rename", rename)).toMatchObject({ name: rename.name, configRevision: config.configRevision + 1 });
+            expect(await call("kanvas_operate", "kanvas.session.rename", rename)).toMatchObject({ name: rename.name, configRevision: config.configRevision + 1 });
             expect((await reader.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.session.rename",
                     arguments: {
@@ -151,7 +151,7 @@ describe('workflows over both MCP protocols', () => {
             }))).isError).toBe(true);
             const foreign = await other.session();
             expect((await c.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.session.rename",
                     arguments: {
@@ -162,17 +162,17 @@ describe('workflows over both MCP protocols', () => {
             const original = { id: 'source-1', sender: 'Exact author', text: '  Exact 1.2300\nSecond line.' };
             await owner.submit(s.id, [d.id], { version: 1, template: 'chat', data: { messages: [original] } });
             const append = { sessionId: s.id, displayId: d.id, expectedRevision: 1, requestId: randomUUID(), messages: [{ id: 'source-2', sender: 'Other author', text: '9007199254740993.001' }] };
-            const update = await call("kanvas_call", "kanvas.chat.append", append);
-            expect((await call("kanvas_call", "kanvas.chat.append", append)).id).toBe(update.id);
+            const update = await call("kanvas_operate", "kanvas.chat.append", append);
+            expect((await call("kanvas_operate", "kanvas.chat.append", append)).id).toBe(update.id);
             const select = { sessionId: s.id, displayId: d.id, expectedRevision: 2, requestId: randomUUID(), selection: { where: [{ field: 'sender', op: 'eq', value: 'Other author' }], highlight: [{ field: 'id', op: 'eq', value: 'source-2' }] } };
-            const selected = await call("kanvas_call", "kanvas.selection.set", select);
-            expect((await call("kanvas_call", "kanvas.selection.set", select)).id).toBe(selected.id);
+            const selected = await call("kanvas_operate", "kanvas.selection.set", select);
+            expect((await call("kanvas_operate", "kanvas.selection.set", select)).id).toBe(selected.id);
             const current = (await owner.detail(s.id)).displays[0];
             expect(current.view!.data.messages).toEqual([original, append.messages[0]]);
             expect(current.view!.selection?.where?.[0].value).toBe('Other author');
             expect((await c.callTool(operationRequest({ name: 'kanvas_publish', arguments: { operation: 'selection.set', ...select } }))).isError).toBe(true);
             for (const [operationId, args] of [['kanvas.chat.append', append], ['kanvas.selection.set', select]] as const) {
-                const denied = await reader.callTool({ name: 'kanvas_call', arguments: { operationId, arguments: { ...args, expectedRevision: current.revision, requestId: randomUUID() } } });
+                const denied = await reader.callTool({ name: 'kanvas_operate', arguments: { operationId, arguments: { ...args, expectedRevision: current.revision, requestId: randomUUID() } } });
                 expect(denied.isError).toBe(true);
                 expect((denied.structuredContent as any).error.code).toBe('FORBIDDEN');
             }
@@ -197,7 +197,7 @@ describe('workflows over both MCP protocols', () => {
                         const view = { version: 1, template: 'document', data: { text, ...(headings ? { headings } : {}) } };
                         const requestId = randomUUID();
                         const result = await c.callTool(operationRequest({
-                            name: "kanvas_call",
+                            name: "kanvas_operate",
                             arguments: {
                                 operationId: "kanvas.publish",
                                 arguments: {
@@ -212,7 +212,7 @@ describe('workflows over both MCP protocols', () => {
                         expect(stored.view!.data.headings ?? []).toEqual(headings ?? []);
                     }
             const malformed = await c.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.publish",
                     arguments: {
@@ -266,7 +266,7 @@ describe('workflows over both MCP protocols', () => {
             const connected = await connect(legacy, '/mcp', { Authorization: `Bearer ${credential.access_token}` });
             try {
                 const start = await connected.callTool(operationRequest({
-                    name: "kanvas_call",
+                    name: "kanvas_operate",
                     arguments: {
                         operationId: "kanvas.start.read",
                         arguments: {}

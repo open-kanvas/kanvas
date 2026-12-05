@@ -1,6 +1,6 @@
 
 
-import {archiveCreateSchema,archiveRestoreSchema,archiveDeleteRequestSchema,archiveDeleteConfirmSchema,archiveListSchema} from '../../archive.js';
+import {archiveCreateSchema,archiveRestoreSchema,archiveDeleteSchema,archiveListSchema} from '../../archive.js';
 
 import type {Definition} from '../canonical.js';
 
@@ -15,8 +15,8 @@ export const archiveOperations: readonly Definition[] = [
     },
 {
         name: 'kanvas.archive.create', summary: 'Reversibly archive owned sessions, displays, or retained views when hiding content from normal browsing without permanently deleting it.',
-        description: 'Owner-only reversible archive. Retained indefinitely; still counts toward storage limits. Batch retained views use targetIds (1–100 distinct IDs in one session). Restore with kanvas.archive.restore; permanent deletion is a separate human-confirmed process.',
-        schema: archiveCreateSchema, destructive: true, domain: 'archive', requiredScope: 'publish',
+        description: 'Owner-only reversible archive. Retained indefinitely; still counts toward storage limits. Batch retained views use targetIds (1–100 distinct IDs in one session). Restore with kanvas.archive.restore; permanent deletion is a separate operation restricted to already archived items.',
+        schema: archiveCreateSchema, destructive: false, domain: 'archive', requiredScope: 'publish',
         discovery: {group:'sessions',hint:'Hide owned sessions, displays or retained views without permanent deletion.',examples:[{sessionId:'session-id',resource:'session'}]},
         searchAliases: ['kanvas.archive.create']
     },
@@ -28,17 +28,10 @@ export const archiveOperations: readonly Definition[] = [
         searchAliases: ['kanvas.archive.restore']
     },
     {
-        name: 'kanvas.archive.delete.request', summary: 'Request a visual human confirmation before permanently deleting owned sessions, displays, or retained views.',
-        description: 'Owner-only deletion request. Show a warning and three random phonetic words on the current confirmationSessionId/confirmationDisplayId for 120 seconds. Batch views use targetIds (1–100 distinct IDs in one session), with one exact-target-bound confirmation. No deletion occurs yet. Words are never returned to the agent. Ask the human to read them; never retrieve, guess or infer approval. Shared items will be deleted for everyone.',
-        schema: archiveDeleteRequestSchema, domain: 'archive', requiredScope: 'publish',
-        discovery: {group:'sessions',hint:'Show a current-screen 120-second deletion warning; then use kanvas.archive.delete.confirm only with words explicitly supplied by the human.',examples:[{sessionId:'session-id',resource:'view',targetId:'view-id',confirmationDisplayId:'display-id'}]},
-        searchAliases: ['kanvas.archive.delete.request']
-    },
-    {
-        name: 'kanvas.archive.delete.confirm', summary: 'Permanently delete the exact requested archive targets after the human supplies the visual confirmation words.',
-        description: 'Owner-only irreversible deletion. Requires the fresh challengeId from kanvas.archive.delete.request, the exact same target selection, and words explicitly supplied by the human within 120 seconds. Never read or guess the words or infer approval. The challenge is single-use, expires, and is invalidated after three incorrect attempts. Shared items are deleted for everyone.',
-        schema: archiveDeleteConfirmSchema, destructive: true, domain: 'archive', requiredScope: 'publish',
-        discovery: {group:'sessions',hint:'Irreversible deletion using a fresh exact-target-bound human confirmation; never invent words.',examples:[{sessionId:'session-id',resource:'view',targetId:'view-id',challengeId:'challenge-id',words:'words supplied by human'}]},
-        searchAliases: ['kanvas.archive.delete.confirm']
+        name: 'kanvas.archive.delete', summary: 'Permanently delete already archived owned sessions, displays, or retained views.',
+        description: 'Owner-only irreversible deletion of already archived items. Refuses any non-archived target with an archive-first error; never archives implicitly. Batch retained views use targetIds (1–100 distinct IDs in one session), validated atomically before removal. Shared content is deleted for everyone.',
+        schema: archiveDeleteSchema, destructive: true, domain: 'archive', requiredScope: 'publish',
+        discovery: {group:'sessions',hint:'Archive first, then permanently delete. Restore remains available until deletion.',examples:[{sessionId:'session-id',resource:'view',targetId:'view-id'}]},
+        searchAliases: ['kanvas.archive.delete']
     }
 ];

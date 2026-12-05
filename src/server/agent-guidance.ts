@@ -41,7 +41,7 @@ export const guidanceTools: Definition[] = [
         searchAliases: ["kanvas.guidance.library.delete"]
     },
     {
-        name: "kanvas.guidance.library.activate", summary: "Copy a saved personal prompt into one owned session when applying reusable guidance to that session.", schema: promptActivate, idempotent: true, description: "Copy a saved personal prompt into one owned session guidance. expectedRevision is the session guidance revision from kanvas_call with operationId:\"kanvas.guidance.read\" and arguments:{\u2026}. Does not replace account guidance or affect other sessions. Preview the text before activation.",
+        name: "kanvas.guidance.library.activate", summary: "Copy a saved personal prompt into one owned session when applying reusable guidance to that session.", schema: promptActivate, idempotent: true, description: "Copy a saved personal prompt into one owned session guidance. expectedRevision is the session guidance revision from kanvas_operate with operationId:\"kanvas.guidance.read\" and arguments:{\u2026}. Does not replace account guidance or affect other sessions. Preview the text before activation.",
         domain: "guidance",
         requiredScope: "publish",
         discovery: {"group":"guidance","hint":"Copy a saved prompt into one owned session.","examples":[{"promptId":"passive","sessionId":"session-id","expectedRevision":0,"requestId":"prompt-activate"}]},
@@ -62,14 +62,14 @@ export const guidanceTools: Definition[] = [
         searchAliases: ["kanvas.guidance.set"]
     },
     {
-        name: "kanvas.guidance.draft.edit", summary: "Compose a private guidance draft when refining proposed preferences before making them active at the selected scope.", schema: draftSchema, idempotent: true, description: "Compose/replace your private guidance document draft without activating it. Read first for expectedDraftRevision. Same target write permissions as save. Discuss/refine text, then explicitly save with kanvas_call with operationId:\"kanvas.guidance.draft.save\" and arguments:{\u2026}; drafts are not injected into responses.",
+        name: "kanvas.guidance.draft.edit", summary: "Compose a private guidance draft when refining proposed preferences before making them active at the selected scope.", schema: draftSchema, idempotent: true, description: "Compose/replace your private guidance document draft without activating it. Read first for expectedDraftRevision. Same target write permissions as save. Discuss/refine text, then explicitly save with kanvas_operate with operationId:\"kanvas.guidance.draft.save\" and arguments:{\u2026}; drafts are not injected into responses.",
         domain: "guidance",
         requiredScope: "publish",
         discovery: {"group":"guidance","hint":"Edit your private guidance document without activating it.","examples":[{"scope":"user","text":"Use helpful visuals within my authorized scope.","expectedDraftRevision":0,"requestId":"guidance-draft"}]},
         searchAliases: ["kanvas.guidance.draft.edit"]
     },
     {
-        name: "kanvas.guidance.draft.save", summary: "Activate the current private guidance draft when its exact text is ready to replace scoped guidance.", schema: saveSchema, idempotent: true, description: "Explicitly publish your exact current guidance draft, checking both active expectedRevision and expectedDraftRevision. No automatic saves. Same scope ownership/admin permissions as kanvas_call with operationId:\"kanvas.guidance.set\" and arguments:{\u2026}.",
+        name: "kanvas.guidance.draft.save", summary: "Activate the current private guidance draft when its exact text is ready to replace scoped guidance.", schema: saveSchema, idempotent: true, description: "Explicitly publish your exact current guidance draft, checking both active expectedRevision and expectedDraftRevision. No automatic saves. Same scope ownership/admin permissions as kanvas_operate with operationId:\"kanvas.guidance.set\" and arguments:{\u2026}.",
         domain: "guidance",
         requiredScope: "publish",
         discovery: {"group":"guidance","hint":"Explicitly activate your exact guidance draft.","examples":[{"scope":"user","expectedRevision":0,"expectedDraftRevision":1,"requestId":"guidance-activate"}]},

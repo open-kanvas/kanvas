@@ -39,7 +39,7 @@ test('task references hide numbers independently and subtasks expand and collaps
  const detail=await sessionDetail(page,s),checklistId=detail.displays.find(x=>x.id===d.id)!.view!.data.checklistId;
  const token=(await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Subtask delta fixture',scopes:['read','publish']})).data!.token;
  const client=new Client({name:'subtask-delta',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL),{requestInit:{headers:{Authorization:'Bearer '+token}}}));
- try{const result=await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.checklist.update',arguments:{sessionId:s,checklistId,requestId:'update-open-detail',subtasks:[{item:1,items:[{item:'lines',description:'Updated while open'}],check:['lines']}]}}});expect(result.isError).not.toBe(true);await expect(root.getByText('Updated while open')).toBeVisible();await expect(root.locator('[data-subtask-id=lines] [aria-label=Done]')).toBeVisible();}finally{await client.close();}
+ try{const result=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.checklist.update',arguments:{sessionId:s,checklistId,requestId:'update-open-detail',subtasks:[{item:1,items:[{item:'lines',description:'Updated while open'}],check:['lines']}]}}});expect(result.isError).not.toBe(true);await expect(root.getByText('Updated while open')).toBeVisible();await expect(root.locator('[data-subtask-id=lines] [aria-label=Done]')).toBeVisible();}finally{await client.close();}
  await root.getByRole('button',{name:'Charts'}).click();await expect(root.getByText('Bars',{exact:true})).toHaveCount(0);
 });
 test('view theme is temporary and countdown precision omits seconds',async({page},info)=>{

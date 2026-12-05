@@ -22,7 +22,7 @@ describe("message board coverage 1", () => {
             await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', h.baseUrl), { requestInit: { headers: { Authorization: `Bearer ${value}` } } }));
             return { owner, bearer: value };
         };
-        const use = async (id: string, args: Record<string, unknown>) => { const result = await client!.callTool({ name: 'kanvas_call', arguments: { operationId: id, arguments: args } }); return { error: result.isError === true, body: result.structuredContent as Record<string, any> }; };
+        const use = async (id: string, args: Record<string, unknown>) => { const result = await client!.callTool({ name: 'kanvas_operate', arguments: { operationId: id, arguments: args } }); return { error: result.isError === true, body: result.structuredContent as Record<string, any> }; };
         it('d25aaee4: the board operations are discoverable by id, say PUBLIC, and run the consent step', async () => {
             await connect();
             for (const {name:canonical} of boardTools) {

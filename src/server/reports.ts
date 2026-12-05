@@ -79,7 +79,7 @@ export class SessionReports {
         return rows.map(row => {
             const record = JSON.parse(String(row.value)) as DiagnosticRecord;
             const historicalOrigin = record.publicTool && record.publicOperation ? operationEntry(record.publicTool, record.publicOperation)?.canonical : undefined;
-            const currentOrigin = record.publicTool === 'kanvas_call' && record.publicOperation ? canonicalForOperation(record.publicOperation) : historicalOrigin;
+            const currentOrigin = record.publicTool === 'kanvas_operate' && record.publicOperation ? canonicalForOperation(record.publicOperation) : historicalOrigin;
             // Read old persisted diagnostic provenance without reinstating callable aliases.
             const storedOperation = record.operation.replace(/^kanvas_/, 'kanvas.').replaceAll('_', '.');
             const reference = publicReference(currentOrigin ?? storedOperation);
@@ -103,7 +103,7 @@ export class SessionReports {
                 // identical: presentation cues, camera controls and guest QR publication
                 // all delegate to submit. Retain both identities without changing args,
                 // request digests or the canonical diagnostic operation.
-                const origin = context && (context.tool === 'kanvas_call' ? canonicalForOperation(context.operation) : operationEntry(context.tool, context.operation)?.canonical);
+                const origin = context && (context.tool === 'kanvas_operate' ? canonicalForOperation(context.operation) : operationEntry(context.tool, context.operation)?.canonical);
                 const hasOrigin = context && origin === context.canonicalName;
                 const record: DiagnosticRecord = {
                     id: id(), sessionId, operation, code: failure.code,

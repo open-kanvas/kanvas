@@ -8,7 +8,7 @@ A proportionally spaced temporal timeline with responsive chronological event la
 
 Supply real date-only or timezone-qualified ISO timestamps, unique event IDs and end >= start. Up to 200 events. Each event has its own lane; time spacing is preserved while narrow displays stack readable cards without horizontal scrolling. Explicit vertical orientation uses metric vertical lanes when wide enough; dense content may scroll. Optional links are outbound source links, not fetched content.
 
-Read `kanvas_discover` with `catalog:"templates", action:"get", id:"kanvas.template.timeline"` for `timeline` before constructing a prepared view. It returns the exact same schema used by `kanvas_call` with `operationId:"kanvas.view.validate"` and nested `arguments` and publishing.
+Read `kanvas_discover` with `catalog:"templates", action:"get", id:"kanvas.template.timeline"` for `timeline` before constructing a prepared view. It returns the exact same schema used by `kanvas_operate` with `operationId:"kanvas.view.validate"` and nested `arguments` and publishing.
 
 ## Illustrative example
 
@@ -54,7 +54,7 @@ their existing authorization grants are session-wide, not active-slot scoped.
 Ordinary event card images remain supported. Protected session visual assets are
 authorized to a paired display only while their milestone is active.
 
-Use `kanvas_call` with operationId `kanvas.view.patch` with sessionId, displayId, requestId, expectedRevision, and:
+Use `kanvas_operate` with operationId `kanvas.view.patch` with sessionId, displayId, requestId, expectedRevision, and:
 
 ```json
 {"operations":[{"op":"timeline","action":"select","eventId":"prototype"}]}

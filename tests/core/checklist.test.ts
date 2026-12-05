@@ -234,7 +234,7 @@ describe("checklist coverage 4", () => {
                 ['kanvas.checklist.read', {sessionId:'s'}],
                 ['kanvas.checklist.update', {sessionId:'s',checklistId:'c',expectedRevision:0,requestId:'r',items:[]}],
                 ['kanvas.checklist.show', {sessionId:'s',checklistId:'c',displayId:'d',expectedRevision:0,requestId:'r'}],
-            ] as const) expect(resolveToolCall('discovery','kanvas_call',{operationId,arguments:args}).error).toBeUndefined();
+            ] as const) expect(resolveToolCall('discovery','kanvas_operate',{operationId,arguments:args}).error).toBeUndefined();
         });
         it('saved checklist survives display replacement, fresh module instance and show on another screen', async () => {
             h = await startHarness();

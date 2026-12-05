@@ -55,7 +55,7 @@ export class PublishSetup {
             canCreateSession: (await this.canCreate(p)) && !input.sessionId,
             candidates: available.filter(c => allowed.has(c.sessionId)).slice(0, 8).map(c => ({ ...c, displays: c.displays.filter(d => allowed.get(c.sessionId)!.has(d.displayId)).slice(0, 8) })),
             moreCandidates: available.length > 8,
-            nextAction: "Choose once: retry the identical requestId and content with resolution:{ref,sessionId,displayIds}, or resolution:{ref,newSession:true} if permitted. No content has been published. Use kanvas_call with operationId:\"kanvas.sessions.list\" and arguments:{\u2026} for other explicit targets with a new requestId.",
+            nextAction: "Choose once: retry the identical requestId and content with resolution:{ref,sessionId,displayIds}, or resolution:{ref,newSession:true} if permitted. No content has been published. Use kanvas_operate with operationId:\"kanvas.sessions.list\" and arguments:{\u2026} for other explicit targets with a new requestId.",
         };
     }
     private async result(p: AuthPrincipal, record: SetupRequest, input: PublishInput) {
@@ -66,7 +66,7 @@ export class PublishSetup {
             ...(await this.service.updateDelivery(update)), updateId: update.id, targetRef: target.id,
             targets: (await asyncMap(target.displayIds, async (displayId) => { const d = (await this.service.publicDisplay((await this.service.display(p, target.sessionId, displayId, 'editor')))); return { displayId, viewerUrl: d.viewerUrl, shortUrl: d.shortUrl }; })),
             createdSession: record.createdSession ?? false, createdDisplays: record.createdDisplays ?? [],
-            ...(update.status === 'failed' ? { nextAction: "The failed attempt and its target are retained. Inspect kanvas_call with operationId:\"kanvas.update.status\" and arguments:{\u2026}. To try changed content use a new requestId and this targetRef; do not create another session." } : {}),
+            ...(update.status === 'failed' ? { nextAction: "The failed attempt and its target are retained. Inspect kanvas_operate with operationId:\"kanvas.update.status\" and arguments:{\u2026}. To try changed content use a new requestId and this targetRef; do not create another session." } : {}),
         };
     }
     async show(p: AuthPrincipal, input: PublishInput) {

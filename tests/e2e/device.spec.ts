@@ -47,7 +47,7 @@ test.describe("device coverage 1", () => {
         }).data; };
         const current = () => waitForDisplay(page, sessionId, display.id, d => d.revision > 0 && d.appliedRevision === d.revision);
         const show = async (view: ViewSpec) => { await publishPrepared(page, sessionId, [display.id], view); return current(); };
-        const nav = async (navigation: unknown) => { const d = await current(); return call("kanvas_call", "kanvas.navigation.control", { sessionId, displayId: display.id, requestId: randomUUID(), expectedRevision: d.revision, navigation }); };
+        const nav = async (navigation: unknown) => { const d = await current(); return call("kanvas_operate", "kanvas.navigation.control", { sessionId, displayId: display.id, requestId: randomUUID(), expectedRevision: d.revision, navigation }); };
         return { sessionId, display, viewer, client, call, current, show, nav };
     }
     async function photo(page: Page, info: TestInfo, name: string) { const directory = info.outputPath('visuals'); await mkdir(directory, { recursive: true }); await page.screenshot({ path: `${directory}/${info.project.name}-${name}.png`, animations: 'disabled' }); }
@@ -55,9 +55,9 @@ test.describe("device coverage 1", () => {
         const s = await setup(page, info, baseURL!), guestContext = await isolatedContext(browser, info, baseURL!), guest = await guestContext.newPage();
         try {
             await s.show({ version: 1, template: 'fact', data: { text: 'Private receiving source' } });
-            const address = await s.call("kanvas_call", "kanvas.address.get", { sessionId: s.sessionId, displayId: s.display.id });
+            const address = await s.call("kanvas_operate", "kanvas.address.get", { sessionId: s.sessionId, displayId: s.display.id });
             expect(/\/s\/[abcdefghjkmnpqrstuvwxyz23456789]{4}$/.test(address.shortUrl ?? address.url ?? address.viewerUrl)).toBe(true);
-            const viewers = () => s.call<any[]>("kanvas_call", "kanvas.viewers.read", { sessionId: s.sessionId, displayId: s.display.id });
+            const viewers = () => s.call<any[]>("kanvas_operate", "kanvas.viewers.read", { sessionId: s.sessionId, displayId: s.display.id });
             await expect.poll(async () => (await viewers()).filter(v => v.connected).length).toBe(1);
             await guest.goto(viewerPath(s.sessionId, s.display.id));
             await guest.getByRole('button', { name: 'Pair this screen' }).click();
@@ -108,7 +108,7 @@ test.describe("device coverage 2", () => {
             data: T;
         }).data; };
         const current = () => waitForDisplay(page, s, d.id, x => x.revision > 0 && x.appliedRevision === x.revision), show = async (view: ViewSpec) => { await publishPrepared(page, s, [d.id], view); return current(); };
-        const nav = async (navigation: unknown) => { const before = await current(); return call("kanvas_call", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: before.revision, requestId: randomUUID(), navigation }); };
+        const nav = async (navigation: unknown) => { const before = await current(); return call("kanvas_operate", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: before.revision, requestId: randomUUID(), navigation }); };
         return { account, s, d, v, call, client, current, show, nav };
     }
     async function photo(page: Page, info: TestInfo, name: string) { await expect(page.locator('.viewer-toast')).toHaveCount(0, { timeout: 15000 }); await page.evaluate(() => document.fonts.ready); await mkdir(info.outputPath('visuals'), { recursive: true }); await page.screenshot({ path: `${info.outputPath('visuals')}/${info.project.name}-${name}.png`, animations: 'disabled' }); }
@@ -127,7 +127,7 @@ test.describe("device coverage 2", () => {
             await arrived;
             const current = await a.show({ version: 1, template: 'fact', data: { text: 'Newer visible device frame' } });
             // With an idle console sibling, device-wide current is deliberately absent; inspect the receiving window.
-            await expect.poll(async () => { const r = await a.call("kanvas_call", "kanvas.devices.read"); return r.devices.some((d: any) => d.windows.some((w: any) => w.current?.displayId === a.d.id && w.renderedRevision === current.revision)); }).toBe(true);
+            await expect.poll(async () => { const r = await a.call("kanvas_operate", "kanvas.devices.read"); return r.devices.some((d: any) => d.windows.some((w: any) => w.current?.displayId === a.d.id && w.renderedRevision === current.revision)); }).toBe(true);
             const response = a.v.waitForResponse(r => r.url().includes('/api/devices/') && r.url().endsWith('/report') && r.request().postDataJSON()?.renderedRevision === olderRevision);
             release();
             const discarded = await response;
@@ -135,7 +135,7 @@ test.describe("device coverage 2", () => {
             expect((await discarded.json()).data).toEqual({ recorded: false, reason: 'STALE_OBSERVATION' });
             await expect(a.v.locator('.viewer-candidate')).toContainText('Newer visible device frame');
             expect((await a.current()).revision).toBe(current.revision);
-            expect((await a.call("kanvas_call", "kanvas.devices.read")).devices.some((d: any) => d.windows.some((w: any) => w.current?.displayId === a.d.id && w.renderedRevision === current.revision))).toBe(true);
+            expect((await a.call("kanvas_operate", "kanvas.devices.read")).devices.some((d: any) => d.windows.some((w: any) => w.current?.displayId === a.d.id && w.renderedRevision === current.revision))).toBe(true);
         }
         finally {
             release();
@@ -245,7 +245,7 @@ test.describe("device coverage 5", () => {
         const current = async () => { const r = (await sessionDetail(page, s)).displays.find(x => x.id === d.id)!; return r; };
         const painted = async (revision: number) => { await expect(v.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision', String(revision)); await expect(v.locator('.viewer-shell')).toHaveAttribute('data-render-status', 'ready'); };
         const show = async (view: ViewSpec) => { const before = await current(); await publishPrepared(page, s, [d.id], view); const next = await waitForDisplay(page, s, d.id, x => x.revision > before.revision && x.appliedRevision === x.revision); await painted(next.revision); return next; };
-        const nav = async (navigation: unknown) => call("kanvas_call", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: (await current()).revision, requestId: randomUUID(), navigation });
+        const nav = async (navigation: unknown) => call("kanvas_operate", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: (await current()).revision, requestId: randomUUID(), navigation });
         return { s, d, v, client, call, current, painted, show, nav };
     }
     type Fixture = Awaited<ReturnType<typeof setup>>;
@@ -275,7 +275,7 @@ test.describe("device coverage 5", () => {
                     if (kind === 'heatmap')
                         (data.series as any)[0].points[0].value = 23;
                 }
-                const pushed = await a.call("kanvas_call", "kanvas.live.push", { sessionId: a.s, displayId: a.d.id, requestId: randomUUID(), expectedRevision: before.revision, data });
+                const pushed = await a.call("kanvas_operate", "kanvas.live.push", { sessionId: a.s, displayId: a.d.id, requestId: randomUUID(), expectedRevision: before.revision, data });
                 await a.painted(before.revision + 1);
                 expect((await a.current()).view!.data).toEqual(data);
             }
@@ -287,5 +287,5 @@ test.describe("device coverage 5", () => {
     });
     async function photo(page: Page, info: TestInfo, name: string) { for (const notice of await page.getByRole('button', { name: 'Dismiss notification', exact: true }).all())
         await notice.click(); await page.evaluate(() => document.fonts.ready); await mkdir(info.outputPath('visuals'), { recursive: true }); await page.screenshot({ path: `${info.outputPath('visuals')}/${info.project.name}-${name}.png`, animations: 'disabled' }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(true); }
-    async function asset(a: Fixture, color = '#267f9f', w = 240, h = 120) { return a.call("kanvas_call", "kanvas.asset.import", { sessionId: a.s, name: 'Acceptance logo.svg', mimeType: 'image/svg+xml', base64: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" fill="${color}" stroke="#ffffff" stroke-width="2"/><circle cx="${w / 2}" cy="${h / 2}" r="${h / 3}" fill="#ffffff"/><text x="${w / 2}" y="${h / 2 + 5}" text-anchor="middle" fill="${color}" font-size="16">K</text></svg>`).toString('base64') }); }
+    async function asset(a: Fixture, color = '#267f9f', w = 240, h = 120) { return a.call("kanvas_operate", "kanvas.asset.import", { sessionId: a.s, name: 'Acceptance logo.svg', mimeType: 'image/svg+xml', base64: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" fill="${color}" stroke="#ffffff" stroke-width="2"/><circle cx="${w / 2}" cy="${h / 2}" r="${h / 3}" fill="#ffffff"/><text x="${w / 2}" y="${h / 2 + 5}" text-anchor="middle" fill="${color}" font-size="16">K</text></svg>`).toString('base64') }); }
 });

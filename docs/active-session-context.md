@@ -7,7 +7,7 @@ Both MCP tools accept an optional top-level `activeContext: {sessionId}`. This i
 ```
 
 ```json
-{"name":"kanvas_call","arguments":{"operationId":"kanvas.guidance.library.list","arguments":{},"activeContext":{"sessionId":"authorized-session-id"}}}
+{"name":"kanvas_operate","arguments":{"operationId":"kanvas.guidance.library.list","arguments":{},"activeContext":{"sessionId":"authorized-session-id"}}}
 ```
 
 Use IDs from authorized live state, not the illustrative ID above. The host must resend context for every call that needs it. Switch by passing the new ID; clear with `activeContext:null` or omit the field. Concurrent calls on the same connection remain isolated. No last-opened-window or sole-account-session inference occurs.

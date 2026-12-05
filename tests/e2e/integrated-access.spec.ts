@@ -38,7 +38,7 @@ async function mcp(secret: string, baseURL: string) {
   return client;
 }
 async function call(client: Client, operationId: string, args: Record<string, unknown>) {
-  const result = await client.callTool({ name: 'kanvas_call', arguments: { operationId, arguments: args } });
+  const result = await client.callTool({ name: 'kanvas_operate', arguments: { operationId, arguments: args } });
   expect(result.isError, operationId + ' succeeds').not.toBe(true);
   return (result.structuredContent as { data: any }).data;
 }
@@ -121,7 +121,7 @@ test('owned link denies wrong owner, session key, changed duplicate and expired 
   expect(await agentApi(baseURL!, key.data.secret, '/api/link/open', 'POST', input)).toMatchObject({ status: 403, code: 'FORBIDDEN' });
   const client = await mcp(key.data.secret, baseURL!);
   try {
-    const denied = await client.callTool({ name: 'kanvas_call', arguments: { operationId: 'kanvas.link.open', arguments: input } });
+    const denied = await client.callTool({ name: 'kanvas_operate', arguments: { operationId: 'kanvas.link.open', arguments: input } });
     expect(denied.isError).toBe(true);
   } finally { await client.close(); }
   await denyAutomaticPopup(page);
@@ -203,7 +203,7 @@ test('session key publishes via MCP and HTTP to real browser, reads receipt, the
     expect(await agentApi(baseURL!, secret, '/api/sessions/' + sessionId + '/submit', 'POST', httpInput)).toMatchObject({ status: 401, code: 'UNAUTHORIZED' });
     // Existing MCP transport, not just fresh connections, loses authority.
     let rejected = false;
-    try { const response = await client.callTool({ name: 'kanvas_call', arguments: { operationId: 'kanvas.session.state', arguments: { sessionId } } }); rejected = response.isError === true; }
+    try { const response = await client.callTool({ name: 'kanvas_operate', arguments: { operationId: 'kanvas.session.state', arguments: { sessionId } } }); rejected = response.isError === true; }
     catch { rejected = true; }
     expect(rejected).toBe(true);
     expect((await sessionDetail(page, sessionId)).displays.find(d => d.id === display.id)!.revision).toBe(finalDisplay.revision);

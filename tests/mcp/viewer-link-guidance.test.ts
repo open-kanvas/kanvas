@@ -160,7 +160,7 @@ describe('real guide, catalogue and MCP result integration', () => {
             // This protocol fixture deliberately does not implement locator fields;
             // the adapter must still return the hint without inventing a live URL.
             for (const selected of [{ sessionId, displayId: registered.data.id }, { sessionId }]) {
-                const addressed = envelope(await client.callTool(operationRequest({ name: "kanvas.address.get", arguments: selected })));
+                const addressed = envelope(await client.callTool(operationRequest({ name: "kanvas_operate", arguments: { operationId: "kanvas.address.get", arguments: selected } })));
                 expect(addressed.orientation?.viewerLink).toBe(publicGuidanceText(viewerLinkGuidanceFor("kanvas.address.get")!, 'discovery'));
                 expect(addressed.data).not.toHaveProperty('viewerUrl');
             }

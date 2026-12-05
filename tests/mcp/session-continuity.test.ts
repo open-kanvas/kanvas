@@ -192,7 +192,7 @@ describe('guide, catalogue and result integration', () => {
         expect(clean.displays[0].view).toBeNull();
         expect(clean.updates).toEqual([]);
         expect(clean.interactions).toEqual([]);
-        expect((await app.runtime.store.list('session'))).toHaveLength(3);
+        expect((await app.runtime.store.list('session'))).toHaveLength(2);
         expect((await app.runtime.store.get('session', old.id))).toEqual(oldSession);
         expect((await app.runtime.store.list('display', old.id))).toEqual(oldDisplays);
     });

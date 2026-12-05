@@ -126,13 +126,13 @@ describe('discovery visibility and bounded recovery regression',()=>{
   expect(unwrap(await client.callTool({name:body.recovery.discovery.fallback.tool,arguments:body.recovery.discovery.fallback.arguments})).entry.inputSchema.properties.subtasks).toBeDefined();
  });
 
- it('leaves hold and editor checks to execution and requires explicit current revisions',async()=>{
+ it('leaves hold and editor checks to execution without inventing optional revision guards',async()=>{
   const display=vi.fn(async()=>({id:'d',revision:7,held:true,view:{version:1,template:'fact',data:{text:'source'}}}));
   const access=vi.fn(async()=>{});
   const service={fullAccount:vi.fn(),access,store:{list:vi.fn(async()=>[{id:'d',name:'Display'}])},display};
   const result=await resolveIntent(service as any,{userId:'owner'} as any,{catalog:'operations',action:'resolve',query:'edit current view',sessionId:'alpha',displayId:'d',parameters:{operations:[{op:'appendText',path:'/data/text',value:' addition'}]}});
   expect(access).not.toHaveBeenCalled();expect(display).not.toHaveBeenCalled();
-  expect(result.status).toBe('needs_input');expect(result.call).toBeUndefined();expect(result.missingFields).toContain('expectedRevision');expect(result.boundary).toContain('execution rechecks authority');
+  expect(result.status).toBe('ready');expect(result.call?.tool).toBe('kanvas_operate');expect(result.arguments.expectedRevision).toBeUndefined();expect(result.boundary).toContain('execution rechecks authority');
  });
 
  it.each(['kanvas.scroll','kanvas.view.navigate','kanvas.feedback.create'])('suggests a real operation for reported near miss %s',async operationId=>{

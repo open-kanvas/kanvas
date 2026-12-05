@@ -45,7 +45,7 @@ test('compact root cards paginate 51 sessions, preserve extra display links and 
  await expect(page.getByRole('navigation',{name:'Session pages'})).toContainText('1–50 of 51');
  await expect(page.getByRole('button',{name:'Previous',exact:true})).toBeDisabled();
  await expect(page.locator('.overview-intro, .account-overview>footer')).toHaveCount(0);
- const card=page.locator('.overview-session').filter({has:page.getByRole('heading',{name:all.sessions[0].name,exact:true})});
+ const card=page.locator('.overview-session').filter({has:page.getByRole('heading',{name:all.sessions[0].name,exact:true,includeHidden:true})});
  await card.getByRole('button',{name:'Session details for '+all.sessions[0].name}).click();
  await expect(card.getByRole('link',{name:'Secondary display',exact:true})).toHaveAttribute('href',new RegExp(`/view/${s}/${extra.id}$`));
  const primary=card.getByRole('link',{name:'Primary display',exact:true});

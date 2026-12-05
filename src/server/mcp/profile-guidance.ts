@@ -89,7 +89,7 @@ export function profileResultData(canonical: string, value: unknown, profile: Mc
         return { ...value, latestUpdate: deliveryGuidance(value.latestUpdate) };
     if (canonical === "kanvas.account.inventory" && 'manage' in value) {
         // Name each managing operation as this profile's tool and operation.
-        const name = (reference: string) => { const found = publicReference(reference); return found ? `kanvas_operate with operationId:"${found.operation}" and arguments:{…}` : reference; };
+        const name = (reference: string) => { const found = publicReference(reference); return found ? `${found.tool} with operationId:"${found.operation}" and arguments:{…}` : reference; };
         const manage = Object.fromEntries(Object.entries((value as {
             manage: Record<string, {
                 read: readonly string[];

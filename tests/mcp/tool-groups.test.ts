@@ -1,3 +1,4 @@
+import {profileResultData} from '../../src/server/mcp/profile-guidance.js';
 import {describe,it,expect} from 'vitest';
 import {operationTable,publicReference,operationEntries,discoveryExample} from '../../src/server/mcp/operations.js';
 import {listToolDefinitions,resolveToolCall} from '../../src/server/mcp/catalog.js';
@@ -22,6 +23,7 @@ describe('four-tool effect boundary',()=>{
   expect(operationEntries()).toHaveLength(ops.length);
   for(const op of ops){
    expect(publicReference(op.id)?.tool).toBe(op.tool);
+   const inventory=profileResultData('kanvas.account.inventory',{manage:{test:{read:[],change:[op.id]}}},'discovery') as any;expect(inventory.manage.test.change[0]).toContain(op.tool+' with operationId:');
    if(op.annotations.readOnlyHint)expect(op.tool).toBe('kanvas_operate');
    for(const wrong of tools.filter(t=>t!==op.tool)){
     const result=resolveToolCall('discovery',wrong,{operationId:op.id,arguments:{}});expect(result.error,op.id+' via '+wrong).toBeDefined();

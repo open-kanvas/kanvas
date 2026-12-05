@@ -39,7 +39,7 @@ describe('four-tool authenticated HTTP contract', () => {
                 const got = data(await client.callTool({ name: 'kanvas_discover', arguments: { catalog, action: 'get', id: searched.results[0].id } }));
                 expect(got.entry.id).toBe(searched.results[0].id);
             }
-            for (const name of ['kanvas_tool_use', 'kanvas_tool_search', 'kanvas_help_search', 'kanvas_template_index', "kanvas.session.state", 'kanvas_session'])
+            for (const name of [['kanvas','call'].join('_'), 'kanvas_tool_use', 'kanvas_tool_search', 'kanvas_help_search', 'kanvas_template_index', "kanvas.session.state", 'kanvas_session'])
                 expect((await client.callTool({ name, arguments: { sessionId: 'alpha', operation: 'state' } })).isError).toBe(true);
             expect(h.service.calls.length).toBe(count);
             expect(record).toHaveBeenCalledTimes(9);

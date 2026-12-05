@@ -74,6 +74,12 @@ it.each(['modern', 'legacy'])('%s MCP exposes and executes every account/history
     expect((await call("kanvas_operate", "kanvas.archive.list")).items.some((item: any) => item.targetId === archived.id)).toBe(true);
     await call("kanvas_delete", "kanvas.archive.restore", { sessionId: archived.id, resource: 'session' });
     const disposable=await owner.display(archived.id),target={sessionId:archived.id,resource:'display',targetId:disposable.id};
+    for(const tool of ['kanvas_operate','kanvas_share']){
+        const denied=await client.callTool({name:tool,arguments:{operationId:'kanvas.archive.delete',arguments:target}});
+        expect(denied.isError).toBe(true);expect(JSON.stringify(denied)).toContain('kanvas_delete');
+    }
+    const activeDelete=await client.callTool({name:'kanvas_delete',arguments:{operationId:'kanvas.archive.delete',arguments:target}});
+    expect(activeDelete.isError).toBe(true);expect(JSON.stringify(activeDelete)).toContain('ARCHIVE_FIRST');
     await call('kanvas_delete','kanvas.archive.create',target);
     expect(await call('kanvas_delete','kanvas.archive.delete',target)).toMatchObject({deleted:true});
     expect(ACCOUNT_MAPPING.every(([, tool, operation]) => seen.has(tool + ':' + operation))).toBe(true);

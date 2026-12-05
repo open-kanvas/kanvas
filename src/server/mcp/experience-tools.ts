@@ -9,7 +9,7 @@ import {parseIconId} from '../../shared/pickers.js';
 import {z} from 'zod';
 import {inspectionOptionsSchema} from '../../shared/dom-inspection.js';
 import {progressAppendSchema} from '../../shared/task-views.js';
-import {configPatchSchema} from '../../shared/preferences.js';
+import {configPatchSchema,preferencesUpdateSchema} from '../../shared/preferences.js';
 import {PROCEDURE_ACTIONS} from '../../shared/procedure.js';
 const id=z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/),revision=z.number().int().nonnegative(),session={sessionId:id},display={...session,displayId:id};
 const requestId=z.string().min(1).max(128);
@@ -120,17 +120,17 @@ export const experienceTools: readonly Definition[] = [
         searchAliases: ["kanvas.styles.list"]
     },
     {
-        name: "kanvas.preferences.read", summary: "Read account defaults and their revision when checking the settings that future sessions will inherit.", description: 'Read the account’s default session settings and revision. Requires account-level authorization, not a selected-session grant. New sessions copy these settings; existing sessions do not change.', schema: z.object({}).strict(), readOnly: true,
+        name: "kanvas.preferences.read", summary: "Read account session defaults, root overview display options and their revision.", description: 'Read the account’s default session settings, root overview presentation and revision. Requires account-level authorization, not a selected-session grant. New sessions copy these settings; existing sessions do not change.', schema: z.object({}).strict(), readOnly: true,
         domain: "profile",
         requiredScope: "read" as const,
-        discovery: {"group":"sessions","hint":"Read account defaults for new sessions, not the live configuration of an existing session.","examples":[{}]},
+        discovery: {"group":"sessions","hint":"Read root overview flags/layout and new-session defaults, not an existing session configuration.","examples":[{}]},
         searchAliases: ["kanvas.preferences.read"]
     },
     {
-        name: "kanvas.preferences.update", summary: "Save account default settings when changing how future sessions start without modifying existing session settings.", description: 'Save explicitly requested account defaults with expectedRevision. Does not change existing sessions. Session-only OAuth grants cannot change account defaults.', schema: z.object({ expectedRevision: revision.optional(), config: configPatchSchema }).strict(),
+        name: "kanvas.preferences.update", summary: "Save account session defaults or root overview display options without modifying existing sessions.", description: 'Save account defaults and/or root overview presentation with expectedRevision. overview supports layout cards/list/thumbnails and showTitle, showMetadata, showSharing, showDetails, showThumbnail. Defaults show title, first-view thumbnail and sharing only. List with showThumbnail:false is compact; thumbnails layout suppresses visible text but preserves accessible names. Omitted flags are preserved. Changes apply to account home on refresh, never reset window zoom or change existing sessions. Session-only OAuth grants cannot change account defaults.', schema: preferencesUpdateSchema,
         domain: "profile",
         requiredScope: "publish" as const,
-        discovery: {"group":"sessions","hint":"Change requested account defaults (including timeFormat and IANA timeZone) at their current revision; existing sessions are unchanged.","examples":[{"expectedRevision":3,"config":{"theme":"dark"}}]},
+        discovery: {"group":"sessions","hint":"Change account defaults or root overview flags/layout at their current revision; existing sessions and window zoom are unchanged.","examples":[{"expectedRevision":3,"config":{"theme":"dark"}}]},
         searchAliases: ["kanvas.preferences.update"]
     },
     {

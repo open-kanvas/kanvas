@@ -18,6 +18,7 @@ it('prepares documented calls without live state reads; execution alone checks a
  const target=await resolve('inspect current screen',{}, {targetRef:'not-looked-up'});expect(target.status).toBe('needs_input');
  const foreignRead=await resolve('inspect current screen',{}, {sessionId:foreign.id,displayId:d.id});expect(foreignRead.uncertainty.join()).toContain('not read or verified');
  expect(guidance).not.toHaveBeenCalled();expect(pointing).not.toHaveBeenCalled();expect(response).not.toHaveBeenCalled();expect(sessions).not.toHaveBeenCalled();expect(display).not.toHaveBeenCalled();expect(targets).not.toHaveBeenCalled();expect((await h.runtime.store.list('update',s.id)).length).toBe(before);
+ const fallbackDocs=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.discover',arguments:{catalog:'operations',action:'resolve',query:'inspect current screen',sessionId:s.id,displayId:d.id}}});expect(fallbackDocs.isError).not.toBe(true);expect(guidance).not.toHaveBeenCalled();expect(pointing).not.toHaveBeenCalled();expect(response).not.toHaveBeenCalled();
  expect((await client.callTool({name:inspect.call.tool,arguments:inspect.call.arguments})).isError).not.toBe(true);
  expect((await client.callTool({name:foreignRead.call.tool,arguments:foreignRead.call.arguments})).isError).toBe(true);
  const current=await h.runtime.service.display({userId:owner.user!.id},s.id,d.id);

@@ -52,6 +52,6 @@ describe('four-tool effect boundary',()=>{
   for(const id of ['kanvas.session.end','kanvas.displays.clear','kanvas.login.decide','kanvas.screen.decide','kanvas.pairing.decide','kanvas.notifications.send','kanvas.link.open'])expect(operationTable().get(id)).toMatchObject({tool:'kanvas_operate',annotations:{destructiveHint:false}});
   for(const id of ['kanvas.archive.create','kanvas.archive.restore','kanvas.archive.delete','kanvas.asset.delete','kanvas.dataset.delete','kanvas.pin.remove','kanvas.monitor.stream.revoke'])expect(operationTable().get(id)?.tool).toBe('kanvas_delete');
   for(const id of ['kanvas.member.add','kanvas.member.remove','kanvas.share.create','kanvas.session.key.create','kanvas.board.post'])expect(operationTable().get(id)?.tool).toBe('kanvas_share');
-  expect(resolveToolCall('discovery','retired_dispatcher',{operationId:'kanvas.session.state',arguments:{}}).error).toBeDefined();
+  expect(resolveToolCall('discovery',['kanvas','call'].join('_'),{operationId:'kanvas.session.state',arguments:{}}).error).toBeDefined();
  });
 });

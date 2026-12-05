@@ -9,6 +9,7 @@ it('prepares documented calls without live state reads; execution alone checks a
  const token=await h.runtime.auth.issueToken(owner.user!.id,'docs resolver',['read','publish']);client=new Client({name:'docs-resolver',version:'1'});
  await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',h.baseUrl),{requestInit:{headers:{Authorization:'Bearer '+token.value}}}));
  const resolve=async(query:string,parameters:any={},context:any={sessionId:s.id,displayId:d.id})=>{const r=await client.callTool({name:'kanvas_discover',arguments:{catalog:'operations',action:'resolve',query,parameters,...context}});expect(r.isError).not.toBe(true);return (r.structuredContent as any).data;};
+ const guidance=vi.spyOn(h.runtime.service,'agentGuidance'),pointing=vi.spyOn(h.runtime.service,'pointingEvents'),response=vi.spyOn(h.runtime.service,'responseContext');
  const sessions=vi.spyOn(h.runtime.service,'sessions'),display=vi.spyOn(h.runtime.service,'display'),targets=vi.spyOn(h.runtime.service.publication,'resolveTarget');
  const before=(await h.runtime.store.list('update',s.id)).length;
  const missing=await resolve('inspect current screen',{},{});expect(missing.status).toBe('needs_input');expect(missing.possibleTargets).toBeUndefined();
@@ -16,7 +17,7 @@ it('prepares documented calls without live state reads; execution alone checks a
  const filter=await resolve('show only errors in this log');expect(filter.status).toBe('needs_input');expect(filter.arguments.selection).toBeUndefined();
  const target=await resolve('inspect current screen',{}, {targetRef:'not-looked-up'});expect(target.status).toBe('needs_input');
  const foreignRead=await resolve('inspect current screen',{}, {sessionId:foreign.id,displayId:d.id});expect(foreignRead.uncertainty.join()).toContain('not read or verified');
- expect(sessions).not.toHaveBeenCalled();expect(display).not.toHaveBeenCalled();expect(targets).not.toHaveBeenCalled();expect((await h.runtime.store.list('update',s.id)).length).toBe(before);
+ expect(guidance).not.toHaveBeenCalled();expect(pointing).not.toHaveBeenCalled();expect(response).not.toHaveBeenCalled();expect(sessions).not.toHaveBeenCalled();expect(display).not.toHaveBeenCalled();expect(targets).not.toHaveBeenCalled();expect((await h.runtime.store.list('update',s.id)).length).toBe(before);
  expect((await client.callTool({name:inspect.call.tool,arguments:inspect.call.arguments})).isError).not.toBe(true);
  expect((await client.callTool({name:foreignRead.call.tool,arguments:foreignRead.call.arguments})).isError).toBe(true);
  const current=await h.runtime.service.display({userId:owner.user!.id},s.id,d.id);

@@ -14,9 +14,9 @@ describe('conversation overview',()=>{
    expect(parseDiscoveryRequest('kanvas_operate',{operationId:'kanvas.discover',arguments:args}).action).toBe('overview');
   }
   const tools=discoveryToolDefinitions();
-  expect(tools).toHaveLength(2);
-  expect(tools[0].description.startsWith('Start here. Once per conversation')).toBe(true);
-  expect(tools[1].description.startsWith('Run one Kanvas operation.')).toBe(true);
+  expect(tools).toHaveLength(4);
+  expect(tools[0].description.startsWith('Read Kanvas documentation:')).toBe(true);
+  expect(tools[1].description.startsWith('Run one everyday Kanvas operation')).toBe(true);
   expect(tools[0].inputSchema.required).toEqual([]);
   const ajv=new Ajv({strict:false});const validate=ajv.compile(tools[0].inputSchema);
   expect(validate({}),JSON.stringify(validate.errors)).toBe(true);
@@ -26,7 +26,7 @@ describe('conversation overview',()=>{
  it('assembles all registry entries in order without truncation, and validates the publish recipe',()=>{
   parseCanonicalArguments('kanvas.publish',PUBLISH_RECIPE.arguments.arguments);
   const result=data(discoveryResult('kanvas_discover',{}, {principal:{userId:'owner'},serviceAdmin:true}));
-  expect(Object.keys(result)).toEqual(['orientation','publishRecipe','rules','operations','templates','screens','recentSessions','savedGuidance','serverVersion','reminder']);
+  expect(Object.keys(result)).toEqual(['orientation','publishRecipe','rules','operations','templates','accountReads','serverVersion','reminder']);
   expect(result.operations.map((x:any)=>x.id)).toEqual(operationCatalog().map(x=>x.id).sort((a,b)=>a.localeCompare(b,'en')));
   expect(result.templates).toHaveLength(templateCatalog().length);
   for(const entry of [...result.operations,...result.templates]){expect(entry.description.length).toBeGreaterThan(10);expect(entry.description).not.toMatch(/…|\[preview\]/);}

@@ -268,19 +268,19 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                             if (!service.resolveIntent)
                                 throw new Error('Intent resolution unavailable.');
                             const data = await service.resolveIntent(current().principal, input), result = { data, overviewPointer: OVERVIEW_POINTER };
-                            return decorate({ content: [{ type: 'text' as const, text: JSON.stringify(result) }], structuredContent: result });
+                            return { content: [{ type: 'text' as const, text: JSON.stringify(result) }], structuredContent: result };
                         }
                         const principal = current().principal;
                         const [privateTemplates, serviceAdmin] = await Promise.all([raw.catalog === 'templates' ? service.customTemplateCatalog?.(principal) : undefined, service.discoveryIsAdmin?.(principal)]);
                         const result = discoveryResult('kanvas_discover', raw, {principal, signal: extra.mcpReq.signal, privateTemplates, serviceAdmin});
-                        return raw.action === 'overview' ? result : decorate(result);
+                        return result;
                     }
                     catch (error) {
                         status = 'failed';
                         errorCode = toolTelemetryCode(error);
                         const failure = toolFailure(error, undefined, 'discovery');
                         const structuredContent = {...(failure.structuredContent as Record<string, unknown>), overviewPointer: OVERVIEW_POINTER};
-                        return decorate({...failure, structuredContent, content: [{type: 'text' as const, text: JSON.stringify(structuredContent)}]});
+                        return {...failure, structuredContent, content: [{type: 'text' as const, text: JSON.stringify(structuredContent)}]};
                     }
                     finally {
                         try {

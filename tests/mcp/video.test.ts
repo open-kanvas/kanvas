@@ -43,7 +43,7 @@ describe("video coverage 1", () => {
                 }).data;
             };
             const catalog = await host.listTools();
-            expect(catalog.tools).toHaveLength(2);
+            expect(catalog.tools).toHaveLength(4);
             expect(catalog.tools.some(t => t.name === 'kanvas_discover')).toBe(true);
             const composite = await host.callTool(operationRequest({
                 name: "kanvas_discover",

@@ -32,7 +32,7 @@ for (const era of ['modern', 'legacy'] as const)
             }
             const call = async (name: string, operation: string, args: Record<string, unknown> = {}) => { const r = await client!.callTool(operationRequest({ name, arguments: { operation, ...args } })); expect(r.isError, JSON.stringify(r.content)).not.toBe(true); expect((r.structuredContent as any).truncated).not.toBe(true); return (r.structuredContent as any).data; };
             const catalog = await client.listTools();
-            expect(catalog.tools).toHaveLength(2);
+            expect(catalog.tools).toHaveLength(4);
             expect(catalog.tools.some(t => t.name === 'kanvas_operate')).toBe(true);
             for (const template of ['scoreboard', 'standings', 'tool-call-log']) {
                 const schema = await call("kanvas_discover", "kanvas.template.get", { template });

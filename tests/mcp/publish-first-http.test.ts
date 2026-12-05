@@ -29,7 +29,7 @@ it.each(['modern', 'legacy'] as const)('performs first publication and ordinary 
         }).data;
     };
     const catalog = await client.listTools();
-    expect(catalog.tools).toHaveLength(2);
+    expect(catalog.tools).toHaveLength(4);
     const inventory = await client.callTool({ name: 'kanvas_discover', arguments: { catalog: 'operations', action: 'list' } });
     expect(((inventory.content as {
         text: string;

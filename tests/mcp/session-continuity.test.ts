@@ -131,7 +131,7 @@ describe('guide, catalogue and result integration', () => {
         expect(beforeSessions.some(s => s.name === 'Home')).toBe(true);
         const { client } = await connect(owner, profile);
         const listed = await client.listTools();
-        expect(listed.tools).toHaveLength(2);
+        expect(listed.tools).toHaveLength(4);
         for (const tool of entryPoints) {
             const found = await client.callTool({ name: 'kanvas_discover', arguments: { catalog: 'operations', action: 'get', id: operationId(tool) } });
             const detail = (found.structuredContent as any).data.entry;

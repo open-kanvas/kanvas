@@ -33,7 +33,7 @@ it.each(['modern', 'legacy'] as const)('performs first publication and ordinary 
     const inventory = await client.callTool({ name: 'kanvas_discover', arguments: { catalog: 'operations', action: 'list' } });
     expect(((inventory.content as {
         text: string;
-    }[])[0]).text.split('\n').filter(line => line.includes(' — '))).toHaveLength(operationEntries().length);
+    }[])[0]).text.split('\n').filter(line => line.includes(' — '))).toHaveLength(operationEntries().filter(op=>!op.definition.serviceAdminOnly).length);
     const contract = await client.callTool({ name: 'kanvas_discover', arguments: { catalog: 'operations', action: 'get', id: 'kanvas.publish' } });
     const definition = (contract.structuredContent as any).data.entry;
     expect(definition.requiredInputs).not.toContain('sessionId');

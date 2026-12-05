@@ -30,6 +30,12 @@ const external = new Set([
  'kanvas.window.present','kanvas.device.present','kanvas.connection.redirect',
  'kanvas.session.start','kanvas.screen.control','kanvas.autoplay.control',
  'kanvas.decision.create','kanvas.decision.checkpoint',
+ // Navigation/appearance/control updates may reveal or reload supplied remote resources.
+ 'kanvas.map.camera','kanvas.navigation.control','kanvas.displays.sync','kanvas.settings.update',
+ 'kanvas.preferences.update','kanvas.window.overview','kanvas.window.viewport',
+ 'kanvas.catalog.show','kanvas.help.show','kanvas.checklist.show','kanvas.flashcards.show',
+ 'kanvas.procedure.control','kanvas.signage.update','kanvas.menu.update','kanvas.seat.map.update',
+ 'kanvas.kanban.update','kanvas.display.update','kanvas.live.push',
 ]);
 export function operationPolicy(definition: {name:string;readOnly?:boolean;openWorld?:boolean}) {
  const readOnly=definition.readOnly??false;

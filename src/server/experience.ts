@@ -353,9 +353,10 @@ export class Experience {
             }
             this.observations.emit(displayId, record);
             const dismissed = await this.dismissedToasts(p, sessionId, viewerId);
-            const toasts = (await this.store.list<ToastRecord>('toast', sessionId)).filter(x => x.displayId === displayId && Date.parse(x.expiresAt) > Date.now() && !dismissed.has(x.id) && !dismissed.has(x.groupId ?? x.id) && (!x.ownerId || !p.scopedDisplayId && p.userId === x.ownerId));
+            const candidates = (await this.store.list<ToastRecord>('toast', sessionId)).filter(x => x.displayId === displayId && Date.parse(x.expiresAt) > Date.now() && !dismissed.has(x.id) && !dismissed.has(x.groupId ?? x.id) && (!x.ownerId || !p.scopedDisplayId && p.userId === x.ownerId));
             const annotations = (await this.store.list<AnnotationRecord>('annotation', sessionId)).filter(x => x.displayId === displayId && x.revision === d.revision).map(({ tabId: _tab, ...x }) => x);
             const inspection = this.inspections.get(displayId);
+            const toasts = [];for(const toast of candidates)if(await this.service.decisions.toastVisible(p,toast))toasts.push(toast);
             const commands = (await this.store.list<any>('screen-command', sessionId)).filter(c => c.displayId === displayId && c.ownerId === p.userId && c.expiresAt > Date.now() && (!c.viewerId || c.viewerId === viewerId)).map(({ id, action }) => ({ id, action }));
             return { viewerId, revision: d.revision, ignored: false, toasts, annotations, commands, ...(inspection && inspection.expiresAt > Date.now() && (!inspection.viewerId || inspection.viewerId === viewerId) && a.dom?.requestId !== inspection.requestId ? { inspectionRequest: inspection } : {}) };
         });
@@ -371,7 +372,7 @@ export class Experience {
         return [...live, ...recent].map(({ tabId: _tab, requestContext, ...x }) => ({ ...x, ...(owner ? { requestContext } : {}), presence: x.connected ? 'connected' : x.reconnecting ? 'reconnecting' : 'recent-observation' }));
     }
     async notices(p: AuthPrincipal, sessionId: string) { (await this.service.fullAccount(p)); const session = (await this.service.access(p, sessionId, 'owner')); return (await this.store.list<ToastRecord>('toast', sessionId)).filter(x => x.ownerId === session.ownerId && Date.parse(x.expiresAt) > Date.now()); }
-    async accountNotices(p: AuthPrincipal) { (await this.service.fullAccount(p)); const sessions = new Set((await this.service.sessions(p)).filter(s => s.ownerId === p.userId).map(s => s.id)); return (await this.store.list<ToastRecord>('toast')).filter(x => x.ownerId === p.userId && sessions.has(x.sessionId) && Date.parse(x.expiresAt) > Date.now()).slice(-20); }
+    async accountNotices(p: AuthPrincipal) { (await this.service.fullAccount(p)); const sessions = new Set((await this.service.sessions(p)).filter(s => s.ownerId === p.userId).map(s => s.id)); const candidates=(await this.store.list<ToastRecord>('toast')).filter(x => x.ownerId === p.userId && sessions.has(x.sessionId) && Date.parse(x.expiresAt) > Date.now()).slice(-20);const result=[];for(const toast of candidates)if(await this.service.decisions.toastVisible(p,toast))result.push(toast);return result; }
     async inspect(p: AuthPrincipal, a: {
         sessionId: string;
         displayId: string;

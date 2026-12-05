@@ -196,19 +196,6 @@ export async function createApp(options: AppOptions = {}) {
             if(!safe&&!decisionSafe) throw new AppError('FORBIDDEN','HTTP endpoint outside agent key scope.',403);
             return p;
         }
-        // Independent read-only native viewer; never an owner browser fallback.
-        if(req.cookies?.[native.cookieName] && !req.cookies?.[auth.cookieName] && req.method==='GET' && /^\/api\/(sessions(?:\/[A-Za-z0-9_-]+(?:\/events|\/displays\/[A-Za-z0-9_-]+(?:\/picture-in-picture(?:\/monitor-stream)?|\/history|\/filmstrip(?:\/[A-Za-z0-9_-]+)?|\/pointing|\/autoplay|\/video-status)?)?)?|assets\/[A-Za-z0-9_-]+)$/.test(req.path)){
-            return {...await native.viewer(req),nativeViewOnly:true};
-        }
-        // Native display replies need the same live cookie AND an opaque SSE receiver capability.
-        // No CSRF-less general writes, pointer initiation, settings or owner commands are admitted.
-        const receive=/^\/api\/sessions\/([A-Za-z0-9_-]+)\/displays\/([A-Za-z0-9_-]+)\/remote-pointer\/(?:geometry\/([A-Za-z0-9_-]+)|([A-Za-z0-9_-]+))$/.exec(req.path);
-        if(req.method==='POST'&&receive&&req.cookies?.[native.cookieName]&&!req.cookies?.[auth.cookieName]){
-            if(req.get('origin')!==new URL(publicUrl).origin)throw new AppError('FORBIDDEN','Same-origin native receive reply required.',403);
-            const p={...await native.viewer(req),nativeViewOnly:true},receiverId=receive[3]??req.body?.receiverId;
-            if(typeof receiverId!=='string')throw new AppError('FORBIDDEN','Receiver capability required.',403);
-            await service.remotePointing.authorizeNativeReceive(p,receive[1],receive[2],receiverId);return p;
-        }
         const { principal, session } = (await auth.browser(req));
         if (unsafe(req)) {
             if (principal.captureOnly)
@@ -337,7 +324,6 @@ export async function createApp(options: AppOptions = {}) {
     app.post('/api/auth/activity', async (req, res) => send(res, await auth.activity(req, res)));
     app.get('/api/auth/sessions', async (req, res) => send(res, await service.browserAuth.list(await account(req), {})));
     app.post('/api/auth/sessions/revoke', async (req, res) => send(res, await service.browserAuth.revoke(await account(req, 'publish'), req.body)));
-    app.get('/api/auth/me', async (req,res,next)=>{if(!req.cookies?.[native.cookieName]||req.cookies?.[auth.cookieName])return next();const p={...await native.viewer(req),nativeViewOnly:true};send(res,{user:p.scopedSessionId?{id:'native-viewer',username:'guest',displayName:'Guest viewer'}:await auth.user(p.userId),nativeDeviceId:p.nativeDeviceId,nativeViewOnly:true,...(p.scopedSessionId?{viewOnly:true,interactive:false,sessionId:p.scopedSessionId,displayId:p.scopedDisplayId}:{})});});
     app.get('/api/auth/me', async (req, res) => {
         const { principal, session } = (await auth.browser(req));
         const user = principal.scopedSessionId ? { id: principal.participantId ?? (principal.scopedDisplayId ? 'capture' : 'session-viewer'), username: 'guest', displayName: principal.captureOnly ? 'Visual inspection' : principal.scopedDisplayId ? 'Guest viewer' : 'Session viewer' } : required((await auth.user(principal.userId)));
@@ -393,6 +379,8 @@ export async function createApp(options: AppOptions = {}) {
     app.post('/api/sessions/:id/decisions/:itemId/answer',operation('kanvas.decision.answer',req=>({...sessionArgs(req),itemId:String(req.params.itemId)})));
     app.post('/api/sessions/:id/decisions/:itemId/withdraw',operation('kanvas.decision.withdraw',req=>({...sessionArgs(req),itemId:String(req.params.itemId)})));
     app.post('/api/sessions/:id/decisions/:itemId/checkpoint',operation('kanvas.decision.checkpoint',req=>({...sessionArgs(req),itemId:String(req.params.itemId)})));
+    app.post('/api/sessions/:id/decisions/show',operation('kanvas.decision.show',sessionArgs));
+    app.post('/api/sessions/:id/decision-relay-grants',operation('kanvas.decision.relay.grant',sessionArgs));
     app.post('/api/decision-notification-action',async(req,res)=>send(res,await service.decisions.browserAction(await browser(req),req.body)));
     app.get('/api/sessions/:id/decision-escalation-recipients',async(req,res)=>send(res,await service.decisions.escalationRecipients(await browser(req),String(req.params.id))));
     app.get('/api/decision-settings',async(req,res)=>send(res,await service.decisions.configuration(await browser(req))));

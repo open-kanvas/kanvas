@@ -7,7 +7,7 @@ import { StreamableHTTPClientTransport as LegacyTransport } from '@modelcontextp
 import type { Page, TestInfo } from '@playwright/test';
 import { TEMPLATE_IDS, type ViewSpec, type SessionConfig } from '../../src/shared/types';
 import { samples } from '../../src/shared/template-examples';
-import { createDisplay, createSession, expect, openViewer, publishPrepared, register, sessionApi, sessionDetail, tab, test, waitForDisplay } from './support';
+import { createDisplay, createSession, expect, openViewer, publishPrepared, register, sessionApi, sessionDetail, test, waitForDisplay } from './support';
 
 async function setup(page: Page, info: TestInfo, baseURL: string, accountWide = false) {
     await register(page);
@@ -210,7 +210,7 @@ test('iframe pages switch without publication and do not confuse a frame event w
 test('regional settings format display values and focused Help stays public and non-publishing',async({page,baseURL,context},info)=>{
   const s=await setup(page,info,baseURL!);
   try{
-    await s.show({version:1,template:'number',data:{value:1234.5}});await tab(page,'Settings');await page.getByLabel('Number locale',{exact:true}).fill('nb-NO');await page.getByRole('group',{name:'Weather units',exact:true}).getByRole('radio',{name:'Metric · Celsius',exact:true}).check();await page.getByRole('group',{name:'Date format',exact:true}).getByRole('radio',{name:'Day/month/year',exact:true}).check();await page.getByRole('button',{name:'Save settings',exact:true}).click();
+    await s.show({version:1,template:'number',data:{value:1234.5}});await s.configure({numberLocale:'nb-NO',unitSystem:'metric',dateFormat:'dmy'});
     await expect.poll(async()=>await s.viewer.locator('.number-value').innerText()).toMatch(/1\s234,5/);
     await s.show({version:1,template:'weather',data:{place:'Supplied observations',temperature:'68°F',high:'77°F',low:'50°F',condition:'clear'}});await expect(s.viewer.locator('.weather-temperature')).toContainText('20');await expect(s.viewer.locator('.weather-temperature')).toContainText('°C');expect((await s.current()).view?.data.temperature).toBe('68°F');await photo(s.viewer,info,'weather-regional');
     await s.show(samples.schedule);await expect(s.viewer.locator('h2 time').first()).toHaveText('09/09/2026');

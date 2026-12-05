@@ -28,7 +28,6 @@ import type { TestInfo } from '@playwright/test';
 import type { Browser } from '@playwright/test';
 import type { DisplayRecord } from '../../src/shared/types';
 import { advancedChartExamples } from '../../src/shared/advanced-chart-examples';
-import { tab } from './support';
 
 test.describe("charts coverage 1", () => {
 

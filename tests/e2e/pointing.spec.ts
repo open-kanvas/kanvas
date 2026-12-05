@@ -25,7 +25,6 @@ import { StreamableHTTPClientTransport as LegacyTransport } from '@modelcontextp
 import type { TestInfo } from '@playwright/test';
 import type { Browser } from '@playwright/test';
 import { samples } from '../../src/shared/template-examples';
-import { tab } from './support';
 
 test.describe("pointing coverage 1", () => {
     const view = (template: string, data: Record<string, unknown>, extra: Record<string, unknown> = {}) => validateView({ version: 1, template, data, ...extra } as never) as ViewSpec;

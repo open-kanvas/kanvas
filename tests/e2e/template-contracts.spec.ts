@@ -31,7 +31,6 @@ import { TEMPLATE_IDS } from '../../src/shared/types';
 import type { AssetRecord } from '../../src/shared/types';
 import { showViewHeading } from '../../src/shared/display-guidance';
 import type { ReportPage } from '../../src/shared/reports';
-import { tab } from './support';
 
 test.describe("template contracts coverage 1", () => {
 

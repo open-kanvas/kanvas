@@ -6,7 +6,7 @@ import {Client as LegacyClient} from '@modelcontextprotocol/sdk/client/index.js'
 import {StreamableHTTPClientTransport as LegacyTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type {Page,TestInfo} from '@playwright/test';
 import type {ViewSpec} from '../../src/shared/types';
-import {test,expect,register,createSession,createDisplay,openViewer,publishPrepared,waitForDisplay,sessionApi,sessionDetail,isolatedContext,tab} from './support';
+import {test,expect,register,createSession,createDisplay,openViewer,publishPrepared,waitForDisplay,sessionApi,sessionDetail,isolatedContext} from './support';
 
 const fact=(text:string):ViewSpec=>({version:1,template:'fact',data:{text}});
 async function setup(page:Page,info:TestInfo,baseURL:string,useDefaultDisplay=false){
@@ -88,15 +88,8 @@ test('autoplay advances prepared frames, pauses, resumes, stops and completes on
     const a = await setup(page, info, baseURL!);
     try {
         await a.show({ version: 1, template: 'presentation', data: { slides: [fact('First prepared frame'), fact('Second prepared frame')], index: 0 } });
-        await tab(page, 'Displays');
-        const control = page.locator('.autoplay-settings').last();
-        await control.locator('summary').click();
-        await control.getByLabel('Seconds per view').fill('2.75');
-        await control.getByLabel('Playlist').selectOption('presentation');
-        await control.getByLabel('Loop continuously').uncheck();
-        await control.getByRole('button', { name: 'Start autoplay', exact: true }).click();
+        await a.call("kanvas_operate","kanvas.autoplay.control",{sessionId:a.s,displayId:a.d.id,requestId:randomUUID(),action:'start',expectedRevision:(await a.current()).revision,intervalSeconds:2.75,loop:false});
         await expect(a.v.locator('.fact-text')).toHaveText('Second prepared frame', { timeout: 12000 });
-        await expect(control.getByRole('status')).toContainText('completed', { timeout: 12000 });
         const display = await a.current();
         let run = await a.call("kanvas_operate", "kanvas.autoplay.control", { sessionId: a.s, displayId: a.d.id, requestId: randomUUID(), action: 'start', expectedRevision: display.revision, intervalSeconds: 3.25, loop: true });
         run = await a.call("kanvas_operate", "kanvas.autoplay.control", { sessionId: a.s, displayId: a.d.id, requestId: randomUUID(), action: 'pause' });
@@ -104,11 +97,9 @@ test('autoplay advances prepared frames, pauses, resumes, stops and completes on
         const paused = (await a.current()).revision;
         await a.v.waitForTimeout(3600);
         expect((await a.current()).revision).toBe(paused);
-        await expect(control.getByRole('button', { name: 'Resume autoplay' })).toBeVisible();
-        await control.getByRole('button', { name: 'Resume autoplay' }).click();
+        await a.call("kanvas_operate","kanvas.autoplay.control",{sessionId:a.s,displayId:a.d.id,requestId:randomUUID(),action:'resume'});
         await expect(a.v.locator('.fact-text')).toHaveText('Second prepared frame', { timeout: 12000 });
-        await control.getByRole('button', { name: 'Stop autoplay' }).click();
-        await expect(control.getByRole('status')).toContainText('stopped');
+        await a.call("kanvas_operate","kanvas.autoplay.control",{sessionId:a.s,displayId:a.d.id,requestId:randomUUID(),action:'stop'});
         await photo(a.v, info, 'autoplay-frame');
     }
     finally {
@@ -122,9 +113,7 @@ test('owner opt-in opens all current displays read-only and revocation clears an
         await a.show({ version: 1, template: 'scoreboard', data: { sides: [{ id: 'a', name: 'Harbour', score: 12 }, { id: 'b', name: 'Forest', score: 9 }] } });
         const second = await createDisplay(page, a.s, 'Another screen');
         await publishPrepared(page, a.s, [second.id], fact('Other published display'));
-        await tab(page, 'People & access');
-        await page.getByRole('button', { name: 'Enable public viewing', exact: true }).click();
-        await expect(page.getByRole('button', { name: 'Make session private' })).toBeVisible();
+        expect((await sessionApi(page,'/api/sessions/'+a.s+'/public-access','POST',{enabled:true,confirm:true,expectedRevision:(await sessionDetail(page,a.s)).session.publicAccess?.revision??0})).status).toBe(200);
         const address = await a.call("kanvas_operate", "kanvas.address.get", { sessionId: a.s }), publicPage = await anonymous.newPage();
         diagnostics.watch(publicPage);
         await publicPage.goto(address.url);
@@ -143,7 +132,7 @@ test('owner opt-in opens all current displays read-only and revocation clears an
         await a.v.goto(`/session/${a.s}`);
         await expect(a.v.getByRole('button', { name: 'Increase Harbour', exact: true })).toBeVisible();
         diagnostics.allowHttp(publicPage, `/api/public/sessions/${a.s}`, 404);
-        await page.getByRole('button', { name: 'Make session private', exact: true }).click();
+        expect((await sessionApi(page,'/api/sessions/'+a.s+'/public-access','POST',{enabled:false,confirm:true,expectedRevision:(await sessionDetail(page,a.s)).session.publicAccess?.revision??0})).status).toBe(200);
         await expect(publicPage.getByRole('alert')).toContainText('Public access has ended');
         await expect(publicPage.locator('.fact-text,.scoreboard-score')).toHaveCount(0);
     }
@@ -181,7 +170,7 @@ test('anonymous short-key link makes account and pairing explicit, then grants o
         await expect(guest.locator('.fact-text')).toHaveText('Approved screen only');
         await photo(guest, info, 'approved-screen');
         diagnostics.allowHttp(guest, `/api/sessions/${a.s}`, 401);
-        await a.call("kanvas_share", "kanvas.pairing.revoke", { sessionId: a.s, pairingId: request.id });
+        await a.call("kanvas_operate", "kanvas.pairing.revoke", { sessionId: a.s, pairingId: request.id });
         await expect(guest.locator('.fact-text')).toHaveCount(0);
         await expect(guest.getByRole('group', { name: 'Choose display access' })).toBeVisible();
         await expect(a.v.locator('.fact-text')).toHaveText('Approved screen only');
@@ -195,18 +184,6 @@ test('anonymous short-key link makes account and pairing explicit, then grants o
         await anonymous.close();
         await a.client.close();
     }
-});
-
-test('account Home offers a compact recent-session list without auto-opening a session',async({page,diagnostics},info)=>{
-  await register(page);for(let i=0;i<5;i++){const s=await sessionApi<{id:string}>(page,'/api/sessions','POST',{name:`Recent project ${i}`});expect(s.status).toBe(200);expect((await sessionApi(page,`/api/sessions/${s.data!.id}/displays`,'POST',{name:'Display'})).status).toBe(200);}
-  await page.goto('/start');const region=page.getByRole('region',{name:'Your sessions'});await expect(region).toBeVisible();await expect(region.locator('.session-choice strong').filter({hasText:/^Recent project/})).toHaveCount(5);const names=await region.locator('.session-choice strong').allTextContents();expect(names.filter(n=>n.startsWith('Recent project'))).toHaveLength(5);
-  await expect(region.getByRole('button',{name:/^(Gallery|List)$/})).toHaveCount(0);await expect(region.locator('.compact-session-list')).toBeVisible();expect(await region.locator('.session-choice strong').allTextContents()).toEqual(names);
-  expect(await region.locator('.compact-session-list article').first().evaluate(e=>e.getBoundingClientRect().height)).toBeLessThan(130);await photo(page,info,'recent-session-list');
-  const homeRoute=/^\/view\/([^/]+)\/([^/]+)\/?$/.exec(new URL(page.url()).pathname);expect(homeRoute).not.toBeNull();
-  // Revoking this browser can reject its last in-flight Home poll. That exact
-  // 401 is expected; no application exceptions or other HTTP failures are.
-  diagnostics.allowHttp(page,`/api/sessions/${homeRoute![1]}`,401);
-  await expect(page.getByRole('button',{name:'Sign out of this browser',exact:true})).toBeVisible();await page.getByRole('button',{name:'Sign out of this browser',exact:true}).click();await expect(page).toHaveURL(new URL('/',page.url()).href);await expect(page.getByRole('heading',{name:'Sign in on this screen',exact:true})).toBeVisible();await expect(page.getByRole('region',{name:'Your sessions'})).toHaveCount(0);expect((await page.request.get('/api/start')).status()).toBe(401);
 });
 
 test('discovered table scroll and back/forward history move the receiving view without changing source', async ({ page, baseURL }, info) => {

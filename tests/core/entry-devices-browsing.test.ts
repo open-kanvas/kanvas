@@ -34,20 +34,17 @@ describe('live entry and registered-device authority', () => {
         success(await a.request('GET', '/api/start'));
         expect((await h.runtime.store.list('display'))).toEqual(snapshot);
     });
-    it('keeps console paths, email links and deep links on the canonical origin', async () => {
+    it('keeps root email links on the canonical origin without console aliases', async () => {
         const mail: {
             link: string;
         }[] = [];
         h = await startHarness({ signinMailer: async (_email, link) => { mail.push({ link }); } });
-        const browser = h.browser(), redirect = await browser.raw('/admin?session=retained');
-        expect(redirect.status).toBe(302);
-        expect(redirect.headers.get('location')).toBe('/console?session=retained');
-        expect((await browser.raw('/console?session=retained')).status).toBe(200);
-        success(await browser.request('POST', '/api/auth/email/request', { email: 'admin-fixture@example.com', returnTo: '/console?account=sessions' }));
+        const browser = h.browser();
+        success(await browser.request('POST', '/api/auth/email/request', { email: 'admin-fixture@example.com', returnTo: '/' }));
         expect(mail).toHaveLength(1);
         expect(new URL(mail[0].link).origin).toBe('http://127.0.0.1');
         const token = new URL(mail[0].link).hash.slice('#email-signin='.length), result = await browser.request<any>('POST', '/api/auth/email/consume', { token, confirm: true, acceptedLegalVersion: '2026-10-14' });
-        expect(success(result).returnTo).toBe('/console?account=sessions');
+        expect(success(result).returnTo).toBe('/');
         expect(result.headers.getSetCookie().every(cookie => !/(?:^|;)\s*domain=/i.test(cookie))).toBe(true);
         expect((await h.runtime.store.list('oauth-grant'))).toHaveLength(0);
     });

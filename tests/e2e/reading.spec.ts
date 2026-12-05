@@ -24,7 +24,6 @@ import type { Browser } from '@playwright/test';
 import type { DisplayRecord } from '../../src/shared/types';
 import { advancedChartExamples } from '../../src/shared/advanced-chart-examples';
 import { samples } from '../../src/shared/template-examples';
-import { tab } from './support';
 
 test.describe("reading coverage 1", () => {
     async function setup(page: Page, info: TestInfo, baseURL: string) {

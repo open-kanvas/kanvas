@@ -17,7 +17,6 @@ import { publishPrepared } from './support';
 import { register } from './support';
 import { sessionApi } from './support';
 import { sessionDetail } from './support';
-import { tab } from './support';
 import { test } from './support';
 import { viewerPath } from './support';
 import { waitForDisplay } from './support';

@@ -27,7 +27,6 @@ import { TEMPLATE_IDS } from '../../src/shared/types';
 import type { AssetRecord } from '../../src/shared/types';
 import { showViewHeading } from '../../src/shared/display-guidance';
 import type { ReportPage } from '../../src/shared/reports';
-import { tab } from './support';
 import { operationRequest } from '../mcp/requests.js';
 import { Client } from '@modelcontextprotocol/client';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client';

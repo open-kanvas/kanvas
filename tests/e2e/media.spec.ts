@@ -30,7 +30,6 @@ import { SIGN_TYPES } from '../../src/shared/venue';
 import { Client as LegacyClient } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport as LegacyTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Browser } from '@playwright/test';
-import { tab } from './support';
 import { advancedChartExamples } from '../../src/shared/advanced-chart-examples';
 
 test.describe("media coverage 1", () => {
@@ -90,11 +89,9 @@ async function setup(page:Page,baseURL:string){
  return {sessionId,display,viewer,client,call,update,current,show};
 }
 async function photo(v:Page,info:TestInfo,name:string){await v.locator('.viewer-candidate .render-surface').first().screenshot({path:info.outputPath(name+'.png'),animations:'disabled'});expect(await v.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);}
-test('user media upload and private template publish/update work through browser and real MCP',async({page,baseURL},info)=>{
+test('reusable media and private template publish/update work through browser and real MCP',async({page,baseURL},info)=>{
  const a=await setup(page,baseURL!);try{
- await page.goto('/admin?account');await page.getByRole('button',{name:'Media library',exact:true}).click();
- const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6Ot8AAAAASUVORK5CYII=','base64');
- await page.getByLabel('Tags (comma-separated)').fill('lunch, special');await page.getByLabel('Add images',{exact:true}).setInputFiles({name:'Lunch photo.png',mimeType:'image/png',buffer:png});await expect(page.getByRole('status')).toContainText('Uploaded');await page.screenshot({path:info.outputPath('media-library.png'),animations:'disabled'});
+ const asset=await a.call('kanvas.asset.import',{sessionId:a.sessionId,name:'Lunch photo.png',mimeType:'image/png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6Ot8AAAAASUVORK5CYII='});await a.call('kanvas.media.copy.from.asset',{sessionId:a.sessionId,assetId:asset.id,tags:['lunch','special']});
  const media=await a.call('kanvas.media.list',{query:'lunch'});expect(media.media).toHaveLength(1);
  await a.show('todays-special',{item:{image:media.media[0].url}});await expect(a.viewer.locator('.hero-image')).toBeVisible();expect(await a.viewer.locator('.hero-image').evaluate((x:HTMLImageElement)=>x.naturalWidth)).toBe(1);
  const t=await a.call('kanvas.account.templates.create',{name:'My weekly team list',schema:{type:'object',properties:{title:{type:'string'},items:{type:'array',items:{type:'object',properties:{name:{type:'string'}},required:['name']}}},required:['title','items']},html:'<main><h1>{{title}}</h1><ul>{{#each items}}<li>{{name}}</li>{{/each}}</ul></main>',css:'main{padding:30px}h1{font-size:48px}li{font-size:28px;line-height:2}'});
@@ -136,7 +133,7 @@ test('reusable imported media paints in image renderer; failures surface to MCP'
  const asset=await a.call('kanvas.asset.import',{sessionId:a.sessionId,name:'Reusable.png',mimeType:'image/png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6Ot8AAAAASUVORK5CYII='});
  const media=await a.call('kanvas.media.copy.from.asset',{sessionId:a.sessionId,assetId:asset.id,tags:['reuse']});expect((await a.call('kanvas.media.list',{query:'Reusable'})).media).toHaveLength(1);
  for(const url of [asset.url,media.url]){await a.show('image',{images:[{url,alt:'Uploaded image'}]});await expect.poll(()=>a.viewer.locator('.image-frame img').evaluate((el:HTMLImageElement)=>el.naturalWidth)).toBe(1);}
- await page.goto('/admin?account=media');await expect(page.getByRole('heading',{name:'Your media library'})).toBeVisible();await photo(a.viewer,info,'image-library');
+ await photo(a.viewer,info,'image-library');
  diagnostics.allowHttp(a.viewer,asset.url,404);
  await a.viewer.route('**'+asset.url,route=>route.fulfill({status:404,body:'Missing'}));
  // Failure must be inspected without waiting for successful delivery acknowledgement.

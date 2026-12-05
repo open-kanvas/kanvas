@@ -58,7 +58,7 @@ test.describe("settings coverage 1", () => {
             await expect(pc.getByRole('button', { name: /Evening acceptance/ })).toBeVisible();
             const pcHome = new URL(pc.url()).pathname.split('/').at(-1)!;
             const tv = await tvContext.newPage();
-            await login(tv, a.account, '/admin');
+            await login(tv, a.account, '/');
             await tv.goto('/start');
             await expect(tv.getByRole('region', { name: 'Your sessions' })).toBeVisible();
             const tvHome = new URL(tv.url()).pathname.split('/').at(-1)!;

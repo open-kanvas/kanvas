@@ -51,8 +51,8 @@ async function agentApi(baseURL: string, secret: string, path: string, method = 
 for (const target of ['tab', 'window'] as const) {
   test('owned full-account link: trusted ' + target + ', isolation, honest receipt and duplicate suppression', async ({ page, context }, info) => {
     await register(page);
-    const sibling = await context.newPage(), siblingTarget = await receiver(sibling, '/admin');
-    const selected = await receiver(page, '/admin');
+    const sibling = await context.newPage(), siblingTarget = await receiver(sibling, '/');
+    const selected = await receiver(page, '/');
     expect(selected.id).toBe(siblingTarget.id);
     expect(selected.window.id).not.toBe(siblingTarget.window.id);
     const originalUrl = page.url(), siblingUrl = sibling.url();
@@ -108,7 +108,7 @@ for (const target of ['tab', 'window'] as const) {
 test('owned link denies wrong owner, session key, changed duplicate and expired fallback click', async ({ page, browser, baseURL, diagnostics }, info) => {
   await register(page);
   const sessionId = await createSession(page, 'Link capability boundaries');
-  const selected = await receiver(page, '/admin?session=' + sessionId);
+  const selected = await receiver(page, '/');
   const input = { deviceId: selected.id, windowId: selected.window.id, url: 'https://link-acceptance.invalid/denied', requestId: randomUUID() };
   const peer = await isolatedContext(browser, info, baseURL!);
   try {
@@ -225,7 +225,7 @@ test('session key expiry denies HTTP read and publication', async ({ page, baseU
 });
 
 test('native anchor works with popup helper denied and superseding overview clears fallback',async({page,context})=>{
- await register(page);const selected=await receiver(page,'/admin');await denyAutomaticPopup(page);
+ await register(page);const selected=await receiver(page,'/');await denyAutomaticPopup(page);
  const destination='https://link-native.invalid/'+randomUUID();await context.route('https://link-native.invalid/**',r=>r.fulfill({contentType:'text/html',body:'<h1>Native fallback</h1>'}));
  const input={deviceId:selected.id,windowId:selected.window.id,url:destination,requestId:randomUUID()};
  await business(page,'/api/link/open','POST',input);const anchor=page.locator('[data-kanvas-link] a');await expect(anchor).toBeVisible();

@@ -19,11 +19,11 @@ test('root has safe nested previews and the same live tab can return from a disp
  await page.screenshot({path:`${test.info().outputPath("screenshots")}/${test.info().project.name}-overview-table.png`});
  await publishPrepared(page,s,[d.id],{version:1,template:'flowchart',title:'Live diagram preview',data:{nodes:[{id:'one',label:'Begin',shape:'terminal'},{id:'two',label:'Decide',shape:'decision'}],edges:[{from:'one',to:'two'}]}});await page.reload();await expect(page.locator('.overview-diagram')).toContainText('Begin');await expect(page.locator('.overview-diagram .decision')).toHaveText('Decide');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);await page.screenshot({path:`${test.info().outputPath("screenshots")}/${test.info().project.name}-overview.png`});
- await page.goto('/console');await expect(page.locator('.workspace')).toBeVisible();
+ await page.goto('/');await expect(page.locator('main.account-overview')).toBeVisible();
 });
 test('empty overview is agent-first and never loads executable preview content',async({page})=>{
  await register(page);await page.goto('/');await expect(page.getByRole('heading',{name:'Give your conversation a canvas.'})).toBeVisible();await expect(page.getByRole('link',{name:'Connect your agent'})).toBeVisible();
- await page.goto('/console');await expect(page.locator('.workspace')).toBeVisible();
+ await page.goto('/');await expect(page.locator('main.account-overview')).toBeVisible();
  const s=await createSession(page,'Untrusted title'),d=await createDisplay(page,s,'Safe display');await publishPrepared(page,s,[d.id],{version:1,template:'fact',title:'<img src=x onerror=alert(1)>',data:{text:'<script>bad()</script>'}});
  await page.goto('/');await expect(page.locator('.overview-preview').getByText('<img src=x onerror=alert(1)>',{exact:true})).toBeVisible();await expect(page.locator('.overview-preview img,.overview-preview script,.overview-preview iframe')).toHaveCount(0);
 });

@@ -7,7 +7,7 @@ import {StreamableHTTPClientTransport as LegacyTransport} from '@modelcontextpro
 import type {Page,TestInfo,Browser} from '@playwright/test';
 import type {ViewSpec,DisplayRecord} from '../../src/shared/types';
 import {samples} from '../../src/shared/template-examples';
-import {test,expect,register,createSession,createDisplay,openViewer,publishPrepared,waitForDisplay,sessionApi,sessionDetail,tab} from './support';
+import {test,expect,register,createSession,createDisplay,openViewer,publishPrepared,waitForDisplay,sessionApi,sessionDetail} from './support';
 
 async function setup(page: Page, info: TestInfo, baseURL: string) {
     await register(page);

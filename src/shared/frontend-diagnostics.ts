@@ -16,5 +16,5 @@ export type DiagnosticEvent=z.infer<typeof diagnosticEventSchema>;
 /** Deliberately classify, never retain a URL, filename, query, fragment or error text. */
 export function diagnosticRoute(path:string):'start'|'view'|'console'|'auth'|'other'{
  const clean=path.split(/[?#]/,1)[0];
- return clean==='/start'||clean==='/'?'start':clean.startsWith('/view/')?'view':clean.startsWith('/console')?'console':clean.startsWith('/api/auth/')?'auth':'other';
+ return clean==='/start'||clean==='/'?'start':clean.startsWith('/view/')?'view':clean.startsWith('/api/auth/')?'auth':'other';
 }

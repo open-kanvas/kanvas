@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import type { AssetRecord, DatasetRecord, DisplayRecord, UpdateRecord, ViewSpec } from '../../src/shared/types';
-import { createDisplay, createSession, expect, openViewer, publishPrepared, register, sessionApi, sessionDetail, tab, test, waitForDisplay } from './support';
+import { createDisplay, createSession, expect, openViewer, publishPrepared, register, sessionApi, sessionDetail, test, waitForDisplay } from './support';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
 const board = (text?: string): ViewSpec => ({ version: 1, template: 'whiteboard', data: { elements: text ? [{ id: 'shared-note', type: 'text', x: 300, y: 170, text, color: '#b9ed87', width: 280, height: 70 }] : [] } });
@@ -11,7 +11,7 @@ async function workspace(page: Page, name: string) {
   const sessionId = await createSession(page, name);
   const display = await createDisplay(page, sessionId, 'Integrity display');
   // Keep the workspace away from visual previews; the viewer is the surface under test.
-  await tab(page, 'Library');
+
   return { sessionId, display };
 }
 
@@ -99,50 +99,6 @@ test('a failed local save is not silently rebased or retried after a newer share
   await twoFrames(viewer);
   expect(attempts).toEqual([shared.revision, shared.revision]);
   expect((await sessionDetail(page, sessionId)).displays.find(d => d.id === display.id)!.view!.data).toEqual(remote.data!.view!.data);
-});
-
-test('JSON import and on-demand inspect/export preserve exact decimal and integer lexemes', async ({ page }) => {
-  const { sessionId } = await workspace(page, 'Lossless browser import');
-  const exactDecimal = '0.12345678901234567890123456789', exactInteger = '9007199254740993123456789';
-  const json = `{"rows":[{"label":"Exact source","decimal":${exactDecimal},"integer":${exactInteger}}],"source":{"title":"Original source record"}}`;
-  await page.getByRole('button', { name: 'Import data', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Dataset name', { exact: true }).fill('Unrounded source');
-  await dialog.getByLabel('Or paste CSV / JSON', { exact: true }).fill(json);
-  const importedRequest = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === `/api/sessions/${sessionId}/datasets`);
-  await dialog.getByRole('button', { name: 'Import dataset', exact: true }).click();
-  const payload = (await importedRequest).postDataJSON();
-  expect(payload.json).toBe(json); expect(payload.rows).toBeUndefined();
-  await expect(dialog).toBeHidden();
-  const summary = (await sessionDetail(page, sessionId)).datasets.find(d => d.name === 'Unrounded source')!;
-  expect(summary).toBeDefined(); expect(summary).not.toHaveProperty('rows');
-  expect(summary.source?.title).toBe('Original source record');
-  const readPath = `/api/sessions/${sessionId}/datasets/${summary.id}`;
-  const read = page.waitForResponse(response => new URL(response.url()).pathname === readPath && response.request().method() === 'GET');
-  await page.getByRole('button', { name: 'Inspect Unrounded source', exact: true }).click();
-  expect((await read).status()).toBe(200);
-  await expect(dialog).toContainText(exactDecimal); await expect(dialog).toContainText(exactInteger);
-  await dialog.getByRole('button', { name: 'Close dialog', exact: true }).click();
-  const exportedRead = page.waitForResponse(response => new URL(response.url()).pathname === readPath && response.request().method() === 'GET');
-  const downloaded = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export Unrounded source', exact: true }).click();
-  expect((await exportedRead).status()).toBe(200);
-  const stream = await (await downloaded).createReadStream(); expect(stream).not.toBeNull();
-  const chunks: Buffer[] = []; for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
-  const exportedJson = Buffer.concat(chunks).toString('utf8');
-  const exported = JSON.parse(exportedJson) as Pick<DatasetRecord, 'rows' | 'source'>;
-  expect(exported.rows[0]).toEqual({ label: 'Exact source', decimal: exactDecimal, integer: exactInteger });
-  expect(exported.source?.title).toBe('Original source record');
-  await page.getByRole('button', { name: 'Import data', exact: true }).click();
-  await dialog.getByLabel('Dataset name', { exact: true }).fill('Reimported source');
-  await dialog.locator('input[type="file"]').setInputFiles({ name: 'export.json', mimeType: 'application/json', buffer: Buffer.from(exportedJson) });
-  await dialog.getByRole('button', { name: 'Import dataset', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  const restoredSummary = (await sessionDetail(page, sessionId)).datasets.find(d => d.name === 'Reimported source')!;
-  const restored = await sessionApi<DatasetRecord>(page, `/api/sessions/${sessionId}/datasets/${restoredSummary.id}`);
-  expect(restored.status).toBe(200);
-  expect(restored.data?.rows).toEqual(exported.rows);
-  expect(restored.data?.source).toEqual(exported.source);
 });
 
 async function videoFixture(page: Page): Promise<Buffer> {

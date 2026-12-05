@@ -1,13 +1,13 @@
 import { operationRequest } from '../mcp/requests.js';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import type { AssetRecord, DisplayRecord } from '../../src/shared/types';
-import { createDisplay, createSession, expect, openViewer, publishPrepared, register, sessionApi, sessionDetail, tab, test, waitForDisplay } from './support';
+import { createDisplay, createSession, expect, openViewer, publishPrepared, register, sessionApi, sessionDetail, test, waitForDisplay } from './support';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
 
 test('a failed video replacement retains the actual previously painted DOM and history restores it', async ({ page, diagnostics }) => {
   await register(page); const sessionId = await createSession(page, 'Retain what was painted'), display = await createDisplay(page, sessionId, 'Persistent picture');
-  await tab(page, 'Library');
+
   const viewer = await openViewer(page, sessionId, display.id), goodUrl = 'https://example.com/retained-picture.png', badUrl = 'https://example.com/failed-replacement.mp4';
   let goodRequests = 0;
   await viewer.route(goodUrl, route => { goodRequests++; return route.fulfill({contentType: 'image/png', body: PNG}); });
@@ -47,7 +47,7 @@ test('MCP visual readback returns real renderer pixels without impersonating phy
     test.setTimeout(180000);
     await register(page);
     const sessionId = await createSession(page, 'Visual inspection scope'), display = await createDisplay(page, sessionId, 'Only this display');
-    await tab(page, 'Library');
+
     await publishPrepared(page, sessionId, [display.id], { version: 1, template: 'code', title: 'Exact code capture', data: { kind: 'code', language: 'typescript', code: 'const exact = "9007199254740993.123456789";\n' } });
     const before = (await sessionDetail(page, sessionId)).displays.find(item => item.id === display.id)!;
     expect(before.online).toBe(false);
@@ -147,7 +147,7 @@ test('MCP visual readback returns real renderer pixels without impersonating phy
 
 test('a cleared display and revoked viewer never resurrect retained visual content', async ({ page, diagnostics }) => {
   await register(page); const sessionId = await createSession(page, 'Clear fallback content'), display = await createDisplay(page, sessionId, 'Clear target');
-  await tab(page, 'Library'); const viewer = await openViewer(page, sessionId, display.id);
+   const viewer = await openViewer(page, sessionId, display.id);
   await publishPrepared(page, sessionId, [display.id], {version: 1, template: 'fact', data: {text: 'Private content must disappear on clear'}});
   await waitForDisplay(page, sessionId, display.id, d => d.appliedRevision === d.revision && d.revision > 0);
   const cleared = await sessionApi(page, `/api/sessions/${sessionId}/clear`, 'POST', {displayIds: [display.id], requestId: crypto.randomUUID()}); expect(cleared.status).toBe(200);

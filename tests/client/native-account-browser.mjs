@@ -21,7 +21,7 @@ async function fixture({native=true,restricted=false,signedOut=false,shares=fals
   const r=route.request(),path=new URL(r.url()).pathname;requests.push({path,body:r.postData()?r.postDataJSON():null,headers:r.headers()});let data={};
   if(path==='/api/auth/me'){if(signedOut)return route.fulfill({status:401,json:{error:{message:'Signed out'}}});data={user:{id:'owner',username:'owner',displayName:'Owner'},browserSessionId:'browser-one',csrfToken:'fixture-csrf',...(restricted?{viewOnly:true,sessionId:'session-one'}:{})};}
   else if(path.includes('privacy'))data={locked:false};
-  else if(path==='/api/start')data={theme:'light',consoleUrl:'/console',total:1,sessions:[session]};
+  else if(path==='/api/start')data={theme:'light',total:1,sessions:[session]};
   else if(path==='/api/devices/register')data={id:'device-one',name:'Kanvas Android',window:{id:'window-one',name:'Kanvas window',version:1}};
   else if(path==='/api/native/enroll')data={deviceId:'bound-grant'};
   else if(path==='/api/sessions')data=[{id:session.id,name:session.name}];

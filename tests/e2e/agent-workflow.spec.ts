@@ -1,10 +1,11 @@
+import {ownerAccess} from './support';
 
 import { operationRequest } from '../mcp/requests.js';
 import { DISCOVERY_TOOL_NAMES, operationEntries, operationId } from '../../src/server/mcp/operations.js';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import type { DisplayRecord, InteractionRecord, SessionRecord, UpdateRecord } from '../../src/shared/types';
 import type { ReportPage, ReportRecord } from '../../src/shared/reports';
-import { createDisplay, createSession, expect, isolatedContext, register, sessionApi, tab, test, waitForDisplay } from './support';
+import { createDisplay, createSession, expect, isolatedContext, register, sessionApi, test, waitForDisplay } from './support';
 test('core-tool workflow preserves exact content, actual painting, viewer input and separate product reports', async ({ page, baseURL }) => {
     await register(page);
     const issued = await sessionApi<{
@@ -173,12 +174,6 @@ test('an agent can repair pairing and feedback inputs while the intended browser
         const report = await call<ReportRecord>("kanvas_operate", "kanvas.error.report", { ...reportArgs, steps });
         expect(report.steps).toEqual([steps]);
         expect((await call<ReportRecord>("kanvas_operate", "kanvas.error.report", { ...reportArgs, steps })).id).toBe(report.id);
-        await tab(page, 'Activity');
-        await page.getByRole('button', { name: 'Reports', exact: true }).click();
-        const visible = page.getByRole('article', { name: `Report: ${reportArgs.title}`, exact: true });
-        await expect(visible).toBeVisible();
-        await expect(visible.locator('ol > li')).toHaveCount(1);
-        expect(await visible.locator('ol > li').textContent()).toBe(steps);
         expect((await call<ReportPage>("kanvas_operate", "kanvas.reports.read", { sessionId })).reports).toHaveLength(1);
     }
     finally {
@@ -270,9 +265,8 @@ test('JSON-encoded tool arguments still require consent and produce an acknowled
         const stored = (await call<ReportPage>("kanvas_operate", "kanvas.reports.read", { sessionId })).reports;
         expect(stored).toHaveLength(1);
         expect(stored[0].steps).toEqual([steps]);
-        await tab(page, 'People & access');
         diagnostics.allowHttp(guest, `/api/sessions/${sessionId}`, 401);
-        await page.getByRole('button', { name: 'Revoke access', exact: true }).click();
+        expect(await ownerAccess(page,'/api/pairings/'+pair.id,'DELETE')).toBe(200);
         await expect(guest.locator('.viewer-shell')).toHaveCount(0);
         await expect(guest.getByText(amended, { exact: true })).toHaveCount(0);
     }

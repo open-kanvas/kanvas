@@ -26,7 +26,6 @@ import { StreamableHTTPClientTransport as LegacyTransport } from '@modelcontextp
 import type { TestInfo } from '@playwright/test';
 import type { Browser } from '@playwright/test';
 import type { DisplayRecord } from '../../src/shared/types';
-import { tab } from './support';
 import { advancedChartExamples } from '../../src/shared/advanced-chart-examples';
 
 test.describe("account coverage 1", () => {
@@ -132,19 +131,7 @@ test.describe("account coverage 3", () => {
             const sessionless = await a.call("kanvas_operate", "kanvas.feedback.submit", { requestId: randomUUID(), title: 'Account observation', description: 'General observation without a session target.', client: 'other' });
             expect(sessionless.sessionId).toBeUndefined();
             expect(sessionless.authorId).toBe(me.data!.user.id);
-            await tab(page, 'Activity');
-            await page.getByRole('button', { name: 'Reports', exact: true }).click();
-            await page.getByRole('button', { name: 'Write a report', exact: true }).click();
-            await page.getByLabel('Related display', { exact: true }).selectOption(a.d.id);
-            await page.getByLabel('Report title', { exact: true }).fill('Contextual observation');
-            await page.getByLabel('What happened or could be better?').fill('An authored report with optional display context.');
-            await page.getByRole('button', { name: 'Submit report', exact: true }).click();
-            await expect(page.locator('.reports-panel').getByRole('status')).toContainText('Report saved');
-            await expect(page.getByRole('article', { name: 'Report: Contextual observation', exact: true })).toBeVisible();
-            await expect(page.getByRole('article', { name: 'Report: Account observation', exact: true })).toHaveCount(0);
-            await page.getByLabel('Report list', { exact: true }).selectOption('account');
-            await expect(page.getByRole('article', { name: 'Report: Account observation', exact: true })).toBeVisible();
-            await expect(page.getByRole('article', { name: 'Report: Contextual observation', exact: true })).toBeVisible();
+            await a.call("kanvas_operate", "kanvas.feedback.submit", {sessionId:a.s,displayId:a.d.id,requestId:randomUUID(),title:'Contextual observation',description:'An authored report with optional display context.',client:'other'});
             const records = await a.call("kanvas_operate", "kanvas.reports.read", {});
             const own = records.reports.filter((r: any) => ['Account observation', 'Contextual observation'].includes(r.title));
             expect(own).toHaveLength(2);

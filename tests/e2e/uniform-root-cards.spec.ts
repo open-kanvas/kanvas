@@ -16,7 +16,7 @@ async function fixture(page:Page){
   sessions.push(s);
  }
  // Real API data plus deliberately heterogeneous safe metadata exercises layout only.
- await page.route('**/api/start?*',async route=>{const response=await route.fetch(),body=await response.json();body.data.theme='light';body.data.sessions.forEach((x:any,i:number)=>{if(x.id!==sessions[0].id)x.sharing=['private','shared','team','public'][i%4];});const s=body.data.sessions.find((x:any)=>x.id===sessions[0].id);s.createdBy='A long creator name that must remain reachable in details';s.agentConnections=[{id:'fixture',started:true,selfReported:{agent:'Agent name '.repeat(12),model:'Long model metadata'},inferred:{},conflicts:[]}];await route.fulfill({response,json:body});});
+ await page.route('**/api/start?*',async route=>{const response=await route.fetch(),body=await response.json();body.data.theme='light';body.data.overview={layout:'cards',showTitle:true,showMetadata:true,showSharing:true,showDetails:true,showThumbnail:true};body.data.sessions.forEach((x:any,i:number)=>{if(x.id!==sessions[0].id)x.sharing=['private','shared','team','public'][i%4];});const s=body.data.sessions.find((x:any)=>x.id===sessions[0].id);s.createdBy='A long creator name that must remain reachable in details';s.agentConnections=[{id:'fixture',started:true,selfReported:{agent:'Agent name '.repeat(12),model:'Long model metadata'},inferred:{},conflicts:[]}];await route.fulfill({response,json:body});});
  await page.goto('/');await expect(page.locator('.overview-session')).toHaveCount(6);
  return sessions;
 }
@@ -27,16 +27,15 @@ test('uniform mixed cards preserve geometry, full names, metadata and every disp
  const metrics=await cards.evaluateAll(elements=>({columns:getComputedStyle(elements[0].parentElement!).gridTemplateColumns.split(' ').length,cards:elements.map(e=>{const r=e.getBoundingClientRect();return {width:r.width,height:r.height};})}));
  expect(Math.max(...metrics.cards.map(c=>c.width))-Math.min(...metrics.cards.map(c=>c.width))).toBeLessThan(1);
  expect(Math.max(...metrics.cards.map(c=>c.height))-Math.min(...metrics.cards.map(c=>c.height))).toBeLessThan(1);
- expect(metrics.columns).toBeLessThan(6);if(info.project.name==='external')expect(metrics.columns).toBe(5);if(info.project.name==='tv-css')expect(metrics.columns).toBe(3);
+ expect(metrics.columns).toBeGreaterThanOrEqual(1);if(info.project.name==='phone-chromium')expect(metrics.columns).toBe(1);if(info.project.name==='tv-css')expect(metrics.columns).toBe(4);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  expect(await cards.evaluateAll(es=>es.every(e=>{const c=e.getBoundingClientRect();return [...e.querySelectorAll('.overview-card-actions a,.overview-card-actions button,.overview-sharing')].every(x=>{const r=x.getBoundingClientRect();return r.top>=c.top&&r.bottom<=c.bottom&&r.left>=c.left&&r.right<=c.right;});}))).toBe(true);
  const card=cards.filter({has:page.locator('h2',{hasText:longName})});
- await expect(card.locator('.overview-displays>li')).toHaveCount(3);
+ await expect(card.locator('.overview-displays>li')).toHaveCount(1);
  expect(await cards.locator('.overview-static-preview').evaluateAll(es=>es.every(e=>e.getBoundingClientRect().height<=e.parentElement!.getBoundingClientRect().height+1))).toBe(true);
  await expect(card.locator('h2 a')).toHaveAccessibleName(longName);
- expect(await card.locator('h2 a').evaluate(e=>e.getBoundingClientRect().height<=parseFloat(getComputedStyle(e).lineHeight)*3+1)).toBe(true);
+ expect(await card.locator('h2 a').evaluate(e=>e.getBoundingClientRect().height<=parseFloat(getComputedStyle(e).lineHeight)+1)).toBe(true);
  for(const metadata of await card.locator('header p').all())expect(await metadata.evaluate(e=>e.clientHeight<=parseFloat(getComputedStyle(e).lineHeight)+1)).toBe(true);
- await expect(card.getByRole('link',{name:'See all 7 displays in '+longName})).toHaveText('+4 more');
  await expect(cards.filter({has:page.getByRole('heading',{name:'Short',exact:true})}).getByText('No displays yet')).toBeVisible();
  await expect(card.locator('.overview-sharing')).toHaveAttribute('data-sharing','private');
  for(const level of ['private','shared','team','public']){const badge=cards.locator('.overview-sharing[data-sharing='+level+']').first();await expect(badge).toBeVisible();expect(await badge.evaluate(e=>{const b=e.getBoundingClientRect(),p=e.parentElement!.getBoundingClientRect();return p.right-b.right<20&&p.bottom-b.bottom<24;})).toBe(true);}

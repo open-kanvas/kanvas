@@ -271,8 +271,8 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                             return decorate({ content: [{ type: 'text' as const, text: JSON.stringify(result) }], structuredContent: result });
                         }
                         const principal = current().principal;
-                        const [privateTemplates, serviceAdmin, overviewContext] = await Promise.all([service.customTemplateCatalog?.(principal), service.discoveryIsAdmin?.(principal), undefined]);
-                        const result = discoveryResult('kanvas_discover', raw, {principal, signal: extra.mcpReq.signal, privateTemplates, serviceAdmin, overviewContext});
+                        const [privateTemplates, serviceAdmin] = await Promise.all([raw.catalog === 'templates' ? service.customTemplateCatalog?.(principal) : undefined, service.discoveryIsAdmin?.(principal)]);
+                        const result = discoveryResult('kanvas_discover', raw, {principal, signal: extra.mcpReq.signal, privateTemplates, serviceAdmin});
                         return raw.action === 'overview' ? result : decorate(result);
                     }
                     catch (error) {

@@ -54,8 +54,14 @@ describe('archive-first permanent removal',()=>{
   h=await startHarness();const owner=await h.account(),p={userId:owner.user!.id},s=await owner.session(),archive=h.runtime.service.archive,input={resource:'session',sessionId:s.id};
   await archive.create(p,input);
   const results=await Promise.allSettled([archive.restore(p,input),archive.delete(p,input)]);
-  expect(results[0].status).toBe('fulfilled');expect(results[1]).toMatchObject({status:'rejected',reason:{code:'ARCHIVE_FIRST'}});
-  expect(await h.runtime.store.get('session',s.id,true)).not.toHaveProperty('archivedAt');
+  // PostgreSQL lock acquisition order is not Promise invocation order. Both serial outcomes are safe.
+  expect(results.filter(r=>r.status==='fulfilled')).toHaveLength(1);
+  if(results[0].status==='fulfilled'){
+   expect(results[1]).toMatchObject({status:'rejected',reason:{code:'ARCHIVE_FIRST'}});
+   expect(await h.runtime.store.get('session',s.id,true)).not.toHaveProperty('archivedAt');
+  }else{
+   expect(results[1].status).toBe('fulfilled');expect(await h.runtime.store.get('session',s.id,true)).toBeUndefined();
+  }
  });
  it('rolls back all removals when a batch deletion fails mid-transaction',async()=>{
   h=await startHarness();const owner=await h.account(),p={userId:owner.user!.id},s=await owner.session(),d=await owner.display(s.id),archive=h.runtime.service.archive;

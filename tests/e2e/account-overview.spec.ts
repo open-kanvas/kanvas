@@ -64,7 +64,9 @@ test('compact root cards paginate 51 sessions, preserve extra display links and 
  await page.getByRole('button',{name:'Previous',exact:true}).click();await expect(page.locator('.overview-session')).toHaveCount(50);
  await page.clock.install();await page.reload();await expect(page.locator('.overview-session')).toHaveCount(50);
  await publishPrepared(page,s,[d.id],{version:1,template:'fact',title:'Refreshed without footer',data:{text:'New current content'}});
+ const detail=(await sessionApi<any>(page,'/api/sessions/'+s)).data;expect((await sessionApi(page,'/api/sessions/'+s+'/rename','POST',{name:'Automatically refreshed overview',expectedRevision:detail.session.configRevision})).status).toBe(200);
  const refresh=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/start');
  await page.clock.fastForward(30001);await refresh;
+ await expect(page.getByRole('heading',{name:'Automatically refreshed overview',exact:true})).toBeVisible();
  await expect(page.locator('.overview-miniature').filter({hasText:'A current visual'})).toBeVisible();await expect(page.locator('.overview-miniature').filter({hasText:'New current content'})).toHaveCount(0);
 });

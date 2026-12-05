@@ -29,7 +29,7 @@ export const KANVAS_INSTRUCTIONS = [
 
 /** A bounded push-layer hint; does not alter the operation's data or embed live settings. */
 export function orientationFor(tool: string): Record<string, unknown> | undefined {
-    if (!["kanvas.sessions.list", "kanvas.session.create", "kanvas.session.overview", "kanvas.display.register", "kanvas.display.current", "kanvas.session.state", "kanvas.template.get", "kanvas.address.get"].includes(tool))
+    if (!["kanvas.sessions.list", "kanvas.session.create", "kanvas.session.overview", "kanvas.display.register", "kanvas.display.current", "kanvas.session.state", "kanvas.template.get", "kanvas.address.get", "kanvas.publish"].includes(tool))
         return;
     return {
         guide: { tool: "kanvas.guide", topic: 'getting-started' },

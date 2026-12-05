@@ -1,3 +1,4 @@
+import {operationTable as auditedOperations} from '../../src/server/mcp/operations.js';
 import {Client,StreamableHTTPClientTransport} from '@modelcontextprotocol/client';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {startHarness,success,type Harness,type Browser} from './harness';
@@ -117,11 +118,11 @@ describe('Explicit remote browser logout and native invitation email',()=>{
   const token=await h.runtime.auth.issueToken(p.userId!,'MCP invitation test'),client=new Client({name:'auth-invites-test',version:'1'});
   try{
    await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',h.baseUrl),{requestInit:{headers:{Authorization:`Bearer ${token.value}`}}}));
-   expect((await client.listTools()).tools.map(t=>t.name).sort()).toEqual(['kanvas_operate','kanvas_discover']);
+   expect((await client.listTools()).tools.map(t=>t.name).sort()).toEqual(['kanvas_delete','kanvas_discover','kanvas_operate','kanvas_share']);
    for(const id of ['kanvas.browser.auth.list','kanvas.browser.auth.revoke','kanvas.invite.send']){
     const result=await client.callTool({name:'kanvas_discover',arguments:{catalog:'operations',action:'get',id}});expect(result.isError).not.toBe(true);expect(JSON.stringify(result)).toContain(id);
    }
-   const call=async(operationId:string,args:Record<string,unknown>)=>{const result=await client.callTool({name:'kanvas_operate',arguments:{operationId,arguments:args}});expect(result.isError,JSON.stringify(result.structuredContent)).not.toBe(true);return (result.structuredContent as {data:any}).data;};
+   const call=async(operationId:string,args:Record<string,unknown>)=>{const result=await client.callTool({name: auditedOperations().get(operationId)?.tool ?? 'kanvas_operate', arguments: { operationId,arguments:args}});expect(result.isError,JSON.stringify(result.structuredContent)).not.toBe(true);return (result.structuredContent as {data:any}).data;};
    const i=await call('kanvas.invite.create',{requestId:'mcp-invite'});
    await call('kanvas.invite.send',{invitationId:i.id,email:'mcp@example.com',confirm:true,requestId:'mcp-send'});
    await vi.waitFor(()=>expect(send).toHaveBeenCalledTimes(1));

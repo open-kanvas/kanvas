@@ -32,8 +32,8 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
         expect(modernTools.tools.map(tool => tool.name)).toEqual(DISCOVERY_TOOL_NAMES);
         for (const list of [modernTools.tools, legacyTools.tools]) {
             for (const tool of list)
-                expect(tool.annotations?.readOnlyHint).toBe(tool.name !== 'kanvas_operate');
-            expect(list.find(tool => tool.name === 'kanvas_operate')?.annotations?.destructiveHint).toBe(true);
+                expect(tool.annotations?.readOnlyHint).toBe(tool.name === 'kanvas_discover');
+            expect(list.find(tool => tool.name === 'kanvas_delete')?.annotations?.destructiveHint).toBe(true);
         }
         expect(modern.transport.protocolVersion).toBe('2026-07-28');
         expect(legacy.transport.sessionId).toBeTruthy();

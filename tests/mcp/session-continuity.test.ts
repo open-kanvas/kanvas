@@ -127,8 +127,7 @@ describe('guide, catalogue and result integration', () => {
         const owner = await app.account(), old = await owner.session('Kanvas Demo for Alex'), display = await owner.display(old.id);
         await owner.submit(old.id, [display.id], fact('Literal retained demo content.'));
         const oldSession = (await app.runtime.store.get('session', old.id)), oldDisplays = (await app.runtime.store.list('display', old.id)), beforeSessions = (await app.runtime.store.list<SessionRecord>('session'));
-        expect(beforeSessions).toHaveLength(2);
-        expect(beforeSessions.some(s => s.name === 'Home')).toBe(true);
+        expect(beforeSessions.map(s=>s.id)).toEqual([old.id]);
         const { client } = await connect(owner, profile);
         const listed = await client.listTools();
         expect(listed.tools).toHaveLength(4);

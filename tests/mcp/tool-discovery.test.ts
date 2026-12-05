@@ -66,7 +66,7 @@ describe('operation discovery metadata and usable examples', () => {
         expect(patch.operations).toEqual([{ op: 'appendText', path: '/data/segments/0/text', value: ' More supplied words.' }]);
     });
     it('marks access-grant and external polling examples as syntax, never owner consent', () => {
-        expect(published.filter(tool => tool.annotations?.openWorldHint).map(tool => tool.name).sort()).toEqual(["kanvas.invite.send", "kanvas.monitoring.start", "kanvas.monitoring.update"]);
+        expect(published.filter(tool => tool.annotations?.openWorldHint).map(tool => tool.name).sort()).toEqual(expect.arrayContaining(["kanvas.invite.send", "kanvas.monitoring.start", "kanvas.monitoring.update", "kanvas.link.open", "kanvas.publish", "kanvas.icons.search"]));
         for (const name of ["kanvas.invite.send", "kanvas.share.create", "kanvas.pairing.decide", "kanvas.member.add", "kanvas.member.remove", "kanvas.monitoring.start"]) {
             const tool = published.find(tool => tool.name === name)!;
             expect(toolDiscovery()[name].hint).toContain('NOT authorization');

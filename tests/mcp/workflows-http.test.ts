@@ -254,11 +254,11 @@ describe('workflows over both MCP protocols', () => {
             await main.body?.cancel();
             const token = new URL(mail[0].link).hash.slice('#email-signin='.length), inspect = success(await b.request<any>('POST', '/api/auth/email/inspect', { token }));
             expect(inspect.connection).toMatchObject({ requestId, clientName: 'Explicit test connector', scopes: ['read', 'publish'] });
-            success(await b.request<any>('POST', '/api/auth/email/consume', { token, confirm: true, acceptedLegalVersion: '2026-10-14' }));
-            const login = success(await b.request<any>('POST', '/api/auth/email/complete', {}));
-            b.csrf = login.csrfToken;
-            expect((await h.runtime.store.list('oauth-grant'))).toHaveLength(0);
-            const consent = success(await b.request<any>('POST', '/api/oauth/approve', { requestId, approve: true, accessMode: 'account' })), code = new URL(consent.redirectUri).searchParams.get('code')!;
+            const consent = success(await b.request<any>('POST', '/api/auth/email/consume', { token, confirm: true, acceptedLegalVersion: '2026-10-14' }));
+            expect(consent.approved).toBe(true);
+            expect((await b.request('POST', '/api/auth/email/complete', {})).status).toBe(410);
+            expect((await b.request('GET', '/api/auth/me')).status).toBe(401);
+            const code = new URL(consent.redirectUri).searchParams.get('code')!;
             const exchange = await b.raw('/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', client_id: registered.client_id, redirect_uri: redirect, resource: `${ORIGIN}/mcp`, code, code_verifier: verifier }).toString() });
             expect(exchange.status).toBe(200);
             const credential = await exchange.json();

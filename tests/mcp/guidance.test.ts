@@ -1,3 +1,4 @@
+import {operationTable as auditedOperations} from '../../src/server/mcp/operations.js';
 import { beforeAll, afterAll } from 'vitest';
 import { profileInstructions } from '../../src/server/mcp/profile-guidance.js';
 import { FIRST_DISPLAY_LINK_GUIDANCE } from '../../src/server/mcp/viewer-link-guidance.js';
@@ -84,7 +85,7 @@ describe("guidance coverage 3", () => {
             await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', h.baseUrl), { requestInit: { headers: { 'Kanvas-Connection-Id': 'guidance-contract-connection', Authorization: `Bearer ${value}` } } }));
             return owner;
         };
-        const use = async (id: string, args: Record<string, unknown>) => { const result = await client!.callTool({ name: 'kanvas_operate', arguments: { operationId: id, arguments: args } }); return { error: result.isError === true, body: result.structuredContent as Record<string, any> }; };
+        const use = async (id: string, args: Record<string, unknown>) => { const result = await client!.callTool({ name: auditedOperations().get(id)?.tool ?? 'kanvas_operate', arguments: { operationId: id, arguments: args } }); return { error: result.isError === true, body: result.structuredContent as Record<string, any> }; };
         it('every new operation is discoverable by its id and callable; legacy first-contact block stays absent', async () => {
             const owner = await connect(), session = await owner.session('Contract'), display = await owner.display(session.id);
             const exercised = new Set<string>();

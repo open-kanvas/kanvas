@@ -1,3 +1,4 @@
+import {operationTable as auditedOperations} from '../../src/server/mcp/operations.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { startHarness, success, denied, type Harness } from '../core/harness.js';
@@ -10,7 +11,7 @@ describe('public share lifecycle operations', () => {
     const issued=await h.runtime.auth.issueToken(owner.user!.id,'Share lifecycle',['read','publish']);
     client=new Client({name:'share-lifecycle',version:'1'});
     await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',h.baseUrl),{requestInit:{headers:{Authorization:`Bearer ${issued.value}`}}}));
-    const call=async(operationId:string,args:Record<string,unknown>)=>{const result=await client!.callTool({name:'kanvas_operate',arguments:{operationId,arguments:args}});expect(result.isError,JSON.stringify(result.structuredContent)).not.toBe(true);return (result.structuredContent as any).data;};
+    const call=async(operationId:string,args:Record<string,unknown>)=>{const result=await client!.callTool({name: auditedOperations().get(operationId)?.tool ?? 'kanvas_operate', arguments: { operationId,arguments:args}});expect(result.isError,JSON.stringify(result.structuredContent)).not.toBe(true);return (result.structuredContent as any).data;};
     for(const id of ['kanvas.shares.read','kanvas.share.revoke'])expect((await client.callTool({name:'kanvas_discover',arguments:{catalog:'operations',action:'get',id}})).isError).not.toBe(true);
     const created=await call('kanvas.share.create',{sessionId,displayId}),second=await call('kanvas.share.create',{sessionId,displayId});
     const listed=await call('kanvas.shares.read',{sessionId});

@@ -16,7 +16,7 @@ it.each(['modern', 'legacy'] as const)('performs first publication and ordinary 
     harnesses.push(h);
     const b = await h.account(), issued = (await h.runtime.auth.issueToken(b.user!.id, 'Synthetic MCP acceptance'));
     const home = (await h.runtime.store.list<DisplayRecord>('display'));
-    expect(home).toHaveLength(1);
+    expect(home).toHaveLength(0);
     const options = { requestInit: { headers: { Authorization: `Bearer ${issued.value}` } } };
     const client = era === 'modern' ? new Client({ name: 'publish-first', version: '1' }) : new LegacyClient({ name: 'publish-first', version: '1' });
     clients.push(client);
@@ -61,6 +61,6 @@ it.each(['modern', 'legacy'] as const)('performs first publication and ordinary 
     expect(current).toHaveProperty('view.data.index', 1);
     const replay = await call<UpdateRecord>("kanvas_operate", "kanvas.publish", { requestId: 'continued', targetRef: receipt.targetRef, view: fact('Same target.') });
     expect(replay.sessionId).toBe(receipt.sessionId);
-    expect((await h.runtime.store.list('session'))).toHaveLength(2);
-    expect((await h.runtime.store.get('display', home[0].id))).toEqual(home[0]);
+    expect((await h.runtime.store.list('session'))).toHaveLength(1);
+    expect((await h.runtime.store.list<DisplayRecord>('display')).map(d=>d.id)).toEqual(receipt.displayIds);
 });

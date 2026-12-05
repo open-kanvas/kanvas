@@ -47,10 +47,7 @@ describe('discovery visibility and bounded recovery regression',()=>{
  it.each(['modern','legacy'] as const)('%s actual tools/list exposes fields and supports direct/fallback discovery with auth parity',async era=>{
   const h=await harness();running.push(h);
   const service=h.service as typeof h.service & Pick<McpService,'resolveIntent'|'customTemplateCatalog'>;
-  service.resolveIntent=vi.fn(async(p,input)=>{
-   h.service.getSession(input.sessionId,p);
-   return {status:'ready',operationId:'kanvas.navigation.control'};
-  });
+  service.resolveIntent=vi.fn((p,input)=>resolveIntent(h.service as any,p as any,input));
   service.customTemplateCatalog=async p=>[{id:'account.template.private-'+p.userId,provider:'account',title:'Private',summary:'Private template',detail:()=>({id:'account.template.private-'+p.userId})}];
   const token=h.service.issue('owner','reader',['read']);const {client}=await h[era](token);
   const defs=(await client.listTools()).tools;
@@ -70,7 +67,7 @@ describe('discovery visibility and bounded recovery regression',()=>{
   expect(unwrap(await fallback(client,{catalog:'templates',action:'get',id:'account.template.private-owner'})).entry.id).toBe('account.template.private-owner');
   expect((await fallback(client,{catalog:'templates',action:'get',id:'account.template.private-other'})).isError).toBe(true);
   expect(unwrap(await fallback(client,{catalog:'operations',action:'resolve',query:'scroll to the bottom',sessionId:'alpha'})).operationId).toBe('kanvas.navigation.control');
-  expect((await fallback(client,{catalog:'operations',action:'resolve',query:'scroll to the bottom',sessionId:'beta'})).isError).toBe(true);
+  expect(unwrap(await fallback(client,{catalog:'operations',action:'resolve',query:'scroll to the bottom',sessionId:'beta'})).arguments.sessionId).toBe('beta');
   for(const args of [{operationId:'kanvas.discover',arguments:input},{catalog:'operations',action:'get',id:'kanvas.checklist.update',extra:true}])expect((await fallback(client,args)).isError).toBe(true);
   expect((await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.discover',arguments:input,injected:true}})).isError).toBe(true);
   expect(h.service.calls).toHaveLength(0);
@@ -100,13 +97,14 @@ describe('discovery visibility and bounded recovery regression',()=>{
   expect(guidanceContext('kanvas_operate',{operationId:'kanvas.discover',activeContext:{sessionId:'other'},arguments:{catalog:'operations',action:'resolve',sessionId:null}})).toEqual({sessionId:null});
   expect(guidanceContext('kanvas_operate',{operationId:'kanvas.discover',activeContext:{sessionId:'other'},arguments:{activeContext:null}})).toBeUndefined();
  });
- it('runs the actual resolver read-only and rejects unauthorized context before reading a display',async()=>{
+ it('prepares documentation without reading or authorizing supplied target IDs',async()=>{
   const display=vi.fn(async()=>({id:'d',revision:7,view:{version:1,template:'fact',data:{text:'source'}}}));
   const service={experience:{viewers:vi.fn(async()=>[])},fullAccount:vi.fn(),access:vi.fn(async(_p:any,s:string)=>{if(s!=='alpha')throw Error('denied');}),store:{list:vi.fn(async()=>[{id:'d',name:'Display'}])},display};
   const result=await resolveIntent(service as any,{userId:'owner'} as any,{catalog:'operations',action:'resolve',query:'scroll to the bottom',sessionId:'alpha',displayId:'d'});
   expect(result.operationId).toBe('kanvas.navigation.control');expect(result.inputSchema).toBeDefined();
-  await expect(resolveIntent(service as any,{userId:'owner'} as any,{catalog:'operations',action:'resolve',query:'scroll to the bottom',sessionId:'foreign',displayId:'d'})).rejects.toThrow('denied');
-  expect(display).toHaveBeenCalledTimes(1);
+  const foreign=await resolveIntent(service as any,{userId:'owner'} as any,{catalog:'operations',action:'resolve',query:'scroll to the bottom',sessionId:'foreign',displayId:'d'});
+  expect(foreign.arguments?.sessionId).toBe('foreign');expect(foreign.boundary).toContain('No live state');
+  expect(display).not.toHaveBeenCalled();expect(service.access).not.toHaveBeenCalled();expect(service.store.list).not.toHaveBeenCalled();
  });
 
  it('keeps contextual discovery and schema lookup separate from write authorization',async()=>{
@@ -128,13 +126,13 @@ describe('discovery visibility and bounded recovery regression',()=>{
   expect(unwrap(await client.callTool({name:body.recovery.discovery.fallback.tool,arguments:body.recovery.discovery.fallback.arguments})).entry.inputSchema.properties.subtasks).toBeDefined();
  });
 
- it('keeps hold and editor checks in the shared resolver rather than executing a suggested call',async()=>{
+ it('leaves hold and editor checks to execution and requires explicit current revisions',async()=>{
   const display=vi.fn(async()=>({id:'d',revision:7,held:true,view:{version:1,template:'fact',data:{text:'source'}}}));
   const access=vi.fn(async()=>{});
   const service={fullAccount:vi.fn(),access,store:{list:vi.fn(async()=>[{id:'d',name:'Display'}])},display};
   const result=await resolveIntent(service as any,{userId:'owner'} as any,{catalog:'operations',action:'resolve',query:'edit current view',sessionId:'alpha',displayId:'d',parameters:{operations:[{op:'appendText',path:'/data/text',value:' addition'}]}});
-  expect(access).toHaveBeenCalledWith(expect.anything(),'alpha','editor');
-  expect(result.status).toBe('needs_input');expect(result.call).toBeUndefined();expect(result.missingFields).toContain('display (held; host must resolve hold explicitly)');
+  expect(access).not.toHaveBeenCalled();expect(display).not.toHaveBeenCalled();
+  expect(result.status).toBe('needs_input');expect(result.call).toBeUndefined();expect(result.missingFields).toContain('expectedRevision');expect(result.boundary).toContain('execution rechecks authority');
  });
 
  it.each(['kanvas.scroll','kanvas.view.navigate','kanvas.feedback.create'])('suggests a real operation for reported near miss %s',async operationId=>{
@@ -145,17 +143,17 @@ describe('discovery visibility and bounded recovery regression',()=>{
   expect(suggestions.map((x:any)=>x.operationId)).toContain(expected);
  });
 
- it('removes first contact while preserving connection-scoped guidance repetition on discovery fallback',async()=>{
+ it('does not read persisted guidance through documentation fallback',async()=>{
   const h=await harness();running.push(h);
   const service=h.service as typeof h.service & Pick<McpService,'agentGuidance'>;
-  service.agentGuidance=async()=>({levels:[{scope:'user',id:'owner',revision:1,text:'User guidance stays unchanged'}]});
+  service.agentGuidance=vi.fn(async()=>({levels:[{scope:'user',id:'owner',revision:1,text:'User guidance stays unchanged'}]}));
   const token=h.service.issue('owner');const a=(await h.legacy(token)).client,b=(await h.legacy(token)).client;
   const args={catalog:'operations',action:'get',id:'kanvas.checklist.update'};
   const first=await fallback(a,args),second=await fallback(a,args),other=await fallback(b,args);
   expect((first.structuredContent as any).firstContact).toBeUndefined();
   expect((second.structuredContent as any).firstContact).toBeUndefined();
   expect((other.structuredContent as any).firstContact).toBeUndefined();
-  expect((second.structuredContent as any).agentGuidance.levels[0].text).toBe('User guidance stays unchanged');
+  for(const result of [first,second,other])expect((result.structuredContent as any).agentGuidance).toBeUndefined();expect(service.agentGuidance).not.toHaveBeenCalled();
  });
 
  it.each(['modern','legacy'] as const)('%s validates then runs the real resolver through the fallback adapter',async era=>{
@@ -166,8 +164,9 @@ describe('discovery visibility and bounded recovery regression',()=>{
   const {client}=await h[era](h.service.issue('owner'));
   const args={catalog:'operations',action:'resolve',query:'scroll to the bottom',sessionId:'alpha',displayId:'d'};
   const result=unwrap(await fallback(client,args));expect(result.operationId).toBe('kanvas.navigation.control');expect(result.inputSchema.properties.navigation).toBeDefined();
-  expect(result.arguments.expectedRevision).toBe(7);expect(result.arguments.navigation).toEqual({action:'scroll',y:1});
-  expect((await fallback(client,{...args,sessionId:'foreign'})).isError).toBe(true);
-  expect(h.service.calls).toHaveLength(0);expect(display).toHaveBeenCalledTimes(1);
+  expect(result.arguments.expectedRevision).toBeUndefined();expect(result.arguments.navigation).toEqual({action:'scroll',y:1});
+  expect(unwrap(await fallback(client,{...args,sessionId:'foreign'})).arguments.sessionId).toBe('foreign');
+  expect(unwrap(await fallback(client,{...args,parameters:{expectedRevision:7}})).arguments.expectedRevision).toBe(7);
+  expect(h.service.calls).toHaveLength(0);expect(display).not.toHaveBeenCalled();expect(backing.access).not.toHaveBeenCalled();
  });
 });

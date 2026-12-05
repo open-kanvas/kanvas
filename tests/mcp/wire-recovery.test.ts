@@ -7,7 +7,7 @@ import { schemaTypes } from '../../src/server/mcp/schema-properties.js';
 
 const definitions = new Map(canonicalToolDefinitions().map(tool => [tool.name, tool]));
 const ajv = new Ajv2020({ strict: false, validateFormats: false });
-const call = (operationId: string, args: Record<string, unknown>) => resolveToolCall('discovery', 'kanvas_operate', { operationId, arguments: args });
+const call = (operationId: string, args: Record<string, unknown>) => resolveToolCall('discovery', operationTable().get(operationId)!.tool, { operationId, arguments: args });
 describe('public argument-type recovery', () => {
   it('publishes strict operation schemas inside the fixed nested call envelope', () => {
     const wire = listToolDefinitions().find(tool => tool.name === 'kanvas_operate')!;

@@ -1,3 +1,4 @@
+import {profileInstructions} from '../../src/server/mcp/profile-guidance.js';
 import {readFileSync} from 'node:fs';
 import {it,expect} from 'vitest';
 import {operationTable} from '../../src/server/mcp/operations.js';
@@ -9,5 +10,6 @@ it('accounts for every Operate effect without claiming recoverable means additiv
  for(const operation of operations){const row=audit.find(x=>x.id===operation.id)!;expect(row.recovery.length).toBeGreaterThan(15);expect(row.category==='read').toBe(operation.annotations.readOnlyHint);if(!operation.annotations.readOnlyHint)expect(operation.annotations.destructiveHint).toBe(true);}
  const tool=discoveryToolDefinitions().find(x=>x.name==='kanvas_operate')!;
  expect(tool.annotations?.destructiveHint).toBe(true);expect(tool.description!.length).toBeLessThan(350);
+ expect(profileInstructions('discovery')).not.toContain('routine reversible work');
  expect(tool.description).not.toMatch(/nothing is deleted|changes are recoverable|prompt.free|always.allow/i);
 });

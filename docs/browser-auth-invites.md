@@ -1,6 +1,6 @@
 # Browser sign-ins and explicitly requested invitation email
 
-The advertised MCP tools remain `kanvas_discover` and `kanvas_operate`. Get the exact schemas with `kanvas_discover {catalog:"operations",action:"get",id:"kanvas.browser.auth.list"}` (or the other operation ID), then use `kanvas_operate {operationId,arguments}`.
+The advertised MCP tools remain `kanvas_discover`, `kanvas_operate`, `kanvas_delete` and `kanvas_share`. Get the exact schemas with `kanvas_discover {catalog:"operations",action:"get",id:"kanvas.browser.auth.list"}` (or the other operation ID), then use the tool named in each operation’s discovery entry with `{operationId,arguments}`. Browser/app revocation and invitation writes use `kanvas_share`.
 
 ## Remote full-account browser logout
 

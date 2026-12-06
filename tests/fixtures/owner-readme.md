@@ -13,7 +13,7 @@ Kanvas is an open source visual workspace for your AI agent, on any screen with 
 - Custom HTML for anything the templates do not cover
 - Multi-screen sessions: phone, laptop and room display
 - Accounts and access: sign-in, device approval, sharing
-- Two MCP tools, `kanvas_discover` and `kanvas_operate`, that expose 200+ operations
+- Four MCP tools, `kanvas_discover`, `kanvas_operate`, `kanvas_delete` and `kanvas_share`, that expose 200+ operations
 
 ## Getting started
 

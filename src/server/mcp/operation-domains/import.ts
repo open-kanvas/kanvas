@@ -23,7 +23,7 @@ export const importOperations: readonly Definition[] = [
     },
 {
         name: "kanvas.asset.import", summary: "Import bounded base64 media bytes when transferring an actual file into a session's protected asset storage.",
-        description: 'Ingest bounded media bytes as base64 with name and MIME type. The domain checks actual media and size; a filesystem path/URL is not a file transfer. Returned asset URLs remain browser-authenticated. Never pass publisher credentials in content or URLs.',
+        description: 'Ingest bounded media bytes as base64 with name and MIME type: image/png, image/jpeg, image/gif, image/webp, image/avif, passive image/svg+xml, video/mp4, video/webm, or application/pdf. HTML is not accepted. The domain checks actual media and size; a filesystem path/URL is not a file transfer. Returned asset URLs remain browser-authenticated. Never pass publisher credentials in content or URLs.',
         schema: z.strictObject({ sessionId: id, name, mimeType: z.string().min(1).max(120), base64: z.string().min(4).max(8 * 1024 * 1024) }),
         domain: "import",
         requiredScope: "publish",

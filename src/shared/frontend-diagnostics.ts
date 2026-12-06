@@ -10,7 +10,7 @@ export const diagnosticEventSchema=z.strictObject({
  /** Requests needed before this window's privacy-lock state was confirmed. */
  attempts:z.number().int().min(1).max(100).optional()
 });
-export const diagnosticBatchSchema=z.strictObject({clientRelease:z.string().regex(/^\d{1,3}\.\d{1,3}\.\d{1,3}$/).default(KANVAS_VERSION),supportRef:z.string().uuid(),windowId:z.string().uuid(),events:z.array(diagnosticEventSchema).min(1).max(20)});
+export const diagnosticBatchSchema=z.strictObject({clientRelease:z.string().regex(/^\d{1,3}\.\d{1,3}\.\d{1,3}$/).default(KANVAS_VERSION),supportRef:z.string().uuid(),windowId:z.union([z.string().uuid(),z.string().regex(/^native-[A-Za-z0-9_-]{1,100}$/)]),events:z.array(diagnosticEventSchema).min(1).max(20)});
 export const diagnosticReadSchema=z.strictObject({supportRef:z.string().uuid(),accountId:z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional()});
 export type DiagnosticEvent=z.infer<typeof diagnosticEventSchema>;
 /** Deliberately classify, never retain a URL, filename, query, fragment or error text. */

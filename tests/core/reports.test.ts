@@ -195,7 +195,7 @@ describe("reports coverage 4", () => {
         afterEach(async () => { await h?.close(); });
         async function deck() { const result = await owner.submit(s, [d], { version: 1, template: 'flashcards', data: { mode: 'test', cards: [{ id: 'hola', prompt: 'hola', answer: 'hello', acceptedAnswers: ['hi'] }, { id: 'adios', prompt: 'adiós', answer: 'goodbye' }] } }); expect(result.update.status).toBe('prepared'); return result.detail.displays.find(x => x.id === d)!; }
         it('stores only strict diagnostic metadata, scopes timelines and requires CSRF', async () => {
-            const supportRef = randomUUID(), body = { supportRef, windowId: randomUUID(), events: [{ event: 'render-applied', sessionId: s, displayId: d, revision: 1 }] };
+            const supportRef = randomUUID(), body = { supportRef, windowId: 'native-'+randomUUID(), events: [{ event: 'render-applied', sessionId: s, displayId: d, revision: 1 }] };
             expect(success(await owner.request('POST', '/api/diagnostics', body))).toMatchObject({ accepted: 1 });
             const read: any = success(await owner.request('GET', '/api/diagnostics?supportRef=' + supportRef));
             expect(read.timeline).toHaveLength(1);

@@ -43,7 +43,7 @@ export const publishOperations: readonly Definition[] = [
         name: "kanvas.update.status", summary: "Read preparation and per-display delivery outcomes when checking whether a submitted update reached an acknowledging browser.",
         description: 'Read an update by exactly one of updateId or requestId in its session. Top-level lifecycle distinguishes accepted/rendering/prepared/applied/retained/superseded/failed/held; this is separate from delivery outcome. Per-display delivery reports pending/applied/failed/offline/held/unconfirmed/superseded after preparation; applied requires a real viewer acknowledgement. Failure codes/field issues distinguish source, view validation, media and delivery failures. Publication and narrow display-changing operations share requestId/updateId receipts; late acknowledgements update delivery and carry both IDs in the session log. The bounded wait defaults to 2 seconds (KANVAS_PUBLISH_ACK_WAIT_MS, 0–5000); unconfirmed is not failed or applied, and offline targets return immediately.',
         schema: z.strictObject({ sessionId: id, updateId: id.optional(), requestId: requestId.optional() })
-            .refine(value => (value.updateId === undefined) !== (value.requestId === undefined)),
+            .refine(value => (value.updateId === undefined) !== (value.requestId === undefined), {message:'Supply sessionId and exactly one of updateId or requestId from the publish response; not both. Navigation command IDs are not publication receipts.'}),
         jsonSchemaExtras: exactlyOne('updateId', 'requestId'), readOnly: true,
         domain: "publish",
         requiredScope: "read",

@@ -769,6 +769,7 @@ export class KanvasService implements McpService {
     }): Promise<Awaited<DisplayRecord>> {
         return this.store.atomic(async () => {
             const display = (await this.display(principal, sessionId, displayId, input.held === undefined ? 'viewer' : 'editor'));
+            const telemetry=eventContext.getStore();if(telemetry)telemetry.activityKind=input.held===undefined?'heartbeat':'interaction';
             if (input.held !== undefined) {
                 this.assertRevision(input.expectedRevision, display.revision);
                 if (display.held !== input.held) {

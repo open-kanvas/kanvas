@@ -1,0 +1,4 @@
+import React from 'react';import {createRoot} from 'react-dom/client';import {EmailRequest} from '../../src/client/EmailSignin';import {BrowsingProvider,useNavigation} from '../../src/client/renderers/Navigation';
+const view={version:1 as const,template:'table' as const,data:{columns:['Name'],rows:[{Name:'One'},{Name:'Two'},{Name:'Three'}],pageSize:1}};
+function State(){const n=useNavigation();return <div><output data-page>{n?.state.page}</output><div className="table-scroll" style={{width:300,height:100,overflow:'auto'}}><div style={{height:1000}}>Fixture content</div></div></div>;}
+createRoot(document.getElementById('root')!).render(location.search.includes('navigation')?<BrowsingProvider view={view} sessionId="fixture-session" displayId="fixture-display" revision={1} enabled><State/></BrowsingProvider>:<EmailRequest authorizationRequestId="expired-test-request"/>);

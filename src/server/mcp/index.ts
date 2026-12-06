@@ -1,3 +1,4 @@
+import {FeedbackOffers} from './feedback-offers.js';
 import {markFailure,noteRecordingFailure,eventContext} from '../raw-events.js';
 import {toolTelemetryCode} from './telemetry.js';
 import {AppError} from '../store.js';
@@ -132,6 +133,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
     const modernSubscriptions = new Map<string, number>();
     const toolDefinitions = discoveryToolDefinitions();
     const contacts = new ContactLedger();
+    const feedbackOffers = new FeedbackOffers();
     let closing = false;
     const current = (): RequestContext => {
         const context = requests.getStore();
@@ -156,6 +158,10 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
             const discoveryFallback = request.params.name === 'kanvas_operate' && outer.operationId === 'kanvas.discover';
             const connectionId = guidanceConnectionId(current().request, request.params._meta, randomUUID());
             const guidanceArgs = guidanceContext(request.params.name, outer);
+            // Unknown stateless connections share only a conservative dedup bucket per
+            // authenticated credential, never response policy or authorization state.
+            const offerIdentity=JSON.stringify([current().principal.userId,current().principal.tokenId??current().principal.agentId??'',connectionId.startsWith('request:')?'stateless':connectionId]);
+            const offer=<T extends {content:unknown[];structuredContent?:unknown;isError?:boolean}>(result:T,operation?:string)=>feedbackOffers.decorate(result,offerIdentity,operation??'unknown');
             // Aggregate friction counters: names, classes and sizes only.
             const friction = (result: {
                 structuredContent?: unknown;
@@ -227,7 +233,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                 const decided = applyResponsePolicy(original, { state: contacts.observe(`${principal.userId}:${connectionId}`), context, guidance, isError: result.isError === true, operation, sessionId: targetSession });
                 if (!decided.structured && !decided.extra) {
                     friction(result, result.content, operation, connectionId);
-                    return result;
+                    return offer(result,operation);
                 }
                 const structuredContent = decided.structured;
                 let mirrored = false;
@@ -253,7 +259,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                 if (!mirrored && extra && Object.keys(extra).length)
                     content.push({ type: 'text', text: JSON.stringify(extra) });
                 friction(result, content, operation, connectionId);
-                return { ...result, content, ...(structuredContent ? { structuredContent } : {}) };
+                return offer({ ...result, content, ...(structuredContent ? { structuredContent } : {}) },operation);
             };
             if (discoveryFallback || request.params.name === 'kanvas_discover') {
                 return (async () => {
@@ -268,19 +274,21 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                             if (!service.resolveIntent)
                                 throw new Error('Intent resolution unavailable.');
                             const data = await service.resolveIntent(current().principal, input), result = { data, overviewPointer: OVERVIEW_POINTER };
-                            return { content: [{ type: 'text' as const, text: JSON.stringify(result) }], structuredContent: result };
+                            return offer({ content: [{ type: 'text' as const, text: JSON.stringify(result) }], structuredContent: result },'discovery');
                         }
                         const principal = current().principal;
                         const [privateTemplates, serviceAdmin] = await Promise.all([raw.catalog === 'templates' ? service.customTemplateCatalog?.(principal) : undefined, service.discoveryIsAdmin?.(principal)]);
                         const result = discoveryResult('kanvas_discover', raw, {principal, signal: extra.mcpReq.signal, privateTemplates, serviceAdmin});
-                        return result;
+                        friction(result,result.content,'discovery',connectionId);
+                        return offer(result,'discovery');
                     }
                     catch (error) {
                         status = 'failed';
                         errorCode = toolTelemetryCode(error);
                         const failure = toolFailure(error, undefined, 'discovery');
                         const structuredContent = {...(failure.structuredContent as Record<string, unknown>), overviewPointer: OVERVIEW_POINTER};
-                        return {...failure, structuredContent, content: [{type: 'text' as const, text: JSON.stringify(structuredContent)}]};
+                        friction(failure,failure.content,'discovery',connectionId);
+                        return offer({...failure, structuredContent, content: [{type: 'text' as const, text: JSON.stringify(structuredContent)}]},'discovery');
                     }
                     finally {
                         try {
@@ -636,6 +644,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
             eventBus.close();
             await Promise.all([...sessions.values()].map(entry => entry.close()));
             sessions.clear();
+            feedbackOffers.clear();
         },
     };
 }

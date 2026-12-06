@@ -62,9 +62,9 @@ export class WebsitePreview {
   constructor(readonly service:KanvasService,readonly options:WebsitePreviewOptions={}){this.request=options.request??publicRequest;}
   private async target(p:AuthPrincipal,sessionId:string,displayId:string,revision:number,page:number){
     const d=(await this.service.display(p,sessionId,displayId));this.service.assertRevision(revision,d.revision);
-    const raw=navigationLeaf(d.view),view=raw?projectSelection(raw).view:null;if(!view||!['website','iframe','bookmarks'].includes(view.template))throw new AppError('NOT_FOUND','This display is not showing a website collection.',404);
+    const raw=navigationLeaf(d.view),view=raw?projectSelection(raw).view:null;if(!view||!['website','iframe','bookmarks'].includes(view.template))throw new AppError('NOT_FOUND','This display is not showing a website, iframe or bookmarks collection. Read the current display; publish a compatible view before requesting its preview.',404);
     const data=view.data as IframeData,selected=view.template==='bookmarks'?(view.data.items as Array<{url:string;viewport?:string}>)[page]:data.pages[page];
-    if(!selected||data.screenshotFallback===false)throw new AppError('NOT_FOUND','Static fallback is not enabled for this page.',404);
+    if(!selected||data.screenshotFallback===false)throw new AppError('NOT_FOUND','Static fallback is not enabled for this page. Read the current collection, choose an existing zero-based page index and enable screenshotFallback before requesting a preview.',404);
     return selected.url;
   }
   async preview(p:AuthPrincipal,sessionId:string,displayId:string,raw:unknown):Promise<PreviewResult>{
@@ -208,7 +208,7 @@ export class WebsitePreview {
   }
   async image(p:AuthPrincipal,sessionId:string,displayId:string,captureId:string){
     const c=(await this.service.store.get<Capture>('website-capture',captureId));
-    if(!c||c.sessionId!==sessionId||c.displayId!==displayId||c.expiresAt<=Date.now())throw new AppError('NOT_FOUND','This static website preview has expired.',404);
+    if(!c||c.sessionId!==sessionId||c.displayId!==displayId||c.expiresAt<=Date.now())throw new AppError('NOT_FOUND','This static website preview has expired. Reload the current display to request a fresh preview; do not retry the expired image URL.',404);
     if((await this.target(p,sessionId,displayId,c.revision,c.page))!==c.url)throw new AppError('NOT_FOUND','This page is no longer displayed.',404);
     const row=(await this.service.store.db.prepare('SELECT bytes FROM assets WHERE id=?').get(c.id)) as {bytes:Uint8Array}|undefined;
     if(!row)throw new AppError('NOT_FOUND','This preview is unavailable.',404);return Buffer.from(row.bytes);

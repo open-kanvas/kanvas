@@ -3,13 +3,13 @@ import type { Page, Route } from '@playwright/test';
 import type { DatasetRecord, UpdateRecord, ViewSpec } from '../../src/shared/types';
 import {
   captureDisplay, createDisplay, createSession, expect, expectFullSurface, isolatedContext,
-  login, openViewer, publishPrepared, register, selectTargets, sessionApi, sessionDetail,
-  signOutWorkspace, tab, test, viewerPath, waitForDisplay,
+  login, openViewer, publishPrepared, register, sessionApi, sessionDetail,
+  signOutWorkspace, test, viewerPath, waitForDisplay,
 } from './support';
 
 const fact = (text: string): ViewSpec => ({
   version: 1, template: 'fact', data: { text },
-  
+
 });
 const checklist: ViewSpec = {
   version: 1, template: 'checklist', title: 'Ready to build',
@@ -17,97 +17,8 @@ const checklist: ViewSpec = {
     { id: 'evidence', text: 'Prepare the evidence', checked: false },
     { id: 'source', text: 'Confirm the source', checked: false },
   ] },
-  
+
 };
-
-test('real account, two independently targeted displays, source-bound chart and full-surface layouts', async ({ page }, testInfo) => {
-  await register(page);
-  const sessionId = await createSession(page, 'Ideas in view');
-  const primary = await createDisplay(page, sessionId, 'Conversation surface');
-  const secondary = await createDisplay(page, sessionId, 'Data surface');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), 'Workspace has no horizontal overflow').toBe(true);
-  const first = await openViewer(page, sessionId, primary.id);
-  const second = await openViewer(page, sessionId, secondary.id);
-  const secondaryViewport = testInfo.project.name.startsWith('phone') ? { width: 360, height: 740 } : { width: 1024, height: 768 };
-  await second.setViewportSize(secondaryViewport);
-
-  await tab(page, 'Send a visual');
-  await page.getByLabel('Exact text to display').fill('One useful idea deserves the entire screen.');
-  await page.getByLabel('Visual style', { exact: true }).selectOption('fact');
-  await selectTargets(page, [primary.name]);
-  // Literal source text is displayed exactly; no generation request is needed.
-  await page.getByRole('button', { name: /^Send supplied content/ }).click();
-  await expect(first.locator('.fact-text')).toHaveText('One useful idea deserves the entire screen.');
-  await expect(second.getByRole('heading', { name: 'Ready when you are.' })).toBeVisible();
-  await expect(page.locator('.submission-result')).toContainText('In view');
-
-  await tab(page, 'Library');
-  await page.getByRole('button', { name: 'Import data', exact: true }).click();
-  const imported = page.getByRole('dialog');
-  await imported.getByLabel('Dataset name', { exact: true }).fill('Exact revenue source');
-  await imported.getByLabel('Or paste CSV / JSON', { exact: true }).fill('date,revenue_NOK\n2026-01-01,42.000\n2026-02-01,\n2026-03-01,61.125');
-  await imported.getByLabel('Source title (optional)', { exact: true }).fill('Synthetic revenue ledger');
-  await expect(imported.getByRole('checkbox', { name: 'Illustrative / synthetic data' })).toHaveCount(0);
-  await expect(imported).toContainText('up to 5 MB');
-  await imported.getByRole('button', { name: 'Import dataset', exact: true }).click();
-  await expect(imported).toBeHidden();
-  const metadata = (await sessionDetail(page, sessionId)).datasets.find(item => item.name === 'Exact revenue source');
-  expect(metadata).toBeDefined();
-  expect(metadata).not.toHaveProperty('rows');
-  const sourceResponse = await sessionApi<DatasetRecord>(page, `/api/sessions/${sessionId}/datasets/${metadata!.id}`);
-  expect(sourceResponse.status).toBe(200);
-  const data = sourceResponse.data!;
-  expect(data.rows.map(row => row.revenue_NOK)).toEqual(['42.000', null, '61.125']);
-
-  await tab(page, 'Send a visual');
-  await page.getByLabel('Exact text to display').fill('');
-  await page.getByLabel('Visual style', { exact: true }).selectOption('chart');
-  await page.getByLabel('Use a dataset', { exact: true }).selectOption(data.id);
-  await selectTargets(page, [secondary.name]);
-  await page.getByRole('button', { name: /^Send supplied content/ }).click();
-  await expect(second.locator('.chart-svg')).toBeVisible();
-  await expect(second.locator('.view-qualification')).toHaveCount(0);
-  await expect(second.locator('.view-information>summary')).toHaveCount(0);
-  await second.getByRole('button',{name:'Display controls',exact:true}).click();
-  await expect(second.locator('.viewer-menu').getByLabel('About this view',{exact:true})).toHaveCount(0);
-  await second.getByRole('button',{name:'Display controls',exact:true}).click();
-  await expect(second.locator('.viewer-menu')).toHaveCount(0);
-  await expect(first.locator('.fact-text')).toHaveText('One useful idea deserves the entire screen.');
-  const chart = await waitForDisplay(page, sessionId, secondary.id, display => display.view?.template === 'chart' && display.appliedRevision === display.revision);
-  const points = (chart.view!.data.series as Array<{ points: Array<{ y: number | null; rawY?: unknown; sourceRows?: number[] }> }>)[0].points;
-  expect(points.map(point => point.rawY)).toEqual(['42.000', null, '61.125']);
-  expect(points.map(point => point.y)).toEqual([42, null, 61.125]);
-  expect(points.map(point => point.sourceRows)).toEqual([[0], [1], [2]]);
-
-  await expect(second.getByRole('button', { name: 'Data', exact: true })).toHaveCount(0);
-  await publishPrepared(page, sessionId, [secondary.id], {...chart.view!, showControls: true});
-  await waitForDisplay(page, sessionId, secondary.id, display => display.revision > chart.revision && display.appliedRevision === display.revision);
-  await expect(second.getByRole('button', { name: 'Data', exact: true })).toHaveCount(0);
-  // Exact raw cells are a source-bound table, not a removed chart/data toggle.
-  await publishPrepared(page, sessionId, [secondary.id], { version: 1, template: 'table', data: { binding: { datasetId: data.id } } });
-  const raw = await waitForDisplay(page, sessionId, secondary.id, display => display.view?.template === 'table' && display.appliedRevision === display.revision);
-  await expect(second.getByRole('cell', { name: '42.000', exact: true })).toBeVisible();
-  await expect(second.getByRole('cell', { name: '61.125', exact: true })).toBeVisible();
-  await expect(second.getByRole('cell', { name: 'Null value', exact: true })).toBeVisible();
-  await expect(second.getByRole('cell', { name: 'Null value', exact: true })).toHaveText('—');
-  await publishPrepared(page, sessionId, [secondary.id], chart.view!);
-  await waitForDisplay(page, sessionId, secondary.id, display => display.revision > raw.revision && display.view?.template === 'chart' && display.appliedRevision === display.revision);
-  await waitForDisplay(page, sessionId, secondary.id, display => display.width === secondaryViewport.width && display.height === secondaryViewport.height);
-  const ownViewport = first.viewportSize()!;
-  await waitForDisplay(page, sessionId, primary.id, display => display.width === ownViewport.width && display.height === ownViewport.height);
-  await captureDisplay(first, testInfo, 'fact-full-surface');
-  await captureDisplay(second, testInfo, 'source-bound-chart');
-
-  await tab(page, 'Library');
-  await page.getByRole('button', { name: /^Media / }).click();
-  await page.locator('.panel-heading').getByRole('button', { name: 'Upload media', exact: true }).click();
-  const media = page.getByRole('dialog');
-  await expect(media).toContainText('Images, video, PDF');
-  const acceptedTypes = await media.locator('input[type=file]').getAttribute('accept');
-  expect(acceptedTypes).not.toContain('audio/');
-  expect(acceptedTypes).toContain('image/avif');
-  await media.getByRole('button', { name: 'Cancel', exact: true }).click();
-});
 
 test('shared checklist conflicts are rejected, controls work, feedback stays pending and clears are acknowledged', async ({ page, diagnostics }, testInfo) => {
   await register(page);
@@ -195,55 +106,6 @@ test('shared checklist conflicts are rejected, controls work, feedback stays pen
   await expectFullSurface(first);
 });
 
-test('saved presentation authoring and deliberate cues preserve the independent second surface', async ({ page, diagnostics }, testInfo) => {
-  await register(page);
-  const sessionId = await createSession(page, 'Prepared conversation');
-  const stage = await createDisplay(page, sessionId, 'Presentation stage');
-  const aside = await createDisplay(page, sessionId, 'Discussion surface');
-  await publishPrepared(page, sessionId, [aside.id], fact('Keep the discussion visible.'));
-  const viewer = await openViewer(page, sessionId, stage.id);
-  const sideViewer = await openViewer(page, sessionId, aside.id);
-  // The presenter can cue the next slide before the previous paint ACK arrives.
-  diagnostics.allowHttp(viewer, `/api/sessions/${sessionId}/displays/${stage.id}/applied`, 409);
-
-  await tab(page, 'Library');
-  await page.getByRole('button', { name: /^Presentations / }).click();
-  await page.getByRole('button', { name: 'Create presentation', exact: true }).click();
-  const editor = page.getByRole('dialog');
-  await editor.getByLabel('Presentation name', { exact: true }).fill('Ready at the cue');
-  await editor.getByLabel('Slide 1 content', { exact: true }).fill(JSON.stringify({ ...fact('Prepared before the conversation.'), title: 'The opening' }));
-  await editor.getByLabel('Add a template', { exact: true }).selectOption('number');
-  await editor.getByRole('button', { name: 'Add slide', exact: true }).click();
-  await editor.getByLabel('Slide 2 content', { exact: true }).fill(JSON.stringify({
-    version: 1, template: 'number', title: 'The exact result',
-    data: { value: '42.000', unit: 'kg', label: 'Supplied measurement' },
-    
-  } satisfies ViewSpec));
-  await editor.getByRole('button', { name: 'Save presentation', exact: true }).click();
-  await expect(editor).toBeHidden();
-  await expect(page.getByRole('heading', { name: 'Ready at the cue', exact: true })).toBeVisible();
-
-  // Reopen the workspace before playback to prove the deck is saved server-side.
-  await page.reload();
-  await tab(page, 'Library');
-  await page.getByRole('button', { name: /^Presentations / }).click();
-  await expect(page.getByRole('heading', { name: 'Ready at the cue', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Open presenter', exact: true }).click();
-  const presenter = page.getByRole('dialog');
-  await selectTargets(page, [stage.name]);
-  await presenter.getByRole('button', { name: 'Show slide 1', exact: true }).click();
-  await expect(viewer.getByText('Prepared before the conversation.', { exact: true })).toBeVisible();
-  await expect(sideViewer.locator('.fact-text')).toHaveText('Keep the discussion visible.');
-  await presenter.getByRole('button', { name: 'Next slide', exact: true }).click();
-  await expect(viewer.getByText('42.000', { exact: true })).toBeVisible();
-  await expect(viewer.getByText('Supplied measurement', { exact: true })).toBeVisible();
-  await expect(sideViewer.locator('.fact-text')).toHaveText('Keep the discussion visible.');
-  await expect(presenter.getByRole('status')).toContainText('Slide 2 cued');
-  await waitForDisplay(page, sessionId, stage.id, display => display.view !== null && display.appliedRevision === display.revision);
-  await captureDisplay(viewer, testInfo, 'prepared-presentation');
-  await expectFullSurface(sideViewer);
-});
-
 test('member viewer responses, no editing authority, live revocation and logout remove private content', async ({ page, browser, baseURL, diagnostics }, testInfo) => {
   await register(page);
   const sessionId = await createSession(page, 'Invitation only');
@@ -256,18 +118,9 @@ test('member viewer responses, no editing authority, live revocation and logout 
     const guest = await guestContext.newPage();
     diagnostics.watch(guest);
     const account = await register(guest);
-    const ownHome = (await sessionApi<{ id: string; name: string }[]>(guest, '/api/sessions')).data!;
-    expect(ownHome).toHaveLength(1); expect(ownHome[0].name).toBe('Home');
-    await expect(guest.locator('.workspace-heading h1')).toHaveText('Home');
-    // A queued read of this account's own Home may correctly lose authority
-    // during the explicit sign-out. Do not permit errors for other resources.
-    diagnostics.allowHttp(guest, `/api/sessions/${ownHome[0].id}`, 401);
+    const guestId=(await sessionApi<{user:{id:string}}>(guest,'/api/auth/me')).data!.user.id;
     await signOutWorkspace(guest);
-    await tab(page, 'People & access');
-    await page.getByLabel('Add an existing account', { exact: true }).fill(account.username);
-    await page.getByLabel('Access', { exact: true }).selectOption('viewer');
-    await page.getByRole('button', { name: 'Add participant', exact: true }).click();
-    await expect(page.locator('.people-list')).toContainText(`@${account.username}`);
+    expect((await sessionApi(page,'/api/sessions/'+sessionId+'/members','POST',{username:account.username,role:'viewer'})).status).toBe(200);
 
     await login(guest, account, viewerPath(sessionId, display.id));
     await expect(guest.getByRole('region', { name: 'Private acceptance content', exact: true })).toBeVisible();
@@ -293,9 +146,7 @@ test('member viewer responses, no editing authority, live revocation and logout 
 
     diagnostics.allowHttp(guest, `/api/sessions/${sessionId}`, 403);
     diagnostics.allowHttp(guest, `/api/sessions/${sessionId}`, 404);
-    page.once('dialog', dialog => void dialog.accept());
-    await page.getByRole('button', { name: `Remove access for ${account.username}`, exact: true }).click();
-    await expect(page.locator('.people-list')).not.toContainText(`@${account.username}`);
+    expect((await sessionApi(page,'/api/sessions/'+sessionId+'/members/'+guestId,'DELETE')).status).toBe(200);
     await expect(guest.getByRole('heading', { name: 'This display is unavailable.', exact: true })).toBeVisible();
     await expect(guest.getByText('Private acceptance content', { exact: true })).toHaveCount(0);
     await expect(guest.getByRole('checkbox', { name: 'Prepare the evidence', exact: true })).toHaveCount(0);
@@ -349,11 +200,7 @@ test('disconnected viewer hides cached content, reconnects to the newest state a
     await expect(viewer.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision', String(reconnected.revision));
     await expect(viewer.locator('.viewer-status')).toHaveCount(0);
 
-    await tab(page, 'Settings');
-    await expect(page.getByRole('radio', { name: /^Coding / })).toHaveCount(0);
-    await page.getByLabel('Theme', { exact: true }).selectOption('light');
-    await page.getByRole('button', { name: 'Save settings', exact: true }).click();
-    await expect(page.getByRole('status')).toContainText('Settings saved');
+    const config=(await sessionDetail(page,sessionId)).session;expect((await sessionApi(page,'/api/sessions/'+sessionId+'/config','PATCH',{expectedRevision:config.configRevision,config:{theme:'light'}})).status).toBe(200);
     await expect(viewer.locator('.viewer-shell')).not.toHaveAttribute('data-mode');
     await expect(viewer.locator('.viewer-shell')).toHaveClass(/theme-light/);
     await publishPrepared(page, sessionId, [display.id], fact('An explicit theme survives a new visual.'));
@@ -494,42 +341,3 @@ test('a stale viewer acknowledgement refreshes the newer view without an editing
     await viewer.unroute(snapshotUrl, interceptSnapshot);
   }
 });
-
-// A slow initial list must not undo a newer explicit selection or retarget a form.
-for (const releaseAt of ['session', 'display']) {
-  test(`a late initial session list cannot replace a newly created ${releaseAt}`, async ({ page }) => {
-    let first = true;
-    let release!: () => void;
-    const held = new Promise<void>(resolve => { release = resolve; });
-    let snapshotReady!: () => void;
-    const captured = new Promise<void>(resolve => { snapshotReady = resolve; });
-    await page.route('**/api/sessions', async route => {
-      if (route.request().method() !== 'GET' || !first) { await route.continue(); return; }
-      first = false;
-      const response = await route.fetch();
-      snapshotReady();
-      await held;
-      await route.fulfill({ response });
-    });
-    try {
-      await register(page);
-      await captured;
-      const sessionId = await createSession(page, 'Keep my explicit selection');
-      if (releaseAt === 'display') await page.getByRole('button', { name: 'Add display', exact: true }).click();
-      const late = page.waitForResponse(response => new URL(response.url()).pathname === '/api/sessions' && response.request().method() === 'GET');
-      release();
-      await (await late).finished();
-      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-      await expect(page.locator('.workspace-heading h1')).toHaveText('Keep my explicit selection');
-      expect(new URL(page.url()).searchParams.get('session')).toBe(sessionId);
-      if (releaseAt === 'display') {
-        const dialog = page.getByRole('dialog');
-        await expect(dialog).toBeVisible();
-        await dialog.getByLabel('Display name', { exact: true }).fill('Correct session screen');
-        await dialog.getByRole('button', { name: 'Add display', exact: true }).click();
-        await expect(dialog).toBeHidden();
-        expect((await sessionDetail(page, sessionId)).displays.some(display => display.name === 'Correct session screen')).toBe(true);
-      } else await createDisplay(page, sessionId, 'Correct session screen');
-    } finally { release(); }
-  });
-}

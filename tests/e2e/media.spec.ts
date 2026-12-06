@@ -30,7 +30,6 @@ import { SIGN_TYPES } from '../../src/shared/venue';
 import { Client as LegacyClient } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport as LegacyTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Browser } from '@playwright/test';
-import { tab } from './support';
 import { advancedChartExamples } from '../../src/shared/advanced-chart-examples';
 
 test.describe("media coverage 1", () => {
@@ -83,18 +82,16 @@ async function setup(page:Page,baseURL:string){
  await register(page);const sessionId=await createSession(page,'October 17 acceptance'),display=await createDisplay(page,sessionId,'Feature screen'),viewer=await openViewer(page,sessionId,display.id);
  const issued=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Disposable feature test',scopes:['read','publish']});
  const client=new Client({name:'feedback-acceptance',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL),{requestInit:{headers:{Authorization:'Bearer '+issued.data!.token}}}));
- const call=async(operationId:string,args:Record<string,unknown>={})=>{const r=await client.callTool({name:'kanvas_call',arguments:{operationId,arguments:args}});expect(r.isError,JSON.stringify(r.structuredContent)).not.toBe(true);return (r.structuredContent as any).data;};
+ const call=async(operationId:string,args:Record<string,unknown>={})=>{const r=await client.callTool({name:'kanvas_operate',arguments:{operationId,arguments:args}});expect(r.isError,JSON.stringify(r.structuredContent)).not.toBe(true);return (r.structuredContent as any).data;};
  const update=(operationId:string,args:Record<string,unknown>)=>call(operationId,{sessionId,displayId:display.id,...args});
  const current=()=>waitForDisplay(page,sessionId,display.id,d=>d.revision>0&&d.appliedRevision===d.revision);
  const show=async(template:any,data:Record<string,unknown>)=>{await publishPrepared(page,sessionId,[display.id],{version:1,template,data});return current();};
  return {sessionId,display,viewer,client,call,update,current,show};
 }
 async function photo(v:Page,info:TestInfo,name:string){await v.locator('.viewer-candidate .render-surface').first().screenshot({path:info.outputPath(name+'.png'),animations:'disabled'});expect(await v.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);}
-test('user media upload and private template publish/update work through browser and real MCP',async({page,baseURL},info)=>{
+test('reusable media and private template publish/update work through browser and real MCP',async({page,baseURL},info)=>{
  const a=await setup(page,baseURL!);try{
- await page.goto('/admin?account');await page.getByRole('button',{name:'Media library',exact:true}).click();
- const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6Ot8AAAAASUVORK5CYII=','base64');
- await page.getByLabel('Tags (comma-separated)').fill('lunch, special');await page.getByLabel('Add images',{exact:true}).setInputFiles({name:'Lunch photo.png',mimeType:'image/png',buffer:png});await expect(page.getByRole('status')).toContainText('Uploaded');await page.screenshot({path:info.outputPath('media-library.png'),animations:'disabled'});
+ const asset=await a.call('kanvas.asset.import',{sessionId:a.sessionId,name:'Lunch photo.png',mimeType:'image/png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6Ot8AAAAASUVORK5CYII='});await a.call('kanvas.media.copy.from.asset',{sessionId:a.sessionId,assetId:asset.id,tags:['lunch','special']});
  const media=await a.call('kanvas.media.list',{query:'lunch'});expect(media.media).toHaveLength(1);
  await a.show('todays-special',{item:{image:media.media[0].url}});await expect(a.viewer.locator('.hero-image')).toBeVisible();expect(await a.viewer.locator('.hero-image').evaluate((x:HTMLImageElement)=>x.naturalWidth)).toBe(1);
  const t=await a.call('kanvas.account.templates.create',{name:'My weekly team list',schema:{type:'object',properties:{title:{type:'string'},items:{type:'array',items:{type:'object',properties:{name:{type:'string'}},required:['name']}}},required:['title','items']},html:'<main><h1>{{title}}</h1><ul>{{#each items}}<li>{{name}}</li>{{/each}}</ul></main>',css:'main{padding:30px}h1{font-size:48px}li{font-size:28px;line-height:2}'});
@@ -112,7 +109,7 @@ async function setup(page:Page,baseURL:string){
  await register(page);const sessionId=await createSession(page,'October 17 acceptance'),display=await createDisplay(page,sessionId,'Feature screen'),viewer=await openViewer(page,sessionId,display.id);
  const issued=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Disposable feature test',scopes:['read','publish']});
  const client=new Client({name:'feedback-acceptance',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL),{requestInit:{headers:{Authorization:'Bearer '+issued.data!.token}}}));
- const call=async(operationId:string,args:Record<string,unknown>={})=>{const r=await client.callTool({name:'kanvas_call',arguments:{operationId,arguments:args}});expect(r.isError,JSON.stringify(r.structuredContent)).not.toBe(true);return (r.structuredContent as any).data;};
+ const call=async(operationId:string,args:Record<string,unknown>={})=>{const r=await client.callTool({name:'kanvas_operate',arguments:{operationId,arguments:args}});expect(r.isError,JSON.stringify(r.structuredContent)).not.toBe(true);return (r.structuredContent as any).data;};
  const update=(operationId:string,args:Record<string,unknown>)=>call(operationId,{sessionId,displayId:display.id,...args});
  const current=()=>waitForDisplay(page,sessionId,display.id,d=>d.revision>0&&d.appliedRevision===d.revision);
  const show=async(template:any,data:Record<string,unknown>)=>{await publishPrepared(page,sessionId,[display.id],{version:1,template,data});return current();};
@@ -136,7 +133,7 @@ test('reusable imported media paints in image renderer; failures surface to MCP'
  const asset=await a.call('kanvas.asset.import',{sessionId:a.sessionId,name:'Reusable.png',mimeType:'image/png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6Ot8AAAAASUVORK5CYII='});
  const media=await a.call('kanvas.media.copy.from.asset',{sessionId:a.sessionId,assetId:asset.id,tags:['reuse']});expect((await a.call('kanvas.media.list',{query:'Reusable'})).media).toHaveLength(1);
  for(const url of [asset.url,media.url]){await a.show('image',{images:[{url,alt:'Uploaded image'}]});await expect.poll(()=>a.viewer.locator('.image-frame img').evaluate((el:HTMLImageElement)=>el.naturalWidth)).toBe(1);}
- await page.goto('/admin?account=media');await expect(page.getByRole('heading',{name:'Your media library'})).toBeVisible();await photo(a.viewer,info,'image-library');
+ await photo(a.viewer,info,'image-library');
  diagnostics.allowHttp(a.viewer,asset.url,404);
  await a.viewer.route('**'+asset.url,route=>route.fulfill({status:404,body:'Missing'}));
  // Failure must be inspected without waiting for successful delivery acknowledgement.
@@ -185,16 +182,16 @@ test.describe("media coverage 6", () => {
         const current = async () => { const r = (await sessionDetail(page, s)).displays.find(x => x.id === d.id)!; return r; };
         const painted = async (revision: number) => { await expect(v.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision', String(revision)); await expect(v.locator('.viewer-shell')).toHaveAttribute('data-render-status', 'ready'); };
         const show = async (view: ViewSpec) => { const before = await current(); await publishPrepared(page, s, [d.id], view); const next = await waitForDisplay(page, s, d.id, x => x.revision > before.revision && x.appliedRevision === x.revision); await painted(next.revision); return next; };
-        const nav = async (navigation: unknown) => call("kanvas_call", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: (await current()).revision, requestId: randomUUID(), navigation });
+        const nav = async (navigation: unknown) => call("kanvas_operate", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: (await current()).revision, requestId: randomUUID(), navigation });
         return { s, d, v, client, call, current, painted, show, nav };
     }
     type Fixture = Awaited<ReturnType<typeof setup>>;
     async function photo(page: Page, info: TestInfo, name: string) { for (const notice of await page.getByRole('button', { name: 'Dismiss notification', exact: true }).all())
         await notice.click(); await page.evaluate(() => document.fonts.ready); await mkdir(info.outputPath('visuals'), { recursive: true }); await page.screenshot({ path: `${info.outputPath('visuals')}/${info.project.name}-${name}.png`, animations: 'disabled' }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(true); }
-    async function asset(a: Fixture, color = '#267f9f', w = 240, h = 120) { return a.call("kanvas_call", "kanvas.asset.import", { sessionId: a.s, name: 'Acceptance logo.svg', mimeType: 'image/svg+xml', base64: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" fill="${color}" stroke="#ffffff" stroke-width="2"/><circle cx="${w / 2}" cy="${h / 2}" r="${h / 3}" fill="#ffffff"/><text x="${w / 2}" y="${h / 2 + 5}" text-anchor="middle" fill="${color}" font-size="16">K</text></svg>`).toString('base64') }); }
+    async function asset(a: Fixture, color = '#267f9f', w = 240, h = 120) { return a.call("kanvas_operate", "kanvas.asset.import", { sessionId: a.s, name: 'Acceptance logo.svg', mimeType: 'image/svg+xml', base64: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" fill="${color}" stroke="#ffffff" stroke-width="2"/><circle cx="${w / 2}" cy="${h / 2}" r="${h / 3}" fill="#ffffff"/><text x="${w / 2}" y="${h / 2 + 5}" text-anchor="middle" fill="${color}" font-size="16">K</text></svg>`).toString('base64') }); }
     async function counterpart(a: Fixture, page: Page, browser: Browser, info: TestInfo, baseURL: string) {
         const context = await browser.newContext({ baseURL, viewport: info.project.name.startsWith('phone') ? { width: 1440, height: 900 } : { width: 390, height: 844 }, colorScheme: 'dark', reducedMotion: 'reduce' }), peer = await context.newPage(), account = await register(peer);
-        await a.call("kanvas_call", "kanvas.profile.update", { expectedRevision: 0, displayName: 'Alex · host' });
+        await a.call("kanvas_operate", "kanvas.profile.update", { expectedRevision: 0, displayName: 'Alex · host' });
         expect((await sessionApi(page, `/api/sessions/${a.s}/members`, 'POST', { username: account.username, role: 'viewer' })).status).toBe(200);
         await peer.goto(`/view/${a.s}/${a.d.id}`);
         await expect(peer.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision', String((await a.current()).revision));
@@ -267,7 +264,7 @@ test.describe("media coverage 7", () => {
         const current = async () => { const r = (await sessionDetail(page, s)).displays.find(x => x.id === d.id)!; return r; };
         const painted = async (revision: number) => { await expect(v.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision', String(revision)); await expect(v.locator('.viewer-shell')).toHaveAttribute('data-render-status', 'ready'); };
         const show = async (view: ViewSpec) => { const before = await current(); await publishPrepared(page, s, [d.id], view); const next = await waitForDisplay(page, s, d.id, x => x.revision > before.revision && x.appliedRevision === x.revision); await painted(next.revision); return next; };
-        const nav = async (navigation: unknown) => call("kanvas_call", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: (await current()).revision, requestId: randomUUID(), navigation });
+        const nav = async (navigation: unknown) => call("kanvas_operate", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: (await current()).revision, requestId: randomUUID(), navigation });
         return { s, d, v, client, call, current, painted, show, nav };
     }
     type Fixture = Awaited<ReturnType<typeof setup>>;
@@ -305,7 +302,7 @@ test.describe("media coverage 7", () => {
             }
             await photo(a.v, info, 'gallery-twenty');
             await a.show({ version: 1, template: 'image-gallery', data: { mode: 'carousel', images: images.slice(0, 4) } });
-            const access = await a.call("kanvas_call", "kanvas.session.public.access", { sessionId: a.s, expectedRevision: 0, enabled: true, confirm: true });
+            const access = await a.call("kanvas_share", "kanvas.session.public.access", { sessionId: a.s, expectedRevision: 0, enabled: true, confirm: true });
             expect(access).toBeTruthy();
             context = await browser.newContext({ baseURL, viewport: info.project.use.viewport, hasTouch: true, colorScheme: 'dark', reducedMotion: 'reduce' });
             const publicPage = await context.newPage();
@@ -334,5 +331,5 @@ test.describe("media coverage 7", () => {
     });
     async function photo(page: Page, info: TestInfo, name: string) { for (const notice of await page.getByRole('button', { name: 'Dismiss notification', exact: true }).all())
         await notice.click(); await page.evaluate(() => document.fonts.ready); await mkdir(info.outputPath('visuals'), { recursive: true }); await page.screenshot({ path: `${info.outputPath('visuals')}/${info.project.name}-${name}.png`, animations: 'disabled' }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(true); }
-    async function asset(a: Fixture, color = '#267f9f', w = 240, h = 120) { return a.call("kanvas_call", "kanvas.asset.import", { sessionId: a.s, name: 'Acceptance logo.svg', mimeType: 'image/svg+xml', base64: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" fill="${color}" stroke="#ffffff" stroke-width="2"/><circle cx="${w / 2}" cy="${h / 2}" r="${h / 3}" fill="#ffffff"/><text x="${w / 2}" y="${h / 2 + 5}" text-anchor="middle" fill="${color}" font-size="16">K</text></svg>`).toString('base64') }); }
+    async function asset(a: Fixture, color = '#267f9f', w = 240, h = 120) { return a.call("kanvas_operate", "kanvas.asset.import", { sessionId: a.s, name: 'Acceptance logo.svg', mimeType: 'image/svg+xml', base64: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" fill="${color}" stroke="#ffffff" stroke-width="2"/><circle cx="${w / 2}" cy="${h / 2}" r="${h / 3}" fill="#ffffff"/><text x="${w / 2}" y="${h / 2 + 5}" text-anchor="middle" fill="${color}" font-size="16">K</text></svg>`).toString('base64') }); }
 });

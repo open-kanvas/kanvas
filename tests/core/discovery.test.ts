@@ -162,7 +162,7 @@ describe("discovery coverage 5", () => {
                 ['kanvas.asset.export', { sessionId: 's', assetId: 'a' }],
                 ['kanvas.session.start', { requestId: 'start' }],
             ] as const) {
-                const result = resolveToolCall('discovery', 'kanvas_call', { operationId, arguments: args });
+                const result = resolveToolCall('discovery', 'kanvas_operate', { operationId, arguments: args });
                 expect(result.error).toBeUndefined();
                 expect(result.canonicalName).toBe(operationId);
             }

@@ -1,13 +1,9 @@
 import {randomUUID} from 'node:crypto';
 import {mkdir} from 'node:fs/promises';
 import type {Page,TestInfo} from '@playwright/test';
-import {test,expect,register,login,createSession,createDisplay,openViewer,publishPrepared,waitForDisplay,sessionApi,sessionDetail,isolatedContext,tab} from './support';
+import {test,expect,register,login,createSession,createDisplay,openViewer,publishPrepared,waitForDisplay,sessionApi,sessionDetail,isolatedContext,ownerAccess} from './support';
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGOQLLv0H4QZYAwAT3YJgeciwUwAAAAASUVORK5CYII=','base64');
-async function accountSection(page:Page,name:string){
-  const navigation=page.getByRole('button',{name:'Open navigation',exact:true});if(await navigation.isVisible()&&await navigation.getAttribute('aria-expanded')!=='true')await navigation.click();
-  await page.getByRole('button',{name:'Account & teams',exact:true}).click();await page.getByRole('navigation',{name:'Account sections'}).getByRole('button',{name,exact:true}).click();
-}
 async function photo(page:Page,info:TestInfo,name:string){
   await page.evaluate(()=>document.fonts.ready);await mkdir(info.outputPath('visuals'),{recursive:true});
   for(let i=0;i<10&&await page.getByRole('button',{name:'Dismiss notification',exact:true}).count();i++)await page.getByRole('button',{name:'Dismiss notification',exact:true}).first().click();
@@ -33,40 +29,6 @@ test('JSON is compact and agent-driven, retaining exact tokens and duplicate key
   await show({expandedDepth:0,expandedPaths:['/nested/escaped~1key']});await expect(v.locator('.json-tree')).toContainText('inert');
   const after=(await sessionDetail(page,s)).displays.find(x=>x.id===d.id)!;expect(after.view?.data.json).toBe(source);
   await photo(v,info,'json-explorer');
-});
-
-test('profile, personal appearance, independent groups and live group grants work through administration',async({page,browser,baseURL,diagnostics},info)=>{
-  const peerContext=await isolatedContext(browser,info,baseURL!);try{
-    const peer=await peerContext.newPage();diagnostics.watch(peer);const person=await register(peer);
-    await register(page);const s=await createSession(page,'Group-managed session'),shared=await createDisplay(page,s,'Shared board');await publishPrepared(page,s,[shared.id],{version:1,template:'fact',data:{text:'Visible through current team access only.'}});
-    await accountSection(page,'Profile');await page.getByLabel('Display name',{exact:true}).fill('Research owner');
-    await page.getByLabel('Profile photo (optional)',{exact:true}).setInputFiles({name:'avatar.png',mimeType:'image/png',buffer:png});
-    await expect(page.getByAltText('Selected photo preview')).toBeVisible();await page.getByRole('button',{name:'Save profile',exact:true}).click();await expect(page.getByAltText('Current profile')).toBeVisible();
-    await page.getByLabel('Personal theme').selectOption('system');await page.getByRole('button',{name:'Save personal appearance'}).click();await expect(page.getByText('Personal appearance saved.',{exact:true})).toBeVisible();
-    await accountSection(page,'Organizations & teams');
-    for(const name of ['Research North','Research South']){await page.getByLabel('Group kind',{exact:true}).selectOption('organization');await page.getByLabel('New group name',{exact:true}).fill(name);await page.getByRole('button',{name:'Create group',exact:true}).click();await expect(page.locator('.account-group-detail h3')).toHaveText(name);}
-    await page.getByLabel('Group kind',{exact:true}).selectOption('team');await page.getByLabel('New group name',{exact:true}).fill('Cross-org team');await page.getByRole('button',{name:'Create group',exact:true}).click();await expect(page.locator('.account-group-detail h3')).toHaveText('Cross-org team');
-    await page.getByLabel('Linked organizations').selectOption([{label:'Research North'},{label:'Research South'}]);await page.getByLabel('Default style',{exact:true}).selectOption('iris');await page.getByLabel('Brand palette (optional)').fill('#176d72, #ead3b0');await page.getByRole('button',{name:'Save group settings'}).click();
-    await expect.poll(async()=>{const r=await groupRequest(page,'/api/groups');return r.data.groups.find((g:any)=>g.name==='Cross-org team')?.organizationIds.length;}).toBe(2);
-    // Saving reloads the revision-keyed editor; wait for that UI transaction before filling its next form.
-    // 2026-11-10: this line failed once on the phone in two complete runs and never alone. The assertion is unchanged; when
-    // it fails it now also says, without any page content, what the page shows instead of the editor.
-    await expect(page.getByRole('button',{name:'Save group settings'})).toBeEnabled().catch(async(error:Error)=>{const state=await page.evaluate(()=>({privacyStage:document.querySelector('.device-privacy-screen')?.getAttribute('data-privacy-stage')??null,editor:Boolean(document.querySelector('.account-group-detail')),openingGroup:Boolean(document.body.textContent?.includes('Opening group')),chooseGroup:Boolean(document.body.textContent?.includes('Choose a group to manage')),alerts:document.querySelectorAll('[role=alert]').length,path:location.pathname})).catch(()=>'page unavailable');throw new Error(`${error.message}\nPage state when the editor was missing: ${JSON.stringify(state)}`);});
-    await page.getByLabel('Member email or username').fill(person.username);await page.getByRole('button',{name:'Add member',exact:true}).click();
-    // 2026-11-11: this step failed once on the phone (complete run final7; a neighbouring step failed once in final2 and once in the
-    // 20261106 round) and never alone. Cause not established. The assertion is unchanged; a failure now also reports what the
-    // editor shows instead (the application's own error text, no account content).
-    await expect(page.locator('.account-member-list')).toContainText(person.username).catch(async(error:Error)=>{const state=await page.evaluate(()=>({alerts:[...document.querySelectorAll('.account-group-detail [role=alert],.account-panel [role=alert]')].map(e=>(e.textContent??'').slice(0,160)),editor:Boolean(document.querySelector('.account-group-detail')),members:document.querySelectorAll('.account-member-list article').length,busyButtons:document.querySelectorAll('.account-group-detail button[disabled]').length,privacyStage:document.querySelector('.device-privacy-screen')?.getAttribute('data-privacy-stage')??null})).catch(()=>'page unavailable');throw new Error(`${error.message}\nEditor state when the member was missing: ${JSON.stringify(state)}`);});
-    await photo(page,info,'cross-organization-team');
-    const group=(await groupRequest(page,'/api/groups')).data.groups.find((g:any)=>g.name==='Cross-org team');
-    const noAccess=await sessionApi(peer,'/api/sessions/'+s);diagnostics.allowHttp(peer,'/api/sessions/'+s,404);expect(noAccess.status).toBe(404);
-    await page.goto('/admin?session='+s);await tab(page,'People & access');await page.getByLabel('Group to grant access').selectOption(group.id);await page.getByRole('button',{name:'Grant group access'}).click();await expect(page.locator('.session-group-access .account-member-list')).toContainText('Cross-org team');
-    expect((await sessionDetail(peer,s)).session.role).toBe('viewer');const receiver=await openViewer(peer,s,shared.id);diagnostics.watch(receiver);await expect(receiver.getByText('Visible through current team access only.',{exact:true})).toBeVisible();
-    await page.getByLabel('Access for Cross-org team').selectOption('editor');await expect.poll(async()=> (await sessionDetail(peer,s)).session.role).toBe('editor');
-    await tab(page,'Settings');await page.getByLabel('Session team',{exact:true}).selectOption(group.id);await page.getByRole('button',{name:'Save inheritance',exact:true}).click();await expect(page.getByText('Session inheritance saved.',{exact:true})).toBeVisible();
-    await tab(page,'Activity');await page.getByRole('button',{name:'History & access audit'}).click();await expect(page.locator('.account-event-list')).toContainText('session · group-access · changed');await expect(page.locator('.account-event-list')).toContainText('Research owner');await photo(page,info,'access-audit');
-    await tab(page,'People & access');diagnostics.allowHttp(receiver,'/api/sessions/'+s,404);await page.getByRole('button',{name:'Revoke group access'}).click();await expect(page.locator('.session-group-access .account-member-list article')).toHaveCount(0);expect((await sessionApi(peer,'/api/sessions/'+s)).status).toBe(404);await expect(receiver.locator('.viewer-shell')).toHaveAttribute('data-render-status','unavailable');await expect(receiver.locator('.viewer-candidate,.viewer-last-good')).toHaveCount(0);await expect(receiver.getByText('Visible through current team access only.',{exact:true})).toHaveCount(0);
-  }finally{await peerContext.close();}
 });
 
 test('live topology groups actual windows and distinct devices, shows browser logos and retains offline evidence',async({page,browser,baseURL,diagnostics},info)=>{
@@ -114,7 +76,7 @@ test('approved guests have a separate silhouette, cannot read account history, a
   const guestContext=await isolatedContext(browser,info,baseURL!);try{
     const guest=await guestContext.newPage();const guestDiagnosticUploads:string[]=[];guest.on('request',request=>{if(new URL(request.url()).pathname==='/api/diagnostics')guestDiagnosticUploads.push(request.method());});diagnostics.watch(guest);await guest.goto('/view/'+s+'/'+d.id);await guest.getByRole('button',{name:'Pair this screen'}).click();
     await expect(guest.getByText('Waiting for the owner.',{exact:true})).toBeVisible();await guest.getByLabel('Your name (optional)').fill('Visitor Ada');await guest.getByRole('button',{name:'Add my name'}).click();
-    await tab(page,'People & access');await page.getByRole('button',{name:'Approve screen',exact:true}).click();await expect(guest.locator('.viewer-shell')).toBeVisible();
+    const pair=(await sessionApi<any[]>(page,'/api/sessions/'+s+'/pairings')).data!.find(p=>p.status==='pending');expect(await ownerAccess(page,'/api/pairings/'+pair.id+'/decision','POST',{approve:true})).toBe(200);await expect(guest.locator('.viewer-shell')).toBeVisible();
     await expect.poll(()=>v.locator('.topology-person>header').count()).toBe(2);await expect(v.locator('.topology-avatar.is-guest')).toHaveCount(1);await expect(v.locator('.topology-avatar:not(.is-guest) img')).toHaveCount(1);
     await expect(v.locator('.topology-person').filter({hasText:'Registered host'})).toHaveCount(1);await expect(v.locator('.topology-person').filter({hasText:'Visitor Ada'})).toHaveCount(1);await expect(guest.locator('.topology-avatar:not(.is-guest) img')).toBeVisible();
     // A visible avatar can still be decoding; require the actual guest image to finish loading.

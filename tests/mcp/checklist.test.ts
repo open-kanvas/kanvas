@@ -34,11 +34,11 @@ describe("checklist coverage 1", () => {
                 data: any;
             }).data;
         };
-        const details = await call("kanvas_call", "kanvas.account.details");
+        const details = await call("kanvas_operate", "kanvas.account.details");
         expect(details.id).toBe(owner.user!.id);
         expect(details.tier).toBe('trial');
         const invalid = await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.account.details",
                 arguments: {
@@ -48,12 +48,12 @@ describe("checklist coverage 1", () => {
         }));
         expect(invalid.isError).toBe(true);
         await owner.submit(s.id, [d.id], { version: 1, template: 'checklist', title: 'Checklist', data: { items: [{ id: 'a', title: 'Review', checked: false }] } });
-        const list = await call("kanvas_call", "kanvas.checklist.read", { sessionId: s.id }), key = list.checklists[0].id;
-        const read = await call("kanvas_call", "kanvas.checklist.read", { sessionId: s.id, checklistId: key });
+        const list = await call("kanvas_operate", "kanvas.checklist.read", { sessionId: s.id }), key = list.checklists[0].id;
+        const read = await call("kanvas_operate", "kanvas.checklist.read", { sessionId: s.id, checklistId: key });
         expect(read.items[0].checked).toBe(false);
-        const edited = await call("kanvas_call", "kanvas.checklist.update", { sessionId: s.id, checklistId: key, expectedRevision: read.revision, requestId: 'edit', items: [{ item: 'a', title: 'Review', checked: true }] });
+        const edited = await call("kanvas_operate", "kanvas.checklist.update", { sessionId: s.id, checklistId: key, expectedRevision: read.revision, requestId: 'edit', items: [{ item: 'a', title: 'Review', checked: true }] });
         expect(edited.revision).toBe(1);
-        const shown = await call("kanvas_call", "kanvas.checklist.show", { sessionId: s.id, checklistId: key, displayId: second.id, expectedRevision: 0, requestId: 'show' });
+        const shown = await call("kanvas_operate", "kanvas.checklist.show", { sessionId: s.id, checklistId: key, displayId: second.id, expectedRevision: 0, requestId: 'show' });
         expect(shown.status).toBe('prepared');
         expect((await owner.detail(s.id)).displays.find(x => x.id === second.id)!.view!.data.items).toEqual([expect.objectContaining({ id: 'a', title: 'Review', checked: true })]);
         if (era === 'legacy') {

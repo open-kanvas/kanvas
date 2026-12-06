@@ -15,18 +15,19 @@ it.each(['modern','legacy'])('%s isolates per-call guidance context, overrides, 
  if(era==='modern'){client=new Client({name:'context-test',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',h.baseUrl),{requestInit:{headers}}));}
  else{client=new LegacyClient({name:'context-test',version:'1'});await client.connect(new LegacyTransport(new URL('/mcp',h.baseUrl),{requestInit:{headers}}));}
  const call=(name:string,args:any)=>client.callTool({name,arguments:args});
+ const docs=(result:any)=>{const text=JSON.stringify(result);for(const secret of ['SESSION_ALPHA','SESSION_BETA','FOREIGN_SECRET','agentGuidance'])expect(text).not.toContain(secret);};
  const verify=(result:any,expected?:string)=>{const text=JSON.stringify(result);expect(text).toContain('agentGuidance');expect(text).not.toContain('FOREIGN_SECRET');for(const s of ['SESSION_ALPHA','SESSION_BETA'])expect(text.includes(s)).toBe(s===expected);};
  for(const sessionId of [a.id,b.id]){
   const expected=sessionId===a.id?'SESSION_ALPHA':'SESSION_BETA',activeContext={sessionId};
-  verify(await call('kanvas_discover',{catalog:'operations',action:'search',query:'guidance',activeContext}),expected);
-  for(const operationId of ['kanvas.devices.read','kanvas.guidance.library.list']){const r=await call('kanvas_call',{operationId,arguments:{},activeContext});expect(r.isError).not.toBe(true);verify(r,expected);}
+  docs(await call('kanvas_discover',{catalog:'operations',action:'search',query:'guidance',activeContext}));
+  for(const operationId of ['kanvas.devices.read','kanvas.guidance.library.list']){const r=await call('kanvas_operate',{operationId,arguments:{},activeContext});expect(r.isError).not.toBe(true);verify(r,expected);}
  }
  const results=await Promise.all([a,b,a,b].map(s=>call('kanvas_discover',{catalog:'operations',action:'get',id:'kanvas.guidance.read',activeContext:{sessionId:s.id}})));
- results.forEach((r,i)=>verify(r,i%2?'SESSION_BETA':'SESSION_ALPHA'));
- verify(await call('kanvas_call',{operationId:'kanvas.session.state',arguments:{sessionId:b.id},activeContext:{sessionId:a.id}}),'SESSION_BETA');
- verify(await call('kanvas_call',{operationId:'kanvas.session.state',arguments:{sessionId:foreign.id},activeContext:{sessionId:a.id}}));
- for(const activeContext of [null,undefined,{sessionId:foreign.id}])verify(await call('kanvas_discover',{catalog:'operations',action:'list',...(activeContext===undefined?{}:{activeContext})}));
- const missing=await call('kanvas_call',{operationId:'kanvas.session.state',arguments:{},activeContext:{sessionId:a.id}});expect(missing.isError).toBe(true);verify(missing,'SESSION_ALPHA');
- const malformed=await call('kanvas_discover',{catalog:'operations',action:'list',activeContext:{sessionId:a.id,extra:true}});expect(malformed.isError).toBe(true);verify(malformed);
+ results.forEach(docs);
+ verify(await call('kanvas_operate',{operationId:'kanvas.session.state',arguments:{sessionId:b.id},activeContext:{sessionId:a.id}}),'SESSION_BETA');
+ verify(await call('kanvas_operate',{operationId:'kanvas.session.state',arguments:{sessionId:foreign.id},activeContext:{sessionId:a.id}}));
+ for(const activeContext of [null,undefined,{sessionId:foreign.id}])docs(await call('kanvas_discover',{catalog:'operations',action:'list',...(activeContext===undefined?{}:{activeContext})}));
+ const missing=await call('kanvas_operate',{operationId:'kanvas.session.state',arguments:{},activeContext:{sessionId:a.id}});expect(missing.isError).toBe(true);verify(missing,'SESSION_ALPHA');
+ const malformed=await call('kanvas_discover',{catalog:'operations',action:'list',activeContext:{sessionId:a.id,extra:true}});expect(malformed.isError).toBe(true);docs(malformed);
 },30000);
 

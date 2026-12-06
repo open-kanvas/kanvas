@@ -8,13 +8,13 @@ import type { McpService } from '../../src/server/mcp/types.js';
 const registry = operationTable();
 const catalog = new Map(operationCatalog().map(entry => [entry.id, entry]));
 const json = new Ajv2020({ strict: false, allErrors: true, validateFormats: false });
-it('advertises only the two wire tools and refuses obsolete callable names', () => {
-  expect(listToolDefinitions().map(tool => tool.name)).toEqual(['kanvas_discover', 'kanvas_call']);
+it('advertises only the four wire tools and refuses obsolete callable names', () => {
+  expect(listToolDefinitions().map(tool => tool.name)).toEqual(['kanvas_discover', 'kanvas_operate', 'kanvas_delete', 'kanvas_share']);
   expect([...registry.keys()].sort()).toEqual([...catalog.keys()].sort());
   for (const name of ['kanvas_submit', 'kanvas_inspect', 'kanvas_publish', 'kanvas_session', 'kanvas.publish']) {
     expect(resolveToolCall('discovery', name, {}).error?.issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'tool' })]));
   }
-  expect(resolveToolCall('discovery', 'kanvas_call', { operationId: 'kanvas.not.registered', arguments: {} }).error?.issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'operationId' })]));
+  expect(resolveToolCall('discovery', 'kanvas_operate', { operationId: 'kanvas.not.registered', arguments: {} }).error?.issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'operationId' })]));
 });
 
 it.each([...registry.values()])('$id: discovery, validation and dispatch share the public contract', async operation => {
@@ -26,11 +26,11 @@ it.each([...registry.values()])('$id: discovery, validation and dispatch share t
   expect(detail.examples.length).toBeGreaterThan(0);
   const accepts = json.compile(detail.inputSchema);
   for (const example of detail.examples) {
-    expect(example.tool).toBe('kanvas_call');
+    expect(example.tool).toBe(operation.tool);
     expect(example.arguments.operationId).toBe(operation.id);
     const raw = structuredClone(example.arguments.arguments);
     expect(accepts(raw), JSON.stringify(accepts.errors)).toBe(true);
-    const resolved = resolveToolCall('discovery', 'kanvas_call', { operationId: operation.id, arguments: raw });
+    const resolved = resolveToolCall('discovery', operation.tool, { operationId: operation.id, arguments: raw });
     expect(resolved.error).toBeUndefined();
     if (resolved.error) throw resolved.error;
     const principal = { userId: 'authorized-contract-account', scopes: [...operation.scopes] };

@@ -173,7 +173,7 @@ describe('OAuth refresh continuity and explicit account consent', () => {
             const inbox = data<{
                 interactions: InteractionRecord[];
             }>(await sdk.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.interactions.read",
                     arguments: {
@@ -195,7 +195,7 @@ describe('OAuth refresh continuity and explicit account consent', () => {
             expect((await h.runtime.store.list('token'))).toHaveLength(1);
             clock.mockReturnValue(Date.now() + 65 * 60000);
             data(await sdk.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.sessions.list",
                     arguments: {}

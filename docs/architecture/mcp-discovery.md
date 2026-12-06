@@ -1,8 +1,10 @@
-# Two-tool discovery architecture
+# Four-tool discovery architecture
 
-Both supported MCP transports expose and accept exactly two tools:
+Both supported MCP transports expose and accept exactly four tools:
 - `kanvas_discover`
-- `kanvas_call`
+- kanvas_operate — all reads and routine reversible work
+- kanvas_delete — archive, restore and irreversible removal
+- kanvas_share — sharing and access changes
 
 ## Overview → discover → get → call
 
@@ -10,19 +12,19 @@ Both supported MCP transports expose and accept exactly two tools:
 {"name":"kanvas_discover","arguments":{}}
 {"name":"kanvas_discover","arguments":{"catalog":"operations","action":"search","query":"bring back my saved checklist on another screen"}}
 {"name":"kanvas_discover","arguments":{"catalog":"operations","action":"get","id":"kanvas.checklist.show"}}
-{"name":"kanvas_call","arguments":{"operationId":"kanvas.checklist.show","arguments":{"sessionId":"live-session","checklistId":"live-checklist","displayId":"live-display","expectedRevision":3,"requestId":"unique-request"}}}
+{"name":"kanvas_operate","arguments":{"operationId":"kanvas.checklist.show","arguments":{"sessionId":"live-session","checklistId":"live-checklist","displayId":"live-display","expectedRevision":3,"requestId":"unique-request"}}}
 ```
 
 Examples demonstrate routing, not permission or real source data. Get the operation schema and live authorized state before changing anything.
 
 ## One mental model
 
-Call with no arguments (or `action:overview`) once per conversation. The overview is assembled from live registry summaries plus authorized current screens, recent named sessions and saved guidance; it never creates sessions. For other actions, `catalog` is `operations | templates | help`; `action` is `list | search | get`, or `resolve` for the operations catalog only. [Intent resolution](../intent-discovery.md) covers the bounded five-family read-only workflow.
+With no arguments, discovery returns documentation assembled from registry summaries and an operation/tool map. Current screens, recent sessions and saved guidance are read operations through kanvas_operate, not discovery. For other actions, `catalog` is `operations | templates | help`; `action` is `list | search | get`, or `resolve` for the operations catalog only. [Intent resolution](../intent-discovery.md) covers the bounded five-family read-only workflow.
 - **list** has no default pagination or count limit: return every visible ID and one-line description in flat plain text, not JSON. Optional `prefix` explicitly narrows IDs; optional `examples:true` adds minimal examples and may require safety-budget continuation.
 - **search** requires a bounded natural-language `query`; default `limit:5` (1–20). Return ranked ID/description summaries with bounded minimal examples when available, never full schemas or full help content. The result gives matching total, catalog total, returned count and explicit continuation for alternatives.
 - **get** requires exact `id`. Return an operation schema/annotations/examples, template schema/examples, or focused help content. Template get defaults to `expand:"own"`: nested view slots are named references, not the entire recursive template union; `expand:"full"` requests that union. Unknown and unavailable IDs have indistinguishable errors. No fuzzy fallback.
 
-Both tools accept optional per-call `activeContext`. For ordinary calls it scopes authorized guidance only and never supplies missing operation arguments. Read-only resolve may use explicitly supplied authorized context to propose session arguments; it does not execute a call, choose a browser window or grant access. Explicit operation session/group targets take precedence. When a host hides discovery parameters, use the read-only fallback `kanvas_call {operationId:"kanvas.discover",arguments:{catalog:"help",action:"get",id:"kanvas.help.about"}}`. This fallback cannot execute a nested call.
+All four tools accept optional per-call `activeContext`. For ordinary calls it scopes authorized guidance only and never supplies missing operation arguments. Read-only resolve may use explicitly supplied authorized context to propose session arguments; it does not execute a call, choose a browser window or grant access. Explicit operation session/group targets take precedence. When a host hides discovery parameters, use the read-only fallback `kanvas_operate {operationId:"kanvas.discover",arguments:{catalog:"help",action:"get",id:"kanvas.help.about"}}`. This fallback cannot execute a nested call.
 
 Search results are intentionally not exhaustive; list is. A 384 KiB response-safety budget may split exceptionally large inventories at entry boundaries. In that case list explicitly says INCOMPLETE and prints the exact cursor continuation; search includes `nextCursor`. The cursor binds account, scopes, query/action and visible catalog revision/content. Never silently truncate a contract or return a partial schema. An individually oversized get fails with actionable provider guidance.
 
@@ -40,7 +42,7 @@ Providers receive the authenticated principal and cancellation signal. Private t
 
 ## Execution and compatibility
 
-`kanvas_call` keeps `{operationId, arguments}`; no extra call signature change is needed. The canonical validators and service handlers retain OAuth scope, selected-session authority, CAS/idempotency, consent, cancellation, rich image results and diagnostic instrumentation. Discovery is read-only; the dispatcher conservatively advertises mutation/destruction potential. User/source/report values are never rewritten as guidance. Diagnostic provenance validates the originating kanvas_call operation even when a nested handler fails; recovery summaries translate historical route metadata to current callable routes without modifying stored provenance.
+`kanvas_operate` keeps `{operationId, arguments}`; no extra call signature change is needed. The canonical validators and service handlers retain OAuth scope, selected-session authority, CAS/idempotency, consent, cancellation, rich image results and diagnostic instrumentation. Discovery is documentation-only. Routine operations explicitly advertise destructiveHint:false. The server enforces each operation’s single assigned tool before execution. Archive/restore share the destructive removal tool by owner choice; individual annotations remain truthful. User/source/report values are never rewritten as guidance. Diagnostic provenance validates the originating kanvas_operate operation even when a nested handler fails; recovery summaries translate historical route metadata to current callable routes without modifying stored provenance.
 
 This is an intentional breaking release. Old seven-tool names and former flat/grouped aliases are rejected on every runtime profile, not hidden backdoors. Historical profile configuration values remain accepted only to avoid a configuration migration; they do not alter the public tools. There is one public-ID operation table, grouped by domain, with schema, annotations, scopes and dispatch for every executable operation. Definitions own discovery metadata; no twelve-tool, domain-tool or flat-name translation registry remains. The three help/template catalog helpers remain internal definitions and are not executable public operations. Refresh the MCP connection after deployment.
 

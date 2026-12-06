@@ -15,7 +15,7 @@ export const timerControlInput = z.object({
     sessionId: z.string().min(1).max(128),
     displayId: z.string().min(1).max(128),
     expectedRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional()
-        .describe("Current display revision from kanvas_call with operationId:\"kanvas.display.current\" and arguments:{\u2026}. A new action requires a fresh revision and request ID."),
+        .describe("Current display revision from kanvas_operate with operationId:\"kanvas.display.current\" and arguments:{\u2026}. A new action requires a fresh revision and request ID."),
     requestId: z.string().min(1).max(128)
         .describe('Stable idempotency key. Retry the exact original action after a lost response; the stored receipt and duration are reused, even after a restart.'),
     action: z.enum(['pause', 'resume'])

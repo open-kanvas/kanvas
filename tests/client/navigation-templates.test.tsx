@@ -65,7 +65,7 @@ describe('source-preserving templates and regional display', () => {
         expect(number).toEqual(before);
     });
 });
-it('exposes each operation’s required inputs and full runtime schema through the two-tool discovery facade', () => {
+it('exposes each operation’s required inputs and full runtime schema through the four-tool discovery facade', () => {
     expect(discoveryToolDefinitions()).toHaveLength(2);
     const canonical = canonicalToolDefinitions();
     for (const item of operationCatalog()) {
@@ -75,5 +75,5 @@ it('exposes each operation’s required inputs and full runtime schema through t
             required?: string[];
         }).required ?? [], item.id).toEqual(definition.inputSchema.required ?? []);
     }
-    expect(resolveToolCall('discovery', 'kanvas_call', { operationId: 'kanvas.help', arguments: { topic: 'navigation' } }).error).toBeDefined();
+    expect(resolveToolCall('discovery', 'kanvas_operate', { operationId: 'kanvas.help', arguments: { topic: 'navigation' } }).error).toBeDefined();
 });

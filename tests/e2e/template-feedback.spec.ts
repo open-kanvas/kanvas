@@ -3,12 +3,12 @@ import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import type { AssetRecord, DisplayRecord, VideoControlCommand, ViewSpec } from '../../src/shared/types';
 import type { VideoCommandRecord } from '../../src/server/video-controls';
-import { createDisplay, createSession, expect, openViewer, publishPrepared, register, sessionApi, sessionDetail, tab, test, waitForDisplay } from './support';
+import { createDisplay, createSession, expect, openViewer, publishPrepared, register, sessionApi, sessionDetail, test, waitForDisplay } from './support';
 
 async function workspace(page: Page, name: string) {
   await register(page);
   const sessionId = await createSession(page, name), display = await createDisplay(page, sessionId, 'Template display');
-  await tab(page, 'Library');
+
   return { sessionId, display, base: `/api/sessions/${sessionId}/displays/${display.id}` };
 }
 async function publish(page: Page, viewer: Page, sessionId: string, displayId: string, template: ViewSpec['template'], data: ViewSpec['data'], options: Partial<ViewSpec> = {}) {

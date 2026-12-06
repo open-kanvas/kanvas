@@ -33,7 +33,7 @@ export const sequenceOperationSchema = z.object({
     op: z.literal('sequence'), action: z.enum(['append', 'replace-future', 'replace', 'pause', 'resume', 'seek', 'clear']),
     chunks: z.array(sequenceItemSchema).max(1000).optional(),
     positionMs: z.number().finite().nonnegative().max(120000000).optional(),
-}).strict().describe("Live captions only. append retains clock; replace-future retains current/past; replace resets paused at zero. pause/resume/seek use server time. clear empties and pauses. Read kanvas_call with operationId:\"kanvas.display.current\" and arguments:{\u2026}.sequenceStatus. All mutations use the ordinary patch revision/requestId.");
+}).strict().describe("Live captions only. append retains clock; replace-future retains current/past; replace resets paused at zero. pause/resume/seek use server time. clear empties and pauses. Read kanvas_operate with operationId:\"kanvas.display.current\" and arguments:{\u2026}.sequenceStatus. All mutations use the ordinary patch revision/requestId.");
 export type SequenceOperation=z.infer<typeof sequenceOperationSchema>;
 /** Shared only by captions and supplied instrument frames; no server slide timer. */
 export function changeTimedSequence<T extends TimedItem>(items:T[],current:Playback,action:SequenceOperation['action'],supplied:T[]|undefined,position:number|undefined,nowMs:number):{items:T[];playback:Playback} {

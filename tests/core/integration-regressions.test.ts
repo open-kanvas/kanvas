@@ -166,7 +166,7 @@ describe('the published MCP feedback pagination contract', () => {
         // Reading any page must not consume pending feedback.
         expect((await tool<Inbox>(client, "kanvas.interactions.read", { sessionId: session.id, limit: 100 })).interactions.map(item => item.id)).toEqual(ids);
         const invalid = await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.interactions.read",
                 arguments: {
@@ -185,7 +185,7 @@ describe('the published MCP feedback pagination contract', () => {
         expect(error.message.length).toBeLessThan(300);
         for (const limit of [0, 101]) {
             const invalidLimit = await client.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.interactions.read",
                     arguments: {

@@ -10,7 +10,7 @@ Uses service history, not agent-reconstructed content. Includes current indicato
 
 These are live renderings of retained source, not historical screenshots of a physical display. Current appearance/media may differ from the original rendering. Clicking **Show this view** navigates the original display through its revision-safe history API; editor authority is required. All retained active entries are available without a per-display or gallery-entry cap. The fixed1000-view session cap refuses new publications; start a new session. Navigation consumes no publication slot and publishing from the past preserves forward history. Explicit archives and prior-release archived rows remain recoverable separately; they are not silently reactivated.
 
-Read `kanvas_discover` with `catalog:"templates", action:"get", id:"kanvas.template.overview"` for `overview` before constructing a prepared view. It returns the exact same schema used by `kanvas_call` with `operationId:"kanvas.view.validate"` and nested `arguments` and publishing.
+Read `kanvas_discover` with `catalog:"templates", action:"get", id:"kanvas.template.overview"` for `overview` before constructing a prepared view. It returns the exact same schema used by `kanvas_operate` with `operationId:"kanvas.view.validate"` and nested `arguments` and publishing.
 
 ## Illustrative example
 

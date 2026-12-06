@@ -8,7 +8,7 @@ const posted=()=>fetchMock.mock.calls.filter(call=>call[0]==='/api/diagnostics')
 beforeEach(async()=>{
  vi.resetModules();vi.useFakeTimers();vi.setSystemTime(new Date('2026-11-10T12:00:00Z'));
  const store=new Map<string,string>();vi.stubGlobal('sessionStorage',{getItem:(key:string)=>store.get(key)??null,setItem:(key:string,value:string)=>{store.set(key,value);},removeItem:(key:string)=>{store.delete(key);}});
- vi.stubGlobal('window',new EventTarget());vi.stubGlobal('location',{pathname:'/console'});
+ vi.stubGlobal('window',new EventTarget());vi.stubGlobal('location',{pathname:'/'});
  fetchMock=vi.fn(async()=>new Response(JSON.stringify({data:{accepted:1}}),{status:200,headers:{'content-type':'application/json'}}));vi.stubGlobal('fetch',fetchMock);
  diagnostics=await import('../../src/client/frontend-diagnostics');
  // As in the application: the five-second post is running and the page is signed in.

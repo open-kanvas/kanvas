@@ -28,15 +28,14 @@ test('privacy recovery on another signed-in browser restores the locked installa
  const context=await browser.newContext({baseURL});const recovery=await context.newPage();diagnostics.watch(recovery);
  try{
   expect((await context.request.post('/api/auth/login',{data:account})).status()).toBe(200);
-  await recovery.goto('/console?account=sessions');await expect(recovery.getByRole('heading',{name:'Signed-in browsers',exact:true})).toBeVisible();
+  await recovery.goto('/');await expect(recovery.locator('main.account-overview')).toBeVisible();
   const token=await sessionApi<{token:string}>(recovery,'/api/tokens','POST',{name:'Recovery fixture',scopes:['read','publish']});
   const {Client,StreamableHTTPClientTransport}=await import('@modelcontextprotocol/client');const client=new Client({name:'recovery-fixture',version:'1'});
   await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL),{requestInit:{headers:{Authorization:'Bearer '+token.data!.token}}}));
-  try{diagnostics.allowHttp(page,'/api/',423);const result=await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.device.lock',arguments:{deviceId:devices.data!.devices[0].id}}});expect(result.isError).not.toBe(true);}finally{await client.close();}
+  try{diagnostics.allowHttp(page,'/api/',423);const result=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.device.lock',arguments:{deviceId:devices.data!.devices[0].id}}});expect(result.isError).not.toBe(true);}finally{await client.close();}
   await expect(page.getByText('Kanvas is locked on this device.',{exact:true})).toBeVisible();
-  await recovery.getByRole('button',{name:'Refresh locked devices',exact:true}).click();
-  await recovery.getByRole('button',{name:'Unlock',exact:true}).click();
-  await expect(page.locator('.workspace')).toBeVisible();await expect(recovery.getByRole('button',{name:'Unlock',exact:true})).toHaveCount(0);
+  const unlocked=await recovery.evaluate(async(id)=>{const me=(await(await fetch('/api/auth/me')).json()).data;return (await fetch('/api/devices/'+id+'/unlock',{method:'POST',headers:{'Content-Type':'application/json','X-Kanvas-CSRF':me.csrfToken},body:'{}'})).status;},devices.data!.devices[0].id);expect(unlocked).toBe(200);
+  await expect(page.locator('main.account-overview')).toBeVisible();
  }finally{await context.close();}
 });
 
@@ -78,7 +77,7 @@ test.describe("privacy coverage 2", () => {
             await call("kanvas.device.lock", { deviceId });
             for (const screen of [page, viewer, second]) {
                 await expect(screen.getByText('Kanvas is locked on this device.', { exact: true })).toBeVisible();
-                await expect(screen.locator('.viewer-shell,.workspace')).toHaveCount(0);
+                await expect(screen.locator('.viewer-shell,.account-overview')).toHaveCount(0);
             }
             expect((await page.request.get(`/api/sessions/${s}`)).status()).toBe(423);
             await second.reload();

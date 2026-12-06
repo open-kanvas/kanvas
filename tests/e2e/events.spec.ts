@@ -17,7 +17,6 @@ import { publishPrepared } from './support';
 import { register } from './support';
 import { sessionApi } from './support';
 import { sessionDetail } from './support';
-import { tab } from './support';
 import { test } from './support';
 import { viewerPath } from './support';
 import { waitForDisplay } from './support';
@@ -44,7 +43,7 @@ test.describe("events coverage 1", () => {
         }).data; };
         const current = () => waitForDisplay(page, sessionId, display.id, d => d.revision > 0 && d.appliedRevision === d.revision);
         const show = async (view: ViewSpec) => { await publishPrepared(page, sessionId, [display.id], view); return current(); };
-        const nav = async (navigation: unknown) => { const d = await current(); return call("kanvas_call", "kanvas.navigation.control", { sessionId, displayId: display.id, requestId: randomUUID(), expectedRevision: d.revision, navigation }); };
+        const nav = async (navigation: unknown) => { const d = await current(); return call("kanvas_operate", "kanvas.navigation.control", { sessionId, displayId: display.id, requestId: randomUUID(), expectedRevision: d.revision, navigation }); };
         return { sessionId, display, viewer, client, call, current, show, nav };
     }
     async function photo(page: Page, info: TestInfo, name: string) { const directory = info.outputPath('visuals'); await mkdir(directory, { recursive: true }); await page.screenshot({ path: `${directory}/${info.project.name}-${name}.png`, animations: 'disabled' }); }
@@ -54,7 +53,7 @@ test.describe("events coverage 1", () => {
             await s.show({ version: 1, template: 'progress', data: { task: 'Verify the release', events: [{ id: 'one', title: 'Read exact source', timestamp: '2026-09-16T14:00:00Z', description: 'Original decimal 9007199254740993.001' }] } });
             for (const [i, seconds] of [10, 40].entries()) {
                 const d = await s.current();
-                await s.call("kanvas_call", "kanvas.progress.append", { sessionId: s.sessionId, displayId: s.display.id, requestId: `append-${i}`, expectedRevision: d.revision, event: { id: `event-${i}`, title: i ? 'Public browser checked' : 'Database checked', timestamp: `2026-09-16T14:00:${seconds}Z`, status: 'completed' }, ...(i ? { status: 'completed' } : {}) });
+                await s.call("kanvas_operate", "kanvas.progress.append", { sessionId: s.sessionId, displayId: s.display.id, requestId: `append-${i}`, expectedRevision: d.revision, event: { id: `event-${i}`, title: i ? 'Public browser checked' : 'Database checked', timestamp: `2026-09-16T14:00:${seconds}Z`, status: 'completed' }, ...(i ? { status: 'completed' } : {}) });
                 await s.current();
             }
             await expect(s.viewer.locator('.spine-card')).toHaveCount(3);
@@ -86,7 +85,7 @@ test.describe("events coverage 1", () => {
             await s.nav({ action: 'search', query: 'ERROR' });
             await expect(s.viewer.locator('.log-line')).toHaveCount(3);
             await s.viewer.getByRole('button', { name: 'Inspect log line 102' }).click();
-            await expect.poll(async () => { const result = await s.call("kanvas_call", "kanvas.interactions.read", { sessionId: s.sessionId }); return JSON.stringify(result); }).toContain('9007199254740993.001');
+            await expect.poll(async () => { const result = await s.call("kanvas_operate", "kanvas.interactions.read", { sessionId: s.sessionId }); return JSON.stringify(result); }).toContain('9007199254740993.001');
             expect((await s.current()).view).toEqual(original.view);
             await photo(s.viewer, info, 'log');
             await s.viewer.getByRole('navigation', { name: 'Log pagination' }).getByRole('button', { name: 'Next' }).click();
@@ -115,7 +114,7 @@ test.describe("events coverage 2", () => {
         const current = async () => { const r = (await sessionDetail(page, s)).displays.find(x => x.id === d.id)!; return r; };
         const painted = async (revision: number) => { await expect(v.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision', String(revision)); await expect(v.locator('.viewer-shell')).toHaveAttribute('data-render-status', 'ready'); };
         const show = async (view: ViewSpec) => { const before = await current(); await publishPrepared(page, s, [d.id], view); const next = await waitForDisplay(page, s, d.id, x => x.revision > before.revision && x.appliedRevision === x.revision); await painted(next.revision); return next; };
-        const nav = async (navigation: unknown) => call("kanvas_call", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: (await current()).revision, requestId: randomUUID(), navigation });
+        const nav = async (navigation: unknown) => call("kanvas_operate", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: (await current()).revision, requestId: randomUUID(), navigation });
         return { s, d, v, client, call, current, painted, show, nav };
     }
     type Fixture = Awaited<ReturnType<typeof setup>>;
@@ -141,7 +140,7 @@ test.describe("events coverage 2", () => {
             expect(await a.v.locator('.plain-list-scroll').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
             expect(await a.v.locator('.plain-list li').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(18);
             await photo(a.v, info, 'long-list');
-            await a.call("kanvas_call", "kanvas.tool.log.append", { sessionId: a.s, channel: 'acceptance', requestId: randomUUID(), events: [{ id: 'a', integration: 'Fixture', tool: 'Example tool', status: 'completed', timestamp: '2026-09-23T10:00:00Z', durationMs: 42, summary: 'Completed source refresh.' }] });
+            await a.call("kanvas_operate", "kanvas.tool.log.append", { sessionId: a.s, channel: 'acceptance', requestId: randomUUID(), events: [{ id: 'a', integration: 'Fixture', tool: 'Example tool', status: 'completed', timestamp: '2026-09-23T10:00:00Z', durationMs: 42, summary: 'Completed source refresh.' }] });
             await a.show({ version: 1, template: 'tool-call-log', data: { channel: 'acceptance' } });
             await expect(a.v.locator('.tool-call-content')).toContainText('Example tool');
             expect(await a.v.locator('.tool-call-content>ol>li').first().evaluate(el => el.getBoundingClientRect().height)).toBeLessThan(170);
@@ -153,5 +152,5 @@ test.describe("events coverage 2", () => {
     });
     async function photo(page: Page, info: TestInfo, name: string) { for (const notice of await page.getByRole('button', { name: 'Dismiss notification', exact: true }).all())
         await notice.click(); await page.evaluate(() => document.fonts.ready); await mkdir(info.outputPath('visuals'), { recursive: true }); await page.screenshot({ path: `${info.outputPath('visuals')}/${info.project.name}-${name}.png`, animations: 'disabled' }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(true); }
-    async function asset(a: Fixture, color = '#267f9f', w = 240, h = 120) { return a.call("kanvas_call", "kanvas.asset.import", { sessionId: a.s, name: 'Acceptance logo.svg', mimeType: 'image/svg+xml', base64: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" fill="${color}" stroke="#ffffff" stroke-width="2"/><circle cx="${w / 2}" cy="${h / 2}" r="${h / 3}" fill="#ffffff"/><text x="${w / 2}" y="${h / 2 + 5}" text-anchor="middle" fill="${color}" font-size="16">K</text></svg>`).toString('base64') }); }
+    async function asset(a: Fixture, color = '#267f9f', w = 240, h = 120) { return a.call("kanvas_operate", "kanvas.asset.import", { sessionId: a.s, name: 'Acceptance logo.svg', mimeType: 'image/svg+xml', base64: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" fill="${color}" stroke="#ffffff" stroke-width="2"/><circle cx="${w / 2}" cy="${h / 2}" r="${h / 3}" fill="#ffffff"/><text x="${w / 2}" y="${h / 2 + 5}" text-anchor="middle" fill="${color}" font-size="16">K</text></svg>`).toString('base64') }); }
 });

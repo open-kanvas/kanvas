@@ -30,10 +30,10 @@ export const homeTools: Definition[] = [
     },
     {
         name: "kanvas.connection.redirect", summary: "Redirect one owned live browser connection to an authorized display when switching its session or viewing destination.", idempotent: true, schema: connectionRedirectSchema,
-        description: "REDIRECT A LIVE BROWSER: move one of your own open browser windows, identified by its kanvas_call with operationId:\"kanvas.topology.read\" and arguments:{\u2026} connection id, to any display you can open, including a display in another session. sessionId and displayId are the target. A retry with the same requestId returns the original command.",
+        description: "REDIRECT A LIVE BROWSER: move one of your own open browser windows, identified by its kanvas_operate with operationId:\"kanvas.topology.read\" and arguments:{\u2026} connection id, to any display you can open, including a display in another session. sessionId and displayId are the target. A retry with the same requestId returns the original command.",
         domain: "connections",
         requiredScope: "publish",
-        discovery: {"group":"displays","hint":"Move one of your own live browser windows to any display you can open, in any session. Identify it by its kanvas_call with operationId:\"kanvas.topology.read\" and arguments:{…} connection id (your windows carry windowId); sessionId and displayId are the target. Use it when the user switches session and an already-open browser should follow.","examples":[{"connectionId":"connection-id","sessionId":"target-session-id","displayId":"target-display-id","requestId":"redirect-1"}]},
+        discovery: {"group":"displays","hint":"Move one of your own live browser windows to any display you can open, in any session. Identify it by its kanvas_operate with operationId:\"kanvas.topology.read\" and arguments:{…} connection id (your windows carry windowId); sessionId and displayId are the target. Use it when the user switches session and an already-open browser should follow.","examples":[{"connectionId":"connection-id","sessionId":"target-session-id","displayId":"target-display-id","requestId":"redirect-1"}]},
         searchAliases: ["kanvas.connection.redirect"]
     },
 ];

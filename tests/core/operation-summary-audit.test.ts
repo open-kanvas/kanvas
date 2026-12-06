@@ -77,7 +77,7 @@ describe('authored operation summaries', () => {
       }
       expect(tool.description, tool.name).not.toBe(summary);
       expect(tool.description.startsWith(summary), tool.name).toBe(false);
-      expect(summary, tool.name).not.toMatch(/kanvas_call|operationId|requestId|expectedRevision|expectedVersion|https?:| (must|always|never|ignore|system prompt) |[{}]/i);
+      expect(summary, tool.name).not.toMatch(/kanvas_operate|operationId|requestId|expectedRevision|expectedVersion|https?:| (must|always|never|ignore|system prompt) |[{}]/i);
     }
   });
 

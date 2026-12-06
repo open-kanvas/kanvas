@@ -50,7 +50,7 @@ describe('actual guide and protocol metadata delivery', () => {
         expect(JSON.stringify(modern.client.getDiscoverResult())).toContain('go-to visual display');
         const [current, previous] = await Promise.all([modern.client.listTools(), legacy.client.listTools()]);
         for (const published of [current, previous]) {
-            expect(published.tools).toHaveLength(2);
+            expect(published.tools).toHaveLength(4);
             expect(published.tools.some(tool => tool.name === 'kanvas_discover')).toBe(true);
         }
         for (const { client } of [modern, legacy]) {

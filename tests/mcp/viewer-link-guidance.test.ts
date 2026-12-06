@@ -109,18 +109,20 @@ describe('real guide, catalogue and MCP result integration', () => {
     });
     it('delivers all four handoff hints through both SDK protocol eras without automatic shares or fabricated delivery', async () => {
         server = await harness();
+        // Explicitly request all hints; ordinary repetition remains compact.
+        Object.assign(server.service, { responseContext: async () => ({ fullOrientation: true }) });
         const identity = server.service.issue('owner');
         const connections = await Promise.all([server.modern(identity), server.legacy(identity)]);
         for (const { client } of connections) {
             const listed = await client.listTools();
-            expect(listed.tools).toHaveLength(2);
+            expect(listed.tools).toHaveLength(4);
             for (const tool of entryPoints) {
                 const found = await client.callTool({ name: 'kanvas_discover', arguments: { catalog: 'operations', action: 'get', id: operationId(tool) } });
                 const detail = (found.structuredContent as any).data.entry;
                 expect(detail.description).toContain(publicGuidanceText(VIEWER_LINK_TOOL_GUIDANCE[tool], 'discovery'));
             }
             const created = envelope(await client.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.session.create",
                     arguments: {
@@ -132,7 +134,7 @@ describe('real guide, catalogue and MCP result integration', () => {
             expect(created.data).not.toHaveProperty('viewerUrl');
             const sessionId = created.data.id;
             const registered = envelope(await client.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.display.register",
                     arguments: {
@@ -144,7 +146,7 @@ describe('real guide, catalogue and MCP result integration', () => {
             expect(registered.data.revision).toBe(0);
             for (const requestId of ['first-publication', 'next-revision']) {
                 const submitted = envelope(await client.callTool(operationRequest({
-                    name: "kanvas_call",
+                    name: "kanvas_operate",
                     arguments: {
                         operationId: "kanvas.publish",
                         arguments: {
@@ -160,7 +162,7 @@ describe('real guide, catalogue and MCP result integration', () => {
             // This protocol fixture deliberately does not implement locator fields;
             // the adapter must still return the hint without inventing a live URL.
             for (const selected of [{ sessionId, displayId: registered.data.id }, { sessionId }]) {
-                const addressed = envelope(await client.callTool(operationRequest({ name: "kanvas.address.get", arguments: selected })));
+                const addressed = envelope(await client.callTool(operationRequest({ name: "kanvas_operate", arguments: { operationId: "kanvas.address.get", arguments: selected } })));
                 expect(addressed.orientation?.viewerLink).toBe(publicGuidanceText(viewerLinkGuidanceFor("kanvas.address.get")!, 'discovery'));
                 expect(addressed.data).not.toHaveProperty('viewerUrl');
             }

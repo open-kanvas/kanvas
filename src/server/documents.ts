@@ -170,7 +170,7 @@ function occurrences(text: string, find: string, limit = 1000): DraftRange[] {
 function locate(text: string, find: string, which: number, path: string): DraftRange {
     const found = occurrences(text, find, which), hit = found[which - 1];
     if (!hit)
-        throw issue(path, found.length ? `This text occurs only ${found.length} time${found.length === 1 ? '' : 's'} in the current draft.` : "This text does not occur in the current draft. Read kanvas_call with operationId:\"kanvas.draft.read\" and arguments:{\u2026} for the exact text.");
+        throw issue(path, found.length ? `This text occurs only ${found.length} time${found.length === 1 ? '' : 's'} in the current draft.` : "This text does not occur in the current draft. Read kanvas_operate with operationId:\"kanvas.draft.read\" and arguments:{\u2026} for the exact text.");
     return hit;
 }
 /** Resolve edits against one text into sorted, non-overlapping changes. */
@@ -190,7 +190,7 @@ export function resolveDraftEdits(text: string, edits: readonly DraftEdit[]): Te
             const find = edit.find ?? '';
             const ranges = edit.all ? occurrences(text, find) : [locate(text, find, edit.occurrence ?? 1, `${path}.find`)];
             if (!ranges.length)
-                throw issue(`${path}.find`, "This text does not occur in the current draft. Read kanvas_call with operationId:\"kanvas.draft.read\" and arguments:{\u2026} for the exact text.");
+                throw issue(`${path}.find`, "This text does not occur in the current draft. Read kanvas_operate with operationId:\"kanvas.draft.read\" and arguments:{\u2026} for the exact text.");
             for (const range of ranges)
                 changes.push({ ...range, text: next, order });
         }
@@ -290,7 +290,7 @@ export class DraftDocuments extends DocumentOps {
                 ...(detail === 'full' ? {} : { suggestionDetail: detail }),
                 ...(data.focus ? { focus: data.focus } : {}),
                 versions, attribution: data.attribution ?? 'auto', collaborative: data.collaborative ?? false, activity: data.activity ?? [], ...(diff ? { diff } : {}),
-                next: "Use revision as expectedRevision for kanvas_call with operationId:\"kanvas.draft.edit\" and arguments:{\u2026}, kanvas_call with operationId:\"kanvas.draft.suggest\" and arguments:{\u2026} or kanvas_call with operationId:\"kanvas.draft.review\" and arguments:{\u2026}, each with a new requestId.",
+                next: "Use revision as expectedRevision for kanvas_operate with operationId:\"kanvas.draft.edit\" and arguments:{\u2026}, kanvas_operate with operationId:\"kanvas.draft.suggest\" and arguments:{\u2026} or kanvas_operate with operationId:\"kanvas.draft.review\" and arguments:{\u2026}, each with a new requestId.",
             };
             if (Buffer.byteLength(JSON.stringify(result)) <= 40000)
                 return result;
@@ -392,7 +392,7 @@ export class DraftDocuments extends DocumentOps {
             const check = (key: string, ids: readonly string[]) => {
                 const missing = ids.find(value => !known.has(value));
                 if (missing)
-                    throw issue(key, `There is no suggestion ${missing} at this revision. Read kanvas_call with operationId:"kanvas.draft.read" and arguments:{\u2026} for the current ids.`);
+                    throw issue(key, `There is no suggestion ${missing} at this revision. Read kanvas_operate with operationId:"kanvas.draft.read" and arguments:{\u2026} for the current ids.`);
             };
             check('accept', input.accept ?? []);
             check('reject', input.reject ?? []);
@@ -480,7 +480,7 @@ export class PlannerDocuments extends DocumentOps {
             sessionId: input.sessionId, displayId: input.displayId, revision: display.revision, status: data.status, view: data.view, anchorDate: data.anchorDate, timeZone: data.timeZone,
             ...(data.committedAt ? { committedAt: data.committedAt } : {}), ...(data.categories ? { categories: data.categories } : {}),
             itemsTotal: data.items.length, conflicts: plannerConflicts(data.items),
-            next: committed ? "This plan is committed. kanvas_call with operationId:\"kanvas.planner.edit\" and arguments:{\u2026} (item changes) or kanvas_call with operationId:\"kanvas.planner.propose\" and arguments:{\u2026} reopen it as a draft; use revision as expectedRevision." : "Use revision as expectedRevision for kanvas_call with operationId:\"kanvas.planner.edit\" and arguments:{\u2026}, kanvas_call with operationId:\"kanvas.planner.propose\" and arguments:{\u2026}, kanvas_call with operationId:\"kanvas.planner.review\" and arguments:{\u2026} or kanvas_call with operationId:\"kanvas.planner.finalize\" and arguments:{\u2026}, each with a new requestId.",
+            next: committed ? "This plan is committed. kanvas_operate with operationId:\"kanvas.planner.edit\" and arguments:{\u2026} (item changes) or kanvas_operate with operationId:\"kanvas.planner.propose\" and arguments:{\u2026} reopen it as a draft; use revision as expectedRevision." : "Use revision as expectedRevision for kanvas_operate with operationId:\"kanvas.planner.edit\" and arguments:{\u2026}, kanvas_operate with operationId:\"kanvas.planner.propose\" and arguments:{\u2026}, kanvas_operate with operationId:\"kanvas.planner.review\" and arguments:{\u2026} or kanvas_operate with operationId:\"kanvas.planner.finalize\" and arguments:{\u2026}, each with a new requestId.",
         };
         let items: object[] = data.items, notes = true, withIcs = Boolean(ics), impact = true;
         const proposals = () => data.proposals.map(proposal => {
@@ -490,7 +490,7 @@ export class PlannerDocuments extends DocumentOps {
         for (;;) {
             const result = {
                 ...base, items, truncated: items.length < data.items.length, ...(notes ? {} : { itemDetail: 'Notes omitted to fit one result.' }), proposals: proposals(),
-                ...(withIcs ? { ics } : input.includeIcs ? { icsNote: committed ? 'The iCalendar export does not fit in one result; build calendar entries from items instead.' : "The plan is still a draft. Commit it with kanvas_call with operationId:\"kanvas.planner.finalize\" and arguments:{\u2026} first; the export then covers the committed items." } : {}),
+                ...(withIcs ? { ics } : input.includeIcs ? { icsNote: committed ? 'The iCalendar export does not fit in one result; build calendar entries from items instead.' : "The plan is still a draft. Commit it with kanvas_operate with operationId:\"kanvas.planner.finalize\" and arguments:{\u2026} first; the export then covers the committed items." } : {}),
             };
             if (Buffer.byteLength(JSON.stringify(result)) <= 40000)
                 return result;
@@ -518,7 +518,7 @@ export class PlannerDocuments extends DocumentOps {
             const existing = new Set(data.items.map(item => item.id));
             const missing = [...removals].find(itemId => !existing.has(itemId));
             if (missing)
-                throw issue('removeItemIds', `There is no item ${missing}. Read kanvas_call with operationId:"kanvas.planner.read" and arguments:{\u2026} for the current items.`);
+                throw issue('removeItemIds', `There is no item ${missing}. Read kanvas_operate with operationId:"kanvas.planner.read" and arguments:{\u2026} for the current items.`);
             const clash = upsertIds.find(itemId => removals.has(itemId));
             if (clash)
                 throw issue('removeItemIds', `Item ${clash} cannot be both upserted and removed.`);
@@ -571,7 +571,7 @@ export class PlannerDocuments extends DocumentOps {
             for (const key of ['accept', 'reject'] as const) {
                 const missing = (input[key] ?? []).find(proposalId => !known.has(proposalId));
                 if (missing)
-                    throw issue(key, `There is no pending proposal ${missing} at this revision. Read kanvas_call with operationId:"kanvas.planner.read" and arguments:{\u2026} for the current ids.`);
+                    throw issue(key, `There is no pending proposal ${missing} at this revision. Read kanvas_operate with operationId:"kanvas.planner.read" and arguments:{\u2026} for the current ids.`);
             }
             const accept = new Set(input.accept ?? []), reject = new Set(input.reject ?? []);
             const both = [...accept].find(proposalId => reject.has(proposalId));
@@ -592,11 +592,11 @@ export class PlannerDocuments extends DocumentOps {
         return this.mutate(principal, input, 'planner-finalize', 'planner', PLANNER_READ, view => {
             const data = plannerDataSchema.parse(view.data);
             if (data.status === 'committed')
-                throw issue('expectedRevision', `This plan is already committed${data.committedAt ? ` (${data.committedAt})` : ''}. kanvas_call with operationId:"kanvas.planner.edit" and arguments:{\u2026} or kanvas_call with operationId:"kanvas.planner.propose" and arguments:{\u2026} reopen it as a draft.`);
+                throw issue('expectedRevision', `This plan is already committed${data.committedAt ? ` (${data.committedAt})` : ''}. kanvas_operate with operationId:"kanvas.planner.edit" and arguments:{\u2026} or kanvas_operate with operationId:"kanvas.planner.propose" and arguments:{\u2026} reopen it as a draft.`);
             if (data.proposals.length)
-                throw issue('expectedRevision', `${data.proposals.length === 1 ? '1 proposal is' : `${data.proposals.length} proposals are`} still pending. Decide them with kanvas_call with operationId:"kanvas.planner.review" and arguments:{\u2026}, or drop them with kanvas_call with operationId:"kanvas.planner.edit" and arguments:{\u2026} discardProposals, before finalizing.`);
+                throw issue('expectedRevision', `${data.proposals.length === 1 ? '1 proposal is' : `${data.proposals.length} proposals are`} still pending. Decide them with kanvas_operate with operationId:"kanvas.planner.review" and arguments:{\u2026}, or drop them with kanvas_operate with operationId:"kanvas.planner.edit" and arguments:{\u2026} discardProposals, before finalizing.`);
             const conflicts = plannerConflicts(data.items), committedAt = new Date().toISOString();
-            return { data: { ...data, status: 'committed', committedAt }, summary: { status: 'committed', committedAt, items: data.items.length, conflicts: conflicts.length, ...(conflicts.length ? { conflictNote: 'Committed with the conflicts shown; Kanvas never resolves them.' } : {}), next: "kanvas_call with operationId:\"kanvas.planner.read\" and arguments:{\u2026} with includeIcs returns iCalendar text for a calendar tool." } };
+            return { data: { ...data, status: 'committed', committedAt }, summary: { status: 'committed', committedAt, items: data.items.length, conflicts: conflicts.length, ...(conflicts.length ? { conflictNote: 'Committed with the conflicts shown; Kanvas never resolves them.' } : {}), next: "kanvas_operate with operationId:\"kanvas.planner.read\" and arguments:{\u2026} with includeIcs returns iCalendar text for a calendar tool." } };
         });
     }
 }

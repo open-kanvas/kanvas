@@ -74,7 +74,7 @@ export class Navigation {
     private async liveViewer(p: AuthPrincipal, sessionId: string, displayId: string, viewerId: string) {
         const viewer = (await this.service.experience.viewers(p, sessionId, displayId)).find(x => x.id === viewerId);
         if (!viewer)
-            throw new AppError('VIEWER_UNAVAILABLE', "Select a currently connected viewer using kanvas_call with operationId:\"kanvas.viewers.read\" and arguments:{\u2026}.", 409);
+            throw new AppError('VIEWER_UNAVAILABLE', "Select a currently connected viewer using kanvas_operate with operationId:\"kanvas.viewers.read\" and arguments:{\u2026}.", 409);
     }
     async read(p: AuthPrincipal, raw: unknown) {
         const a = navigationReadSchema.parse(raw), d = (await this.service.display(p, a.sessionId, a.displayId)), s = (await this.service.access(p, a.sessionId)), position = (await this.position(a.sessionId, d.id, a.viewerId, (s.config.syncMode ?? 'independent') !== 'independent'));
@@ -101,7 +101,7 @@ export class Navigation {
         if (a.navigation.action === 'zoom' && !a.viewerId) {
             const viewers = await this.service.experience.viewers(p, a.sessionId, a.displayId);
             if (viewers.length !== 1)
-                throw new AppError('VIEWER_REQUIRED', "Zoom belongs to one device window. Select viewerId from kanvas_call with operationId:\"kanvas.viewers.read\" and arguments:{\u2026} (exactly one connected viewer may be inferred).", 409);
+                throw new AppError('VIEWER_REQUIRED', "Zoom belongs to one device window. Select viewerId from kanvas_operate with operationId:\"kanvas.viewers.read\" and arguments:{\u2026} (exactly one connected viewer may be inferred).", 409);
             a.viewerId = viewers[0].id;
         }
         if (a.viewerId) {
@@ -202,7 +202,7 @@ export class Navigation {
                 (await s.store.put('navigation-receipt', { id: key, sessionId: a.sessionId, digest, result, createdAt: now() }));
             }));
             s.emit({ type: 'display', sessionId: a.sessionId, displayId: d.id, revision: d.revision });
-            return { ...result, note: "Accepted navigation; read kanvas_call with operationId:\"kanvas.navigation.read\" and arguments:{\u2026} for per-viewer application. No source data or history changed." };
+            return { ...result, note: "Accepted navigation; read kanvas_operate with operationId:\"kanvas.navigation.read\" and arguments:{\u2026} for per-viewer application. No source data or history changed." };
         });
     }
     async measure(p: AuthPrincipal, sessionId: string, displayId: string, raw: unknown) {

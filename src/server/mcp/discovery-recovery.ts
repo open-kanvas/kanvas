@@ -4,7 +4,7 @@ import type {TemplateId} from '../../shared/types.js';
 
 /** Only public builtin contracts; no request values or account data in recovery. */
 export function discoveryFallback(catalog: string, id: string) {
-  return {tool:'kanvas_call', arguments:{operationId:'kanvas.discover', arguments:{catalog,action:'get',id}}};
+  return {tool:'kanvas_operate', arguments:{operationId:'kanvas.discover', arguments:{catalog,action:'get',id}}};
 }
 let operationSearch: LocalSearch<CatalogItem> | undefined;
 function closestOperations(query: string): CatalogItem[] {

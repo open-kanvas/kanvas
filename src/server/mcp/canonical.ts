@@ -1,3 +1,4 @@
+import {operationPolicy} from './operation-policy.js';
 import {decisionTools} from '../decisions.js';
 import {pictureTools} from '../picture-in-picture.js';
 import {sessionAgentKeyTools} from '../session-agent-keys.js';
@@ -148,7 +149,7 @@ function forgiving(tool:Definition):Definition {
   if(tool.readOnly || !(schema instanceof z.ZodObject) || !schema.shape.requestId)return tool;
   return {...tool,idempotent:false,schema:schema.safeExtend({requestId:schema.shape.requestId.optional().transform((value:string|undefined)=>value??randomUUID()).describe('Stable ID deduplicates retries; omission creates a fresh ID per call.')}).meta(requestFallbackMetadata(schema.meta()??{}))};
 }
-export const CANONICAL_TOOLS: readonly Definition[] = definitions.map(forgiving).map(tool => Object.hasOwn(VIEWER_LINK_TOOL_GUIDANCE, tool.name)
+export const CANONICAL_TOOLS: readonly Definition[] = definitions.map(forgiving).map(tool => ({...tool,...operationPolicy(tool)})).map(tool => Object.hasOwn(VIEWER_LINK_TOOL_GUIDANCE, tool.name)
     ? { ...tool, description: `${tool.description} First use: provide the actual literal, clickable, copyable URL as text, including in voice mode; do not repeat it after every update. ${VIEWER_LINK_TOOL_GUIDANCE[tool.name as keyof typeof VIEWER_LINK_TOOL_GUIDANCE]}` }
     : tool).map(tool => tool.name === "kanvas.publish" ? { ...tool, description: `${VISUAL_INTENT_SUBMIT_HINT} ${tool.description} ${PUBLISHING_DESCRIPTION}` }
     : tool.name === "kanvas.guide" ? { ...tool, description: `${tool.description} Topic operations groups the callable capabilities and distinguishes their effects; topic publishing provides complete context/data/intent recipes and common exact data shapes without a required schema round trip.` } : tool)

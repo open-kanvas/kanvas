@@ -1,21 +1,16 @@
-import { randomInt, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import type { KanvasService } from './domain.js';
-import { hash, type AuthPrincipal } from './auth.js';
+import { type AuthPrincipal } from './auth.js';
 import { AppError, id, now, required } from './store.js';
-import type { DisplayRecord, SessionRecord } from '../shared/types.js';
+import type { SessionRecord } from '../shared/types.js';
 const identifier=z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 export const archiveListSchema=z.object({sessionId:identifier.optional()}).strict();
 const archiveTargetFields={resource:z.enum(['session','display','view']),sessionId:identifier,targetId:identifier.optional(),targetIds:z.array(identifier).min(1).max(100).refine(ids=>new Set(ids).size===ids.length).optional()};
 export const archiveCreateSchema=z.strictObject(archiveTargetFields);
 export const archiveRestoreSchema=z.strictObject(archiveTargetFields);
-export const archiveDeleteRequestSchema=z.strictObject({...archiveTargetFields,confirmationSessionId:identifier.optional(),confirmationDisplayId:identifier.optional()});
-export const archiveDeleteConfirmSchema=z.strictObject({...archiveTargetFields,challengeId:identifier,words:z.string().min(1).max(160)});
-type ArchiveMutation=z.infer<typeof archiveCreateSchema>&{action:'archive'|'restore'|'request-delete'|'confirm-delete';confirmationSessionId?:string;confirmationDisplayId?:string;challengeId?:string;words?:string};
+export const archiveDeleteSchema=z.strictObject(archiveTargetFields);
+type ArchiveMutation=z.infer<typeof archiveCreateSchema>&{action:'archive'|'restore'|'delete'};
 interface Target {id:string;sessionId?:string;name?:string;view?:unknown;revision?:number;displayId?:string;archivedAt?:string}
-interface Challenge {id:string;sessionId:string;ownerId:string;resource:'session'|'display'|'view';targetId?:string;targetIds?:string[];hash:string;expiresAt:number;toastId:string;confirmationSessionId:string;attempts?:number}
-const words='Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu'.split(' ');
-const normalize=(value:string)=>value.toLowerCase().trim().replace(/[^a-z]+/g,' ').replace(/\bx ray\b/g,'xray').replace(/\bjuliet\b/g,'juliett').trim();
 /** Archive is reversible and retained indefinitely. Only explicit owner approval can purge. */
 export class Archive {
  constructor(readonly service:KanvasService){}
@@ -33,12 +28,11 @@ export class Archive {
      if(session.archivedAt)items.push({resource:'session',sessionId:session.id,targetId:session.id,name:session.name,archivedAt:session.archivedAt});
      for(const resource of ['display','view'] as const)for(const target of await this.service.store.list<Target>(this.kind(resource),session.id,true))if(target.archivedAt)items.push({resource,sessionId:session.id,targetId:target.id,name:target.name,revision:target.revision,archivedAt:target.archivedAt});
    }
-   return {items,retention:'Archived items are kept indefinitely and still count toward trial limits. Restore explicitly; permanent deletion requires a fresh 120-second visual confirmation.'};
+   return {items,retention:'Archived items are kept indefinitely and still count toward trial limits. Restore explicitly; permanent deletion requires the item to be archived first.'};
  }
  async create(p:AuthPrincipal,raw:unknown){return this.mutate(p,{...archiveCreateSchema.parse(raw),action:'archive'});}
  async restore(p:AuthPrincipal,raw:unknown){return this.mutate(p,{...archiveRestoreSchema.parse(raw),action:'restore'});}
- async requestDelete(p:AuthPrincipal,raw:unknown){return this.mutate(p,{...archiveDeleteRequestSchema.parse(raw),action:'request-delete'});}
- async confirmDelete(p:AuthPrincipal,raw:unknown){return this.mutate(p,{...archiveDeleteConfirmSchema.parse(raw),action:'confirm-delete'});}
+ async delete(p:AuthPrincipal,raw:unknown){return this.mutate(p,{...archiveDeleteSchema.parse(raw),action:'delete'});}
  private async mutate(p:AuthPrincipal,a:ArchiveMutation){return this.service.store.atomic(async()=>this.service.store.transaction(async()=>{
    const store=this.service.store;
    await this.owner(p,a.sessionId);
@@ -53,30 +47,9 @@ export class Archive {
    }
    const target=targets[0];
    const selection=a.targetIds?{targetIds}:{targetId};
-   if(a.action==='request-delete'){
-     const confirmationSessionId=a.confirmationSessionId??a.sessionId;
-     await this.service.access(p,confirmationSessionId,'owner');
-     const displays=await store.list<DisplayRecord>('display',confirmationSessionId);
-     const confirmationDisplayId=a.confirmationDisplayId??(displays.length===1?displays[0].id:undefined);
-     if(!confirmationDisplayId)throw new AppError('CONFIRMATION_DISPLAY_REQUIRED','Choose the current display on which to show the deletion warning.');
-     await this.service.display(p,confirmationSessionId,confirmationDisplayId,'owner');
-     for(const old of await store.list<Challenge>('delete-challenge',a.sessionId))if(old.ownerId===p.userId){await store.delete('delete-challenge',old.id);await store.delete('toast',old.toastId);}
-     const code=Array.from({length:3},()=>words[randomInt(words.length)]).join(' '),challengeId=id(),toastId=id(),expiresAt=Date.now()+120000;
-     const people=await store.db.prepare('SELECT user_id FROM members WHERE session_id=? AND user_id<>?').all(a.sessionId,p.userId);
-     const grants=await store.list<{role:string|null;groupId:string}>('session-group-grant',a.sessionId);
-     const groups=[];for(const grant of grants.filter(g=>g.role)){const g=await store.get<{name:string}>('group',grant.groupId);if(g)groups.push(g.name);}
-     const shared=people.length||groups.length?` Deleted for everyone, including ${people.length} other member(s)${groups.length?` and groups: ${groups.join(', ')}`:''}.`:'';
-     const warning=`PERMANENT DELETE · ${a.resource}: ${targets.length>1?`${targets.length} selected views: ${targets.slice(0,5).map(t=>String(t.name??`revision ${t.revision??t.id}`).slice(0,80)).join(', ')}${targets.length>5?' and more':''}`:target.name??target.revision??target.id}. This cannot be undone.${shared} To authorize deletion, read the displayed three words to your agent within 120 seconds. Otherwise do nothing; the request expires.`;
-     await store.put('toast',{id:toastId,sessionId:confirmationSessionId,displayId:confirmationDisplayId,ownerId:p.userId,confirmation:true,confirmationWords:code,text:warning,severity:'warning',sticky:false,createdAt:now(),expiresAt:new Date(expiresAt).toISOString()});
-     const challenge:Challenge={id:challengeId,sessionId:a.sessionId,ownerId:p.userId,resource:a.resource,...selection,hash:hash(normalize(code)),expiresAt,toastId,confirmationSessionId};await store.put('delete-challenge',challenge);
-     return {challengeId,expiresAt:new Date(expiresAt).toISOString(),warning:'A non-recoverable deletion warning was sent to the selected current screen; this is not a browser acknowledgement. Ask the user to read the three words back. Never infer approval or retrieve the words yourself.',confirmationSessionId,confirmationDisplayId};
-   }
-   if(a.action==='confirm-delete'){
-     const challenge=required(a.challengeId?await store.get<Challenge>('delete-challenge',a.challengeId):undefined,'Start a fresh permanent-delete request.');
-     if(challenge.ownerId!==p.userId||challenge.sessionId!==a.sessionId||JSON.stringify(challenge.targetIds??[challenge.targetId])!==JSON.stringify(targetIds)||challenge.resource!==a.resource)throw new AppError('NOT_FOUND','The confirmation does not authorize this target.',404);
-     if(Date.now()>=challenge.expiresAt)throw new AppError('CONFIRMATION_EXPIRED','The two-minute approval window expired. Nothing was deleted.',410);
-     const supplied=hash(normalize(a.words??''));if(!timingSafeEqual(Buffer.from(challenge.hash),Buffer.from(supplied))){challenge.attempts=(challenge.attempts??0)+1;if(challenge.attempts>=3){await store.delete('delete-challenge',challenge.id);await store.delete('toast',challenge.toastId);}else await store.put('delete-challenge',challenge);return {deleted:false,code:'CONFIRMATION_MISMATCH',message:challenge.attempts>=3?'Three incorrect attempts. Start a new request. Nothing was deleted.':'The words did not match. Nothing was deleted.'};}
-     await store.delete('delete-challenge',challenge.id);await store.delete('toast',challenge.toastId);
+   if(a.action==='delete'){
+     // Validate the entire batch under the same serialized transaction used by restore.
+     if(targets.some(item=>!item.archivedAt))throw new AppError('ARCHIVE_FIRST','Archive every selected item first. Permanent delete never archives implicitly.',409);
      for(const item of targets)await this.remove(p,a.resource,a.sessionId,item);
      await this.service.accounts.audit('archive.permanently-deleted',{actorId:p.userId,sessionId:a.sessionId,details:{resource:a.resource,targetId:targetIds.join(',')}});
      this.service.emit({type:a.resource==='session'?'ended':'display',sessionId:a.sessionId,...(a.resource==='display'?{displayId:targetId}:{})});
@@ -128,6 +101,6 @@ export class Archive {
      for(const row of await store.query<{kind:string;id:string;value:string}>('SELECT kind,id,value FROM documents WHERE session_id=$1',[sessionId]).then(r=>r.rows)){
        const value=JSON.parse(row.value);if(value.displayId===target.id||['display','display-timeline'].includes(row.kind)&&row.id===target.id)await store.delete(row.kind,row.id);
      }
-   }else{if(!target.archivedAt)await this.detachView(p,sessionId,target);await store.delete('display-history',target.id);}
+   }else{await store.delete('display-history',target.id);}
  }
 }

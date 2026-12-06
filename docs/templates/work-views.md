@@ -6,7 +6,7 @@ These source-driven templates extend KANVAS without connecting it to email, chat
 | --- | --- |
 | `email` | `messages`: from/to/cc/subject/timestamp/body; exact text and thread boundaries |
 | `inbox` | `items`: sender, subject, snippet, timestamp and unread; read-only rows with paging or scrolling, no embedded full-message actions |
-| `chat` | `messages`: stable id, sender, source timestamp and exact text; optional `contextLabel`, `conversationLabel` and `participants`; `kanvas_call` with `operationId:"kanvas.chat.append"` and nested `arguments` accumulates new messages |
+| `chat` | `messages`: stable id, sender, source timestamp and exact text; optional `contextLabel`, `conversationLabel` and `participants`; `kanvas_operate` with `operationId:"kanvas.chat.append"` and nested `arguments` accumulates new messages |
 | `record-detail` | One supplied id/title, optional status/assignees/description/scalar fields, bounded activity and related records; no provider connection |
 | `cards` | Generic records with id/title, free status, labels, assignees and custom scalar fields |
 | `bookmarks` | External URL collection with optional categories/favicon; Web view drilldown and viewer-activated new-tab link |
@@ -20,7 +20,7 @@ Get each exact contract and a ready example through `kanvas_discover` with `cata
 
 ## Agent-authored selection
 
-`kanvas_call` with `operationId:"kanvas.selection.set"` and nested `arguments` requires sessionId, displayId and selection. Supply a stable requestId for retries; expectedRevision is an optional stale-write guard. The view stores the original complete source and a separate selection instruction. Setting selection to null restores all records in their original order.
+`kanvas_operate` with `operationId:"kanvas.selection.set"` and nested `arguments` requires sessionId, displayId and selection. Supply a stable requestId for retries; expectedRevision is an optional stale-write guard. The view stores the original complete source and a separate selection instruction. Setting selection to null restores all records in their original order.
 
 ```json
 {
@@ -38,7 +38,7 @@ Email, inbox and chat are read-oriented surfaces: they accept no generic reply/i
 
 ## Incremental chat
 
-`kanvas_call` with `operationId:"kanvas.chat.append"` and nested `arguments` accepts up to 100 supplied messages per call, up to 1,000 in a thread, each with a stable unique ID. The original sender, text and timestamp remain exact. Same requestId plus identical input retries once; competing revisions and repeated message IDs are rejected. A viewer who has scrolled back is not pulled to the latest message. There is no send-to-Slack/email/WhatsApp action.
+`kanvas_operate` with `operationId:"kanvas.chat.append"` and nested `arguments` accepts up to 100 supplied messages per call, up to 1,000 in a thread, each with a stable unique ID. The original sender, text and timestamp remain exact. Same requestId plus identical input retries once; competing revisions and repeated message IDs are rejected. A viewer who has scrolled back is not pulled to the latest message. There is no send-to-Slack/email/WhatsApp action.
 
 ## Bookmarks and tabs
 

@@ -147,7 +147,7 @@ describe('RFC8628 durable account-only device authorization', () => {
         try {
             await sdk.connect(new StreamableHTTPClientTransport(new URL('/mcp', h.baseUrl), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
             const own = await sdk.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.sessions.list",
                     arguments: {}
@@ -155,7 +155,7 @@ describe('RFC8628 durable account-only device authorization', () => {
             }));
             expect(own.isError).not.toBe(true);
             const create = await sdk.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.session.create",
                     arguments: {
@@ -165,7 +165,7 @@ describe('RFC8628 durable account-only device authorization', () => {
             }));
             expect(create.isError).toBe(true);
             const read = await sdk.callTool(operationRequest({
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.session.state",
                     arguments: {

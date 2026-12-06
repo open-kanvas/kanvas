@@ -35,31 +35,35 @@
 
 .overview-miniature{height:140px;display:flex;overflow:hidden;position:relative;background:var(--surface)}.overview-miniature>.display-grid-frame{width:100%;height:100%}.overview-static-preview{margin:auto;padding:12px;text-align:center;display:grid;gap:8px;font-size:12px}.overview-session .overview-miniature .render-surface{font-size:initial}
 
-/* Uniform root cards: content never determines track size. Explicit zoom is untouched. */
-.account-overview{padding:16px clamp(12px,2vw,28px);padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
-.account-overview>header{margin-bottom:16px}
-.overview-sessions{max-width:1800px;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;align-items:stretch}
-.overview-session,.overview-session:has(.overview-displays>li:nth-child(2)){position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:8.9rem 7.5rem 2rem;gap:.5rem;padding:.75rem;border-radius:10px;min-width:0}
-.overview-session>header,.overview-session:has(.overview-displays>li:nth-child(2))>header{grid-column:1;grid-row:1;align-self:stretch;min-width:0;overflow:hidden}
-.overview-session h2{font-size:1.05rem;line-height:1.3;height:4.095rem;margin:0 0 .3rem}
-.overview-session h2 a{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.overview-session header p{font-size:.75rem;line-height:1.4;margin:.15rem 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.overview-display-slot{grid-column:1;grid-row:2;min-width:0;min-height:0}
-.overview-session .overview-displays{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:7.5rem;gap:.4rem;height:100%}
-.overview-displays li{min-width:0;min-height:0}
-.overview-displays a{height:100%;display:flex;flex-direction:column}
+/* Compact uniform root cards. Window overviewScale and browser zoom remain untouched. */
+.account-overview{padding:12px clamp(12px,2vw,24px);padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+.account-overview>header{margin-bottom:12px}
+.overview-sessions{max-width:none;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:8px;align-items:stretch}
+.overview-session,.overview-session:has(.overview-displays>li:nth-child(2)){position:relative;display:flex;flex-direction:column;gap:.3rem;padding:.5rem;border-radius:8px;min-width:0}
+.overview-session>header,.overview-session:has(.overview-displays>li:nth-child(2))>header{align-self:stretch;min-width:0;overflow:hidden}
+.overview-session h2{font-size:1rem;line-height:1.4;height:1.4em;margin:0}
+.overview-session h2 a{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+.overview-session header p{font-size:.75rem;line-height:1.4;margin:.1rem 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.overview-display-slot{min-width:0;min-height:0;aspect-ratio:16/9;width:100%}
+.overview-session .overview-displays{display:block;height:100%;margin:0}
+.overview-displays li{height:100%;min-width:0;min-height:0}
+.overview-displays a{height:100%;display:flex;flex-direction:column;box-sizing:border-box}
 .overview-session .overview-miniature{height:auto;flex:1;min-height:0}
-.overview-session .overview-static-preview{padding:.2rem;font-size:.7rem;line-height:1.2;gap:.2rem}
-.overview-display-name{font-size:.7rem;padding:.25rem;gap:.2rem;flex:none;line-height:1.4;min-width:0}
-.overview-display-name>span:first-child{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.overview-no-display{box-sizing:border-box;min-height:0;height:100%;font-size:.8rem}
-.account-overview .overview-card-actions{grid-row:3;display:flex;flex-wrap:nowrap;margin:0;padding:0;align-items:center;gap:.65rem;min-width:0;padding-right:5.6rem;font-size:.75rem}
-.overview-details-toggle{font:inherit;color:inherit;border:0;background:transparent;text-decoration:underline;padding:.35rem 0;cursor:pointer}
-.overview-more-displays{white-space:nowrap}
-.overview-session>.overview-sharing{position:absolute;right:.75rem;bottom:.85rem;margin:0;font-size:.75rem;line-height:1.4}
-.overview-card-details{position:absolute;z-index:5;inset:.5rem;overflow:auto;overscroll-behavior:contain;padding:1rem;background:var(--surface,#f5f5f5);color:var(--text,#323232);border:2px solid var(--accent,#9690ff);border-radius:8px;font-size:.875rem;overflow-wrap:anywhere;box-shadow:0 8px 24px #0003}
-.overview-card-details h3{font-size:1rem;margin:0 0 .5rem}.overview-card-details p{margin:.5rem 0}.overview-card-details ul{padding-left:1.25rem}.overview-card-details a{display:inline-block;padding:.25rem 0}.overview-card-details button{display:block;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:.5rem;margin-top:.5rem}
+.overview-session .overview-static-preview{padding:.2rem;font-size:.8rem;line-height:1.3;gap:.2rem}
+.overview-no-display{box-sizing:border-box;min-height:0;height:100%;font-size:.8rem;padding:.4rem;gap:.2rem}
+.account-overview .overview-card-actions{display:flex;justify-content:space-between;align-items:center;gap:.4rem;min-height:1.6rem;margin:0;padding:0;font-size:.75rem}
+.overview-details-toggle{font:inherit;color:inherit;border:1px solid var(--border,#343746);border-radius:4px;background:transparent;min-height:44px;min-width:44px;padding:.3rem .5rem;cursor:pointer}
+.overview-card-actions>.overview-sharing{margin:0 0 0 auto;font-size:.75rem;line-height:1.4;padding:.15rem .4rem;flex:none}
+.overview-card-details{position:absolute;z-index:5;inset:.25rem;overflow:auto;overscroll-behavior:contain;padding:.6rem;background:var(--surface,#f5f5f5);color:var(--text,#323232);border:2px solid var(--accent,#9690ff);border-radius:6px;font-size:.875rem;overflow-wrap:anywhere;box-shadow:0 8px 24px #0003}
+.overview-card-details h3{font-size:1rem;margin:0 0 .5rem}.overview-card-details p{margin:.5rem 0}.overview-card-details ul{padding-left:1.25rem}.overview-card-details a{display:inline-flex;align-items:center;min-height:44px;padding:.25rem 0}.overview-card-details button{display:block;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;min-height:44px;padding:.5rem;margin-top:.5rem}
 .account-overview button:focus-visible{outline:2px solid var(--text,#323232);outline-offset:3px}
-/* Small TV CSS viewports retain density without six skinny monitor columns. */
-@media(min-width:761px) and (max-height:500px){.overview-sessions{grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr))}.overview-session,.overview-session:has(.overview-displays>li:nth-child(2)){grid-template-rows:7.5rem 4.8rem 1.8rem;gap:.35rem;padding:.6rem}.overview-session h2{font-size:.95rem;height:3.705rem}.overview-session header p{font-size:.68rem;margin:.05rem 0}.overview-session .overview-displays{grid-template-rows:4.8rem}.overview-card-actions{gap:.4rem}.overview-session>.overview-sharing{right:.6rem;bottom:.7rem}}
-@media(max-width:560px){.overview-sessions{grid-template-columns:minmax(0,1fr)}}
+.overview-layout-list{grid-template-columns:minmax(0,1fr)}
+.overview-layout-list .overview-session{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;min-height:44px}
+.overview-layout-list .overview-session>header{grid-column:1;grid-row:1;align-self:center}
+.overview-layout-list .overview-display-slot{grid-column:1/-1;grid-row:2;width:min(100%,240px)}
+.overview-layout-list .overview-card-actions{grid-column:2;grid-row:1}
+.overview-without-thumbnail{min-height:44px}
+.overview-layout-thumbnails .overview-session{padding:0;border:0;gap:0}
+.overview-open-session{display:inline-flex;align-items:center;min-height:44px}
+/* One readable column on phones; larger screens gain columns through available width. */
+@media(max-width:560px){.overview-sessions{grid-template-columns:minmax(0,1fr)}.overview-layout-list .overview-session{grid-template-columns:minmax(0,1fr)}.overview-layout-list .overview-card-actions{grid-column:1;grid-row:3}}

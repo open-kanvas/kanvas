@@ -40,7 +40,7 @@ describe("privacy coverage 1", () => {
         for (const [name] of PRIVACY_MAPPING) {
             const operationId = name;
             const args = name === "kanvas.display.lockdown" ? { sessionId: s.id, displayId: d.id, locked: true } : { deviceId: device.id };
-            const request = { name: 'kanvas_call', arguments: { operationId, arguments: args } };
+            const request = { name: 'kanvas_operate', arguments: { operationId, arguments: args } };
             expect((await foreign.callTool(request)).isError).toBe(true);
             expect((await readOnly.callTool(request)).isError).toBe(true);
             const result = await ownerClient.callTool(request);

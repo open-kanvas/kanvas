@@ -150,7 +150,7 @@ describe("oauth coverage 1", () => {
             try {
                 await sdk.connect(new StreamableHTTPClientTransport(new URL('/mcp', h.baseUrl), { requestInit: { headers: { Authorization: `Bearer ${issued.body.access_token}` } } }));
                 const permitted = await sdk.callTool(operationRequest({
-                    name: "kanvas_call",
+                    name: "kanvas_operate",
                     arguments: {
                         operationId: "kanvas.session.state",
                         arguments: {
@@ -160,7 +160,7 @@ describe("oauth coverage 1", () => {
                 }));
                 expect(permitted.isError).not.toBe(true);
                 const rejected = await sdk.callTool(operationRequest({
-                    name: "kanvas_call",
+                    name: "kanvas_operate",
                     arguments: {
                         operationId: "kanvas.session.state",
                         arguments: {

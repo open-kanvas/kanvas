@@ -16,7 +16,7 @@ it.each(['legacy','modern-header','modern-meta'])('%s isolates repetition betwee
  const make=async()=>{const id=randomUUID(),headers:Record<string,string>={Authorization:'Bearer '+token.value};if(era==='modern-header')headers['Kanvas-Connection-Id']=id;
   const c=era==='legacy'?new LegacyClient({name:'same-agent',version:'1'}):new Client({name:'same-agent',version:'1'},{versionNegotiation:{mode:{pin:'2026-07-28'}}});clients.push(c);
   if(era==='legacy')await (c as LegacyClient).connect(new LegacyTransport(new URL('/mcp',h.baseUrl),{requestInit:{headers}}));else await (c as Client).connect(new StreamableHTTPClientTransport(new URL('/mcp',h.baseUrl),{requestInit:{headers}}));
-  return async(operationId:string,args:Record<string,unknown>={sessionId:s.id})=>{const r=await c.callTool({name:'kanvas_call',arguments:{operationId,arguments:args},...(era==='modern-meta'?{_meta:{'kanvas/connectionId':id}}:{})});expect(r.isError,JSON.stringify(r)).not.toBe(true);return r as any;};};
+  return async(operationId:string,args:Record<string,unknown>={sessionId:s.id})=>{const r=await c.callTool({name:'kanvas_operate',arguments:{operationId,arguments:args},...(era==='modern-meta'?{_meta:{'kanvas/connectionId':id}}:{})});expect(r.isError,JSON.stringify(r)).not.toBe(true);return r as any;};};
  const a=await make(),b=await make();
  const state=(call:Awaited<ReturnType<typeof make>>,sessionId=s.id)=>call('kanvas.session.state',{sessionId});
  const first=await state(a),second=await state(a);expect(first.structuredContent.firstContact).toBeUndefined();expect(second.structuredContent.firstContact).toBeUndefined();
@@ -43,7 +43,7 @@ it.each(['legacy','modern-header','modern-meta'])('%s isolates repetition betwee
 it('anonymous stateless connections cannot suppress another caller and saved text stays unchanged',async()=>{
  h=await startHarness();const owner=await h.account(),s=await owner.session(),token=await h.runtime.auth.issueToken(owner.user!.id,'Same stateless agent',['read','publish']);
  const client=new Client({name:'anonymous',version:'1'},{versionNegotiation:{mode:{pin:'2026-07-28'}}});clients.push(client);await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',h.baseUrl),{requestInit:{headers:{Authorization:'Bearer '+token.value}}}));
- const call=async(operationId:string,args:Record<string,unknown>)=>await client.callTool({name:'kanvas_call',arguments:{operationId,arguments:args}}) as any;
+ const call=async(operationId:string,args:Record<string,unknown>)=>await client.callTool({name:'kanvas_operate',arguments:{operationId,arguments:args}}) as any;
  const beforeSessions=await h.runtime.service.sessions({userId:owner.user!.id});
  const noCreate=await call('kanvas.session.create',{name:'Must not create',clientDetails:{guidance:'concise'}});expect(noCreate.isError).toBe(true);expect(await h.runtime.service.sessions({userId:owner.user!.id})).toEqual(beforeSessions);
  const original=await h.runtime.service.guidance.read({userId:owner.user!.id},{scope:'user'});

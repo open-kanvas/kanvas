@@ -1,3 +1,4 @@
+import {mergeOverview,type OverviewPreferences} from '../shared/account-overview.js';
 import {acknowledgePictureVideo,pictureContent,updatePicture} from './picture-in-picture.js';
 import {sharesReadSchema,shareRevokeSchema} from '../shared/shares.js';
 import {derivedViewLabel} from '../shared/view-label.js';
@@ -21,7 +22,7 @@ import {hash,type AuthPrincipal,type Token} from './auth.js';
 import {AppError,id,now,required} from './store.js';
 import {ACCESS_LIMITS,type PairingRecord} from './access-flows.js';
 import {shareForAdmission,closeShare,shareMetadata,SHARE_LIMITS,type ShareRecord} from './sharing.js';
-import {configPatchSchema,DEFAULT_CONFIG,mergeConfig} from '../shared/preferences.js';
+import {configPatchSchema,DEFAULT_CONFIG,mergeConfig,preferencesUpdateSchema} from '../shared/preferences.js';
 import {STYLE_PRESETS} from '../shared/styles.js';
 import type {Appearance} from '../shared/accounts.js';
 import type {SessionConfig,DisplayRecord,ViewSpec,InteractionRecord} from '../shared/types.js';
@@ -62,30 +63,39 @@ export class Experience {
         config: SessionConfig;
         appearanceOverrides?: Appearance;
         configOverrides?: Partial<SessionConfig>;
+        overview?: OverviewPreferences;
     }>('preferences', userId)) ?? { id: userId, revision: 0, config: { ...DEFAULT_CONFIG } }; }
     async preferences(p: AuthPrincipal, raw?: unknown) {
         return this.store.atomic(async () => {
             (await this.account(p, raw !== undefined));
             const current = (await this.defaults(p.userId));
             if (raw !== undefined) {
-                const a = z.object({ expectedRevision: z.number().int().nonnegative().optional(), config: configPatchSchema }).strict().parse(raw);
+                const a = preferencesUpdateSchema.parse(raw);
                 this.service.assertRevision(a.expectedRevision, current.revision);
-                const keys = ['theme', 'style', 'accent'] as const;
-                current.appearanceOverrides = { ...(current.appearanceOverrides ?? (current.revision > 0 ? Object.fromEntries(keys.filter(k => current.config[k] !== undefined).map(k => [k, current.config[k]])) : {})), ...Object.fromEntries(keys.filter(k => a.config[k] !== undefined).map(k => [k, a.config[k]])) };
-                current.configOverrides = { ...current.configOverrides, ...a.config };
-                current.config = mergeConfig(current.config, a.config);
-                delete current.config.presenterViewerId;
-                delete current.configOverrides.presenterViewerId;
-                delete current.configOverrides.syncMode;
-                if (current.config.syncMode === 'presenter')
-                    current.config.syncMode = 'independent';
+                if (a.config) {
+                    const config = a.config;
+                    const keys = ['theme', 'style', 'accent'] as const;
+                    current.appearanceOverrides = { ...(current.appearanceOverrides ?? (current.revision > 0 ? Object.fromEntries(keys.filter(k => current.config[k] !== undefined).map(k => [k, current.config[k]])) : {})), ...Object.fromEntries(keys.filter(k => config[k] !== undefined).map(k => [k, config[k]])) };
+                    current.configOverrides = { ...current.configOverrides, ...config };
+                    current.config = mergeConfig(current.config, config);
+                    delete current.config.presenterViewerId;
+                    delete current.configOverrides.presenterViewerId;
+                    delete current.configOverrides.syncMode;
+                    if (current.config.syncMode === 'presenter')
+                        current.config.syncMode = 'independent';
+                }
+                if (a.overview) {
+                    // An overview-only first write must not turn built-in appearance into a personal override.
+                    if (current.revision === 0) current.appearanceOverrides ??= {};
+                    current.overview = mergeOverview(current.overview, a.overview);
+                }
                 current.revision++;
                 (await this.store.put('preferences', current));
                 (await this.service.accounts.audit('account.preferences.changed', { actorId: p.userId, subjectId: p.userId }));
                 for (const session of (await this.service.sessions(p)))
                     this.service.emit({ type: 'config', sessionId: session.id });
             }
-            return { ...current, styles: STYLE_PRESETS, note: 'Defaults are copied into new sessions. Personal appearance also applies in group-inherited sessions unless explicitly overridden. Existing standalone sessions are unchanged.' };
+            return { ...current, overview: mergeOverview(current.overview), styles: STYLE_PRESETS, note: 'Defaults are copied into new sessions. Personal appearance also applies in group-inherited sessions unless explicitly overridden. Existing standalone sessions are unchanged. Overview preferences apply to account home on refresh, independent of session settings and window zoom.' };
         });
     }
     async scopedSettings(p: AuthPrincipal, raw: unknown) {
@@ -461,6 +471,7 @@ export class Experience {
                 throw new AppError('NOT_FOUND', 'Notification unavailable.', 404);
             if (toast.ownerId && (p.scopedDisplayId || p.userId !== toast.ownerId))
                 throw new AppError('NOT_FOUND', 'Notification unavailable.', 404);
+            if (!await this.service.decisions.toastVisible(p, toast)) throw new AppError('NOT_FOUND', 'Notification unavailable.', 404);
             const key = this.dismissalKey(p.userId, sessionId), prior = (await this.store.get<{
                 ids: string[];
             }>('toast-dismissed', key))?.ids ?? [];
@@ -472,6 +483,7 @@ export class Experience {
             (await this.store.put('toast-dismissed', { id: key, sessionId, accountId: p.userId, ids }));
             const displays = new Set(live.filter(x => (x.groupId ?? x.id) === group).map(x => x.displayId));
             displays.add(displayId);
+            if (toast.decisionDetail) for (const item of live) if (item.ownerId === p.userId && item.decisionDetail && (item.groupId ?? item.id) === group) await this.store.delete('toast', item.id);
             // Tell this account's other open windows now instead of at their next poll.
             for (const target of displays)
                 this.service.emit({ type: 'toast', sessionId, displayId: target });

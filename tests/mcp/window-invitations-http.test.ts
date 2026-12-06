@@ -1,3 +1,4 @@
+import {operationTable as auditedOperations} from '../../src/server/mcp/operations.js';
 import { randomUUID } from 'node:crypto';
 import type { Response } from 'express';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
@@ -27,7 +28,7 @@ for (const era of ['modern', 'legacy'] as const)
             };
             const a = await connect(owner.user!.id), b = await connect(person.user!.id);
             const call = async (client: Client | LegacyClient, operationId: string, args: Record<string, unknown>) => {
-                const result = await client.callTool({ name: 'kanvas_call', arguments: { operationId, arguments: args } });
+                const result = await client.callTool({ name: auditedOperations().get(operationId)?.tool ?? 'kanvas_operate', arguments: { operationId, arguments: args } });
                 expect(result.isError).not.toBe(true);
                 return (result.structuredContent as any).data;
             };

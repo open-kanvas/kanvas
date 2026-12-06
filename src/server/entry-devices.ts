@@ -157,7 +157,7 @@ export class EntryDevices {
                 const same = (a: string | undefined, b: string) => a?.toLocaleLowerCase() === b.toLocaleLowerCase();
                 const candidates = (await this.service.store.list<Device>('registered-device')).filter(d => d.ownerId === p.userId && (!m.name || same(d.name, m.name)) && (!m.location || same(d.location, m.location)) && (!m.tag || d.tags?.some(t => same(t, m.tag!))));
                 if (candidates.length !== 1)
-                    throw new AppError('INVALID_INPUT', "Device match must identify exactly one device. Read kanvas_call with operationId:\"kanvas.devices.read\" and arguments:{\u2026} and target each intended device by ID and version.", 409);
+                    throw new AppError('INVALID_INPUT', "Device match must identify exactly one device. Read kanvas_operate with operationId:\"kanvas.devices.read\" and arguments:{\u2026} and target each intended device by ID and version.", 409);
                 deviceId = candidates[0].id;
             }
             const d = (await this.device(p, deviceId!, true));

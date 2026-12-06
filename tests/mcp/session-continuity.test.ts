@@ -127,18 +127,17 @@ describe('guide, catalogue and result integration', () => {
         const owner = await app.account(), old = await owner.session('Kanvas Demo for Alex'), display = await owner.display(old.id);
         await owner.submit(old.id, [display.id], fact('Literal retained demo content.'));
         const oldSession = (await app.runtime.store.get('session', old.id)), oldDisplays = (await app.runtime.store.list('display', old.id)), beforeSessions = (await app.runtime.store.list<SessionRecord>('session'));
-        expect(beforeSessions).toHaveLength(2);
-        expect(beforeSessions.some(s => s.name === 'Home')).toBe(true);
+        expect(beforeSessions.map(s=>s.id)).toEqual([old.id]);
         const { client } = await connect(owner, profile);
         const listed = await client.listTools();
-        expect(listed.tools).toHaveLength(2);
+        expect(listed.tools).toHaveLength(4);
         for (const tool of entryPoints) {
             const found = await client.callTool({ name: 'kanvas_discover', arguments: { catalog: 'operations', action: 'get', id: operationId(tool) } });
             const detail = (found.structuredContent as any).data.entry;
             expect(detail.description).toContain(publicGuidanceText(SESSION_CONTINUITY_TOOL_GUIDANCE[tool], 'discovery'));
         }
         const sessions = envelope<SessionRecord[]>(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.sessions.list",
                 arguments: {}
@@ -153,7 +152,7 @@ describe('guide, catalogue and result integration', () => {
             }[];
             note: string;
         }>(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.session.overview",
                 arguments: {
@@ -165,7 +164,7 @@ describe('guide, catalogue and result integration', () => {
         expect(overview.data.cards[0]).toMatchObject({ preview: 'Literal retained demo content.', revision: 1 });
         expect(overview.orientation?.sessionContinuity).toBe(publicGuidanceText(sessionContinuityGuidanceFor("kanvas.session.overview")!, 'discovery'));
         const state = envelope<Detail>(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.session.state",
                 arguments: {
@@ -177,7 +176,7 @@ describe('guide, catalogue and result integration', () => {
         expect(state.orientation?.sessionContinuity).toBe(publicGuidanceText(sessionContinuityGuidanceFor("kanvas.session.state")!, 'discovery'));
         expect((await app.runtime.store.list('session'))).toEqual(beforeSessions);
         const created = envelope<SessionRecord>(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.session.create",
                 arguments: {
@@ -193,7 +192,7 @@ describe('guide, catalogue and result integration', () => {
         expect(clean.displays[0].view).toBeNull();
         expect(clean.updates).toEqual([]);
         expect(clean.interactions).toEqual([]);
-        expect((await app.runtime.store.list('session'))).toHaveLength(3);
+        expect((await app.runtime.store.list('session'))).toHaveLength(2);
         expect((await app.runtime.store.get('session', old.id))).toEqual(oldSession);
         expect((await app.runtime.store.list('display', old.id))).toEqual(oldDisplays);
     });
@@ -206,7 +205,7 @@ describe('unchanged real selected-session and account authority', () => {
         const { client, tokenId } = await connect(owner, 'modern', [old.id]);
         const before = (await app.runtime.store.list('session'));
         forbidden(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.session.create",
                 arguments: {
@@ -217,7 +216,7 @@ describe('unchanged real selected-session and account authority', () => {
         expect((await app.runtime.store.list('session'))).toEqual(before);
         const clean = await owner.session('Weekend in Bergen');
         forbidden(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.session.state",
                 arguments: {
@@ -226,7 +225,7 @@ describe('unchanged real selected-session and account authority', () => {
             }
         })));
         const selected = envelope<SessionRecord[]>(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.sessions.list",
                 arguments: {}
@@ -235,7 +234,7 @@ describe('unchanged real selected-session and account authority', () => {
         expect(selected.data.map(item => item.id)).toEqual([old.id]);
         expect((await app.runtime.auth.tokenMetadata(owner.user!.id)).find(item => item.id === tokenId)).toMatchObject({ accessMode: 'selected', sessionIds: [old.id], scopes: ['read', 'publish'] });
         const state = envelope<Detail>(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.session.state",
                 arguments: {
@@ -245,7 +244,7 @@ describe('unchanged real selected-session and account authority', () => {
         })));
         expect(state.data.displays[0].id).toBe(display.id);
         const continued = envelope<UpdateRecord>(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.publish",
                 arguments: {
@@ -261,7 +260,7 @@ describe('unchanged real selected-session and account authority', () => {
                 preview: string;
             }[];
         }>(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.session.overview",
                 arguments: {
@@ -279,7 +278,7 @@ describe('unchanged real selected-session and account authority', () => {
         const { client, tokenId } = await connect(owner, 'modern', undefined, ['read']);
         const before = (await app.runtime.store.list('session'));
         forbidden(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.session.create",
                 arguments: {
@@ -289,7 +288,7 @@ describe('unchanged real selected-session and account authority', () => {
         })));
         expect((await app.runtime.store.list('session'))).toEqual(before);
         expect(envelope<Detail>(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.session.state",
                 arguments: {

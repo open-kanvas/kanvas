@@ -144,75 +144,38 @@ export async function register(page: Page): Promise<DisposableAccount> {
   // explicit OAuth consent are exercised in email-signup.spec.ts.
   const response = await page.request.post('/api/auth/register', { data: { ...account, displayName: 'Browser acceptance' } });
   expect(response.status()).toBe(201);
-  await page.goto('/admin');
-  await expect(page.locator('.workspace')).toBeVisible();
+  await page.goto('/');
+  await expect(page.locator('main.account-overview')).toBeVisible();
   return account;
 }
 
-export async function login(page: Page, account: DisposableAccount, path = '/admin') {
+export async function login(page: Page, account: DisposableAccount, path = '/') {
   const response = await page.request.post('/api/auth/login', { data: account });
   expect(response.status()).toBe(200);
   await page.goto(path);
-  await expect(page.locator(path.startsWith('/view/') ? '.viewer-shell' : '.workspace')).toBeVisible();
+  await expect(page.locator(path.startsWith('/view/') ? '.viewer-shell' : 'main.account-overview')).toBeVisible();
 }
 
 export async function signOutWorkspace(page: Page) {
-  const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
-  const navigation = page.getByRole('button', { name: 'Open navigation', exact: true });
-  if (await navigation.isVisible() && await navigation.getAttribute('aria-expanded') !== 'true') await navigation.click();
-  await signOut.click();
+  await page.evaluate(async()=>{const me=(await(await fetch('/api/auth/me')).json()).data;await fetch('/api/auth/logout',{method:'POST',headers:{'X-Kanvas-CSRF':me.csrfToken}});});
+  await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Sign in on this screen' })).toBeVisible();
 }
 
-export async function createSession(page: Page, name: string): Promise<string> {
-  const firstSession = page.getByRole('button', { name: 'Create your first session', exact: true });
-  const headerAction = page.locator('.workspace-header').getByRole('button', { name: 'New session', exact: true });
-  if (await firstSession.isVisible()) await firstSession.click();
-  else if (await headerAction.isVisible()) await headerAction.click();
-  else {
-    const navigation = page.getByRole('button', { name: 'Open navigation', exact: true });
-    if (await navigation.getAttribute('aria-expanded') !== 'true') await navigation.click();
-    await page.locator('.workspace-sidebar').getByRole('button', { name: 'New session', exact: true }).click();
-  }
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Session name', { exact: true }).fill(name);
-  const created = page.waitForResponse(response => new URL(response.url()).pathname === '/api/sessions' && response.request().method() === 'POST');
-  // Creation closes the dialog before the account-list refresh selects the new
-  // session. Synchronize with that business response, not a premature UI timeout.
-  const refreshed = page.waitForResponse(async response => {
-    if (new URL(response.url()).pathname !== '/api/sessions' || response.request().method() !== 'GET' || !response.ok()) return false;
-    const creation = await created;
-    if (!creation.ok()) return false;
-    const session = (await creation.json()).data;
-    const sessions = (await response.json()).data;
-    return Array.isArray(sessions) && sessions.some(item => item.id === session.id);
-  });
-  const [creation] = await Promise.all([created, refreshed, dialog.getByRole('button', { name: 'Create session', exact: true }).click()]);
-  expect(creation.status()).toBe(200);
-  const session = (await creation.json()).data;
-  expect(session.name).toBe(name);
-  await expect(dialog).toBeHidden();
-  await expect(page.locator('.workspace-heading h1')).toHaveText(name);
-  await expect.poll(() => new URL(page.url()).searchParams.get('session')).toBe(session.id);
-  return session.id;
+/** Set up disposable content through the retained business API, not the removed console. */
+export async function createSession(page: Page, name: string, initialDisplay = true): Promise<string> {
+  const result=await sessionApi<{id:string;name:string}>(page,'/api/sessions','POST',{name,initialDisplay});
+  expect(result.status).toBe(200);expect(result.data?.name).toBe(name);return result.data!.id;
 }
-
 export async function createDisplay(page: Page, sessionId: string, name: string): Promise<DisplayRecord> {
-  await tab(page, 'Displays');
-  await page.getByRole('button', { name: 'Add display', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Display name', { exact: true }).fill(name);
-  await dialog.getByRole('button', { name: 'Add display', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
-  const detail = await sessionDetail(page, sessionId);
-  const display = detail.displays.find(item => item.name === name);
-  expect(display, 'New display is persisted').toBeDefined();
-  return display!;
+  const result=await sessionApi<DisplayRecord>(page,'/api/sessions/'+encodeURIComponent(sessionId)+'/displays','POST',{name});
+  expect(result.status).toBe(200);expect(result.data?.name).toBe(name);return result.data!;
 }
 
-export async function tab(page: Page, name: string) {
-  await page.getByRole('navigation', { name: 'Session workspace' }).getByRole('button', { name, exact: true }).click();
+/** Explicit owner action in disposable browser tests; no removed console UI. */
+export async function ownerAccess(page:Page,path:string,method:string,body?:unknown):Promise<number>{
+ if(!/^[/]api[/]pairings[/][A-Za-z0-9_-]+(?:[/]decision)?$/.test(path))throw new Error('Only explicit pairing fixture actions are allowed.');
+ return page.evaluate(async({path,method,body})=>{const me=(await(await fetch('/api/auth/me')).json()).data;return (await fetch(path,{method,headers:{'Content-Type':'application/json','X-Kanvas-CSRF':me.csrfToken},...(body?{body:JSON.stringify(body)}:{})})).status;},{path,method,body});
 }
 
 /** Run scoped business API requests inside the browser; never return auth headers or cookies. */
@@ -220,7 +183,7 @@ export async function sessionApi<T>(page: Page, path: string, method = 'GET', bo
   const allowedAccountRead = method === 'GET' && ['/api/start', '/api/devices', '/api/account/details','/api/auth/me','/api/auth/sessions'].includes(path);
   const allowedLoginConsent=method==='POST'&&['/api/login/lookup','/api/login/decide','/api/auth/sessions/revoke'].includes(path);
   const allowedWindowPresent = method === 'POST' && /^\/api\/devices\/[A-Za-z0-9_-]+\/windows\/[A-Za-z0-9_-]+\/(present|overview)$/.test(path);
-  if (!path.startsWith('/api/sessions') && path !== '/api/tokens' && !allowedAccountRead && !allowedWindowPresent && !allowedLoginConsent) throw new Error('Browser fixture helper permits scoped session APIs, read-only account discovery, explicit window targeting and test token creation.');
+  if (!path.startsWith('/api/sessions') && path !== '/api/tokens' && !allowedAccountRead && !allowedWindowPresent && !allowedLoginConsent && !(path==='/api/preferences' && ['GET','PATCH'].includes(method))) throw new Error('Browser fixture helper permits scoped session APIs, read-only account discovery, explicit window targeting and test token creation.');
   return page.evaluate(async ({ path, method, body }) => {
     const me = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
     if (!me.ok) return { status: me.status, code: 'FIXTURE_NOT_SIGNED_IN' };
@@ -269,14 +232,6 @@ export async function waitForDisplay(page: Page, sessionId: string, displayId: s
     return Boolean(!pending && latest && check(latest));
   }, { message: 'Display reaches the expected persisted state', ...options }).toBe(true);
   return latest!;
-}
-
-export async function selectTargets(page: Page, names: string[]) {
-  const labels = page.locator('.target-choices label');
-  for (const label of await labels.all()) {
-    const text = await label.innerText();
-    await label.locator('input[type=checkbox]').setChecked(names.some(name => text.includes(name)));
-  }
 }
 
 export function viewerPath(sessionId: string, displayId: string) { return `/view/${sessionId}/${displayId}`; }

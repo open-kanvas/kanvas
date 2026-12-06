@@ -21,7 +21,7 @@ Set `KANVAS_PG_HOST`, `KANVAS_PG_PORT`, `KANVAS_PG_DATABASE`, `KANVAS_PG_USER`, 
 
 Registration can be disabled with `KANVAS_ALLOW_REGISTRATION=false`; provision an initial account with `npm run create-user` according to that command’s protected-input instructions. For email sign-in, enable `KANVAS_EMAIL_SIGNIN=true`, set an appropriate `KANVAS_MAIL_FROM`, and supply the `kanvas-mailer` service credential through the host’s protected credential mechanism. The application fails startup if the required credential is absent. Do not enable email sign-in until delivery and the public origin are verified.
 
-`KANVAS_MCP_PROFILE=discovery` is the default. All accepted former profile settings also expose only the same two tools, `kanvas_discover` and `kanvas_call`; obsolete callable aliases are rejected, not retained as alternate catalogs. Clients connect to `/mcp` and follow OAuth discovery and consent. Keep proxy forwarding and origin settings consistent; do not make a viewer URL public merely to bypass authentication.
+`KANVAS_MCP_PROFILE=discovery` is the default. All accepted former profile settings also expose only the same four tools, kanvas_discover, kanvas_operate, kanvas_delete and kanvas_share; obsolete callable aliases are rejected, not retained as alternate catalogs. Clients connect to `/mcp` and follow OAuth discovery and consent. Keep proxy forwarding and origin settings consistent; do not make a viewer URL public merely to bypass authentication.
 
 ## MCP connection limits
 
@@ -56,7 +56,7 @@ node --env-file=.env dist/server/create-user.js
 
 The command asks for username, display name and a masked password. It does not enable public registration. Using plain npm run create-user without exporting the environment does not load .env.
 
-The normal browser UI uses email sign-in; it does not show a password form. For a local-only trial with email sign-in disabled, open /console and use the browser developer console on that same origin to sign in with the account just created, then publish a synthetic view through the normal authenticated API (never paste untrusted code into developer tools). The temporary local password is entered at a browser prompt (visible, not masked), not stored in the snippet or shell history. Use this only on your private test screen; normal deployments should configure email sign-in:
+The normal browser UI uses email sign-in; it does not show a password form. For a local-only trial with email sign-in disabled, open / and use the browser developer console on that same origin to sign in with the account just created, then publish a synthetic view through the normal authenticated API (never paste untrusted code into developer tools). The temporary local password is entered at a browser prompt (visible, not masked), not stored in the snippet or shell history. Use this only on your private test screen; normal deployments should configure email sign-in:
 
 ~~~js
 const login = await fetch('/api/auth/login', {method: 'POST',
@@ -117,16 +117,15 @@ To enable coarse location:
 
 The GeoLite agreement (updated February 12, 2026) incorporates CC-BY-SA-4.0 and additional terms. Retain MaxMind attribution and notices. It requires prompt updates and cessation of use/destruction of old versions within 30 days after a new release, and destruction on termination; ensure backups and old release images do not retain database snapshots indefinitely. Do not use approximate IP location to identify a household or individual, or for prohibited eligibility decisions. Review the current agreement before redistributing data; Kanvas's Apache licence does not grant database rights.
 
-## Console and documentation domains
+## Application and documentation domains
 
-The user dashboard is **Console**. A single-origin deployment serves it at
-`/console`; old `/admin` path bookmarks redirect there. Console, viewers, email
-sign-in and OAuth use the configured public origin. The start response exposes
-`consoleUrl` and retains `adminUrl` as a response-field alias for older clients.
-Internal service administration remains permission-restricted.
+The root sessions overview is at /. The obsolete console and its legacy admin
+alias have been removed; /console and /admin return 404. Session links use
+/session/:sessionId. Viewers, email sign-in and OAuth remain on the configured
+public origin. Internal service administration remains permission-restricted.
 
 Browser cookies are Secure, HttpOnly, host-only `__Host-kanvas` cookies on HTTPS;
-console and viewer paths share one login. Dev and production never share cookies.
+root and viewer paths share one login. Dev and production never share cookies.
 Do not add a cookie Domain. Full-account sign-ins use `KANVAS_BROWSER_IDLE_DAYS`
 (default 90) and `KANVAS_BROWSER_ABSOLUTE_DAYS` (365). Foreground trusted input
 renews at most once per `KANVAS_BROWSER_RENEWAL_HOURS` (24), capped at the original

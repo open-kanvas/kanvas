@@ -15,7 +15,7 @@ test('isolated snapshots apply session scale and bundled bold fonts without inhe
    const detail=await sessionDetail(page,s);const configured=await sessionApi(page,'/api/sessions/'+s+'/config','PATCH',{expectedRevision:detail.session.configRevision,config:{textSize}});
    expect(configured.status).toBe(200);
    await expect(viewer.locator('.viewer-candidate .render-surface')).toHaveAttribute('data-text-scale',String(textSize/100));
-   const result=await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.display.snapshot',arguments:{sessionId:s,displayId:d.id,width:1280,height:800}}});
+   const result=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.display.snapshot',arguments:{sessionId:s,displayId:d.id,width:1280,height:800}}});
    expect(result.isError).not.toBe(true);const data=(result.structuredContent as any).data;expect(data.readiness).toBe('ready');expect(data.appliedTextScale).toBe(textSize/100);expect(data.bundledFontReady).toBe(true);
    imageUrl='/api/assets/'+data.assetId;const response=await page.request.get(imageUrl);expect(response.ok()).toBe(true);const bytes=await response.body();captures.push(bytes);await writeFile(info.outputPath('snapshot-'+textSize+'.jpg'),bytes);
    await writeFile(info.outputPath('snapshot-'+textSize+'.json'),JSON.stringify(data,null,2));
@@ -25,7 +25,7 @@ test('isolated snapshots apply session scale and bundled bold fonts without inhe
   await publishPrepared(page,s,[d.id],{version:1,template:'html',data:{html:'<article><h1>Bold Inter 800</h1><p>Visible positioned HTML in the actual server capture</p></article>',css:'article{position:fixed;inset:0;padding:48px;background:#123456;color:white}h1{font:800 56px Inter,sans-serif}p{font:400 24px Inter,sans-serif}',description:'Bold HTML capture proof'}});
   await expect(viewer.frameLocator('.viewer-candidate iframe.custom-visual').getByRole('heading',{name:'Bold Inter 800'})).toBeVisible();
   await waitForDisplay(page,s,d.id,x=>x.view?.template==='html'&&x.appliedRevision===x.revision);
-  const htmlResult=await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.display.snapshot',arguments:{sessionId:s,displayId:d.id,width:1280,height:800}}});
+  const htmlResult=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.display.snapshot',arguments:{sessionId:s,displayId:d.id,width:1280,height:800}}});
   expect(htmlResult.isError).not.toBe(true);const htmlData=(htmlResult.structuredContent as any).data;expect(htmlData.readiness).toBe('ready');expect(htmlData.bundledFontReady).toBe(true);
   await writeFile(info.outputPath('actual-bold-html.jpg'),await (await page.request.get('/api/assets/'+htmlData.assetId)).body());
   await writeFile(info.outputPath('bold-html-metadata.json'),JSON.stringify(htmlData,null,2));await viewer.screenshot({path:info.outputPath('live-bold-html.png'),animations:'disabled'});

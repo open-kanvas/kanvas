@@ -1,6 +1,6 @@
 import type {KanvasService} from './domain.js';
 import type {AuthPrincipal} from './auth.js';
-import {ACCOUNT_OVERVIEW_PAGE_SIZE} from '../shared/account-overview.js';
+import {ACCOUNT_OVERVIEW_PAGE_SIZE,mergeOverview} from '../shared/account-overview.js';
 import {accountTier} from './usage-limits.js';
 
 /** The most exposed way a session is open to others: public > team > shared > private. One word, no breakdown. */
@@ -42,10 +42,11 @@ export async function accountOverview(service: KanvasService, p: AuthPrincipal, 
             return { ...d, firstRevision: first?.revision, preview: view };
         }));
         const viewers = await service.experience.receiving.viewers(s.id), alias = await service.experience.existingAlias(s.id);
-        page.push({ ...(alias ? { shortUrl: `${service.publicUrl}/s/${alias.id}` } : {}), id: s.id, name: s.name, sharing: await sharingLevel(service, s), ...(creators.has(s.id) ? { createdBy: creators.get(s.id)!.name } : {}), agentConnections: s.agentConnections, updatedAt: s.updatedAt, lastActivityAt: s.lastActivityAt, role: s.role, workspaceUrl: `${`${service.publicUrl}/console`}?session=${s.id}`, connectedDeviceCount: new Set(viewers.map(v => v.deviceId ?? v.id)).size, displayCount: rows.length, displays: rows.map(d => ({ id: d.id, name: d.name, viewerUrl: service.publicUrl+'/view/'+s.id+'/'+d.id, revision: d.revision, firstRevision:d.firstRevision, width:d.width,height:d.height,config:s.config,preview:d.preview })) });
+        page.push({ ...(alias ? { shortUrl: `${service.publicUrl}/s/${alias.id}` } : {}), id: s.id, name: s.name, sharing: await sharingLevel(service, s), ...(creators.has(s.id) ? { createdBy: creators.get(s.id)!.name } : {}), agentConnections: s.agentConnections, updatedAt: s.updatedAt, lastActivityAt: s.lastActivityAt, role: s.role, workspaceUrl: service.publicUrl+/session/+s.id, connectedDeviceCount: new Set(viewers.map(v => v.deviceId ?? v.id)).size, displayCount: rows.length, displays: rows.map(d => ({ id: d.id, name: d.name, viewerUrl: service.publicUrl+'/view/'+s.id+'/'+d.id, revision: d.revision, firstRevision:d.firstRevision, width:d.width,height:d.height,config:s.config,preview:d.preview })) });
     }
     const token = p.tokenId ? await service.store.get<{
         sessionIds?: string[];
     }>('token', p.tokenId) : undefined;
-    return { theme: (await service.experience.defaults(p.userId)).config.theme ?? 'system', homeUrl: service.publicUrl+'/', canCreate: !p.scopedSessionId && !token?.sessionIds && (!p.scopes || p.scopes.includes('publish')), newSession: { tool: "kanvas.session.create" }, tier: await accountTier(service.store, p.userId), startUrl: `${service.publicUrl}/`, consoleUrl: `${service.publicUrl}/console`, adminUrl: `${service.publicUrl}/console`, sessions: page, total: sessions.length, ...(offset + ACCOUNT_OVERVIEW_PAGE_SIZE < sessions.length ? { nextOffset: offset + ACCOUNT_OVERVIEW_PAGE_SIZE } : {}), selection: 'Recent actual session, display, interaction or audit activity; receiver heartbeats do not reorder sessions. Previews are the first retained view per display, rendered lazily. Open a display or ask your agent to present it. No session is created.' };
+    const preferences = await service.experience.defaults(p.userId);
+    return { overview: mergeOverview(preferences.overview), theme: preferences.config.theme ?? 'system', homeUrl: service.publicUrl+'/', canCreate: !p.scopedSessionId && !token?.sessionIds && (!p.scopes || p.scopes.includes('publish')), newSession: { tool: "kanvas.session.create" }, tier: await accountTier(service.store, p.userId), startUrl: `${service.publicUrl}/`, sessions: page, total: sessions.length, ...(offset + ACCOUNT_OVERVIEW_PAGE_SIZE < sessions.length ? { nextOffset: offset + ACCOUNT_OVERVIEW_PAGE_SIZE } : {}), selection: 'Recent actual session, display, interaction or audit activity; receiver heartbeats do not reorder sessions. Previews are the first retained view per display, rendered lazily. Open a display or ask your agent to present it. No session is created.' };
 }

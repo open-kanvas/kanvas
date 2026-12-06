@@ -33,7 +33,7 @@ describe('real MCP SDK against persisted publisher authorization', () => {
         }[]>(connection.client, "kanvas.sessions.list", {});
         expect(sessions.map(session => session.id)).toEqual([a.id]);
         const forbiddenRead = await connection.client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.session.state",
                 arguments: {
@@ -43,7 +43,7 @@ describe('real MCP SDK against persisted publisher authorization', () => {
         }));
         expect(forbiddenRead.isError).toBe(true);
         const forbiddenWrite = await connection.client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.publish",
                 arguments: {
@@ -61,7 +61,7 @@ describe('real MCP SDK against persisted publisher authorization', () => {
         expect(listed.text.includes(connection.issued.token)).toBe(false);
         success(await owner.request('DELETE', `/api/tokens/${connection.issued.id}`));
         await expect(connection.client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.sessions.list",
                 arguments: {}
@@ -100,7 +100,7 @@ describe('real MCP SDK against persisted publisher authorization', () => {
         expect(inboxB.interactions).toHaveLength(0);
         expect(inboxA.interactions[0].status).toBe('pending');
         const foreignAck = await b.client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.interaction.ack",
                 arguments: {

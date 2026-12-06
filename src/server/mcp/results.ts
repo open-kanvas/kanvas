@@ -36,10 +36,11 @@ export interface SafeError {
     diagnosticId?: string;
 }
 const messages: Record<string, string> = {
+    ARCHIVE_FIRST: 'Archive every selected item first. Permanent deletion never archives implicitly; no selected item was deleted.',
     CONNECTION_ID_REQUIRED: 'Reduced guidance needs an isolated connection identity. Use a legacy MCP session, or send a fresh unique Kanvas-Connection-Id header or kanvas/connectionId tool _meta value on every call from this connection. Never reuse it across connections.',
-    NAVIGATION_UNAVAILABLE: "This action or page is unavailable for the current view. Read kanvas_call with operationId:\"kanvas.navigation.read\" and arguments:{\u2026} for supported actions and pageCount. See /docs/navigation.",
-    VIEWER_UNAVAILABLE: "Select a connected viewer using kanvas_call with operationId:\"kanvas.viewers.read\" and arguments:{\u2026}.",
-    PRESENTER_REQUIRED: "Select a connected presenterViewerId from kanvas_call with operationId:\"kanvas.viewers.read\" and arguments:{\u2026} before enabling presenter mode.",
+    NAVIGATION_UNAVAILABLE: "This action or page is unavailable for the current view. Read kanvas_operate with operationId:\"kanvas.navigation.read\" and arguments:{\u2026} for supported actions and pageCount. See /docs/navigation.",
+    VIEWER_UNAVAILABLE: "Select a connected viewer using kanvas_operate with operationId:\"kanvas.viewers.read\" and arguments:{\u2026}.",
+    PRESENTER_REQUIRED: "Select a connected presenterViewerId from kanvas_operate with operationId:\"kanvas.viewers.read\" and arguments:{\u2026} before enabling presenter mode.",
     PRESENTER_ONLY: 'This session follows its designated presenter. Only that viewer or an authorized editor can cue navigation.',
     EMPTY_VIEW: 'Publish content before pinning the view.',
     UNAUTHORIZED: 'Publisher authorization is required or has expired.',
@@ -64,7 +65,7 @@ const messages: Record<string, string> = {
     SESSION_ENDED: 'This session has ended.',
     UNAVAILABLE: 'The requested service is temporarily unavailable.',
     INTERNAL_ERROR: 'KANVAS could not complete this operation.',
-    HISTORY_BOUNDARY: "There is no retained view in that direction or at that revision. Read kanvas_call with operationId:\"kanvas.display.history\" and arguments:{\u2026} for available positions.",
+    HISTORY_BOUNDARY: "There is no retained view in that direction or at that revision. Read kanvas_operate with operationId:\"kanvas.display.history\" and arguments:{\u2026} for available positions.",
     NOT_VIDEO: 'The current view does not contain a controllable video. Publish video content first.',
     NOT_TIMER: 'The active view is not a countdown/count-up. Select its presentation slide or publish a timer first.',
     NOT_PRESENTATION: 'The current view is not a presentation. Read the display before navigating.',
@@ -83,7 +84,7 @@ const messages: Record<string, string> = {
     SNAPSHOT_UNAVAILABLE: 'The isolated server browser could not capture this view. Inspect the authenticated viewer URL or report this diagnostic.',
     SNAPSHOT_TOO_LARGE: 'The capture exceeds 2 MiB. Request a smaller viewport.',
     RENDER_TIMEOUT: 'Rendering exceeded its configured work deadline. Inspect per-display rendering timing before retrying with a new request ID.',
-    INVALID_VIEW: "The current view does not support this operation. Read kanvas_call with operationId:\"kanvas.display.current\" and arguments:{\u2026} and the relevant template schema.",
+    INVALID_VIEW: "The current view does not support this operation. Read kanvas_operate with operationId:\"kanvas.display.current\" and arguments:{\u2026} and the relevant template schema.",
     INVALID_TARGET: 'The annotation target does not match the current source, image or chart point. Refresh the display and retry.',
     INVALID_CURSOR: 'This cursor is no longer retained. Read the first page again.',
     REQUEST_CLOSED: 'This request has already been decided or has expired. Ask the intended browser to request access again.',
@@ -114,7 +115,7 @@ const renderingMessages: Record<string, string> = {
     INVALID_MAP_SOURCE: 'The supplied map records do not match the coordinate/geometry contract.',
     MISSING_TIME_SOURCE: 'Supply exact schedule records, timezone-qualified countdown endsAt, or direction:up with timezone-qualified startedAt.',
     CONTEXT_TOO_LARGE: 'Maximum intent is 1000 characters and context is 12000 characters. Import longer structured sources as datasets or assets.',
-    INVALID_INLINE_DATA: "The inline source cannot be parsed losslessly. Supply valid Markdown/CSV/JSON rows or use kanvas_call with operationId:\"kanvas.dataset.import\" and arguments:{\u2026}.",
+    INVALID_INLINE_DATA: "The inline source cannot be parsed losslessly. Supply valid Markdown/CSV/JSON rows or use kanvas_operate with operationId:\"kanvas.dataset.import\" and arguments:{\u2026}.",
     INVALID_DATASET: 'The dataset has invalid rows, cells or columns. Use unique column names (maximum 200 characters), at most 64 columns and consistent CSV widths.',
     DATASET_TOO_LARGE: 'Dataset limits are 5 MiB parsed, 20000 rows, 64 columns and 20000 characters per cell; MCP text imports are limited to 2 MiB.',
     DATASET_NOT_FOUND: 'The selected source dataset is unavailable in this session.',
@@ -171,7 +172,7 @@ export function safeError(error: unknown): SafeError {
     }
     return { code, message: messages[code] };
 }
-const OVERVIEW_POINTER = 'If you have not loaded the overview in this conversation, call discover with no arguments once to get every operation and template name.';
+const OVERVIEW_POINTER = 'kanvas_discover with no arguments returns the documentation overview and operation/tool map.';
 
 export function toolFailure(error: unknown, diagnosticId?: string, profile: McpProfile = "discovery", canonicalName?: string): CallToolResult {
     const failure = { ...safeError(error), ...(diagnosticId ? { diagnosticId } : {}) };
@@ -185,13 +186,13 @@ export function toolFailure(error: unknown, diagnosticId?: string, profile: McpP
     // Never echo failed source data. Offer a schema-owned view example only
     // for template failures, with explicit authorized-session substitution.
     const validate = failure.layer === 'template' && failure.template && failure.example ? {
-        validateTool: 'kanvas_call', validateArguments: { operationId: 'kanvas.view.validate', arguments: { sessionId: 'session-id', view: failure.example } },
+        validateTool: 'kanvas_operate', validateArguments: { operationId: 'kanvas.view.validate', arguments: { sessionId: 'session-id', view: failure.example } },
         validateNote: 'Syntax example only: substitute the authorized sessionId and your complete prepared view. This does not validate the failed input automatically.',
     } : {};
     const validationFailure = failure.code === 'INVALID_ARGUMENT' || failure.layer === 'template';
     const result = { error: { ...projected, ...validate, ...(operation && failure.code === 'INVALID_ARGUMENT' ? { allowedFields: Object.keys(operationSchema?.properties ?? {}).slice(0,80), schemaTool: 'kanvas_discover', schemaArguments: { catalog: failure.template ? 'templates' : 'operations', action: 'get', id: failure.template ? 'kanvas.template.' + failure.template : operation.id } } : {}) }, ...(recovery ? { recovery } : {}), ...(validationFailure ? { overview: OVERVIEW_POINTER } : {}), server: mcpServerInfo(profile), docs: { path: '/docs/recovery', help: { tool: 'kanvas_discover', arguments: { catalog: 'help', action: 'get', id: 'kanvas.help.recovery' } } } };
     const detail = { type: 'text' as const, text: JSON.stringify(result) };
-    const headline = `${result.error.code}: ${result.error.message}${diagnosticId ? ` Diagnostic: ${diagnosticId}. Read recentDiagnostics with ${'kanvas_call {operationId:"kanvas.session.state",arguments:{sessionId}}'} if your host hides error details.` : ''}`;
+    const headline = `${result.error.code}: ${result.error.message}${diagnosticId ? ` Diagnostic: ${diagnosticId}. Read recentDiagnostics with ${'kanvas_operate {operationId:"kanvas.session.state",arguments:{sessionId}}'} if your host hides error details.` : ''}`;
     // Standard MCP text is readable without structured-content support. Preserve
     // isError and the machine-readable envelope; never disguise failure as success.
     return { isError: true, content: [{ type: 'text', text: headline }, detail], structuredContent: result };
@@ -291,7 +292,7 @@ export function toolSuccess(value: unknown, sessionId?: unknown, operation = '',
 export function resourceText(value: unknown, profile: McpProfile = "discovery"): string {
     const text = JSON.stringify(value ?? null);
     if (Buffer.byteLength(text) > MAX_RESOURCE_BYTES) {
-        const guidance = "Resource is too large. Use kanvas_call with operationId:\"kanvas.session.state\" and arguments:{\u2026} or paginate kanvas_call with operationId:\"kanvas.interactions.read\" and arguments:{\u2026}.";
+        const guidance = "Resource is too large. Use kanvas_operate with operationId:\"kanvas.session.state\" and arguments:{\u2026} or paginate kanvas_operate with operationId:\"kanvas.interactions.read\" and arguments:{\u2026}.";
         throw new ProtocolError(-32602, publicGuidanceText(guidance, profile), { code: 'LIMIT_EXCEEDED' });
     }
     return text;

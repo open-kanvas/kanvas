@@ -32,8 +32,8 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
         expect(modernTools.tools.map(tool => tool.name)).toEqual(DISCOVERY_TOOL_NAMES);
         for (const list of [modernTools.tools, legacyTools.tools]) {
             for (const tool of list)
-                expect(tool.annotations?.readOnlyHint).toBe(tool.name !== 'kanvas_call');
-            expect(list.find(tool => tool.name === 'kanvas_call')?.annotations?.destructiveHint).toBe(true);
+                expect(tool.annotations?.readOnlyHint).toBe(tool.name === 'kanvas_discover');
+            expect(list.find(tool => tool.name === 'kanvas_delete')?.annotations?.destructiveHint).toBe(true);
         }
         expect(modern.transport.protocolVersion).toBe('2026-07-28');
         expect(legacy.transport.sessionId).toBeTruthy();
@@ -49,7 +49,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
         server = await harness();
         const { client } = await server.modern(server.service.issue('owner'));
         const session = data(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.session.create",
                 arguments: {
@@ -59,7 +59,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
         })));
         const sessionId = session.id;
         const left = data(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.display.register",
                 arguments: {
@@ -68,7 +68,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
             }
         })));
         const right = data(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.display.register",
                 arguments: {
@@ -77,7 +77,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
             }
         })));
         const result = data(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.publish",
                 arguments: {
@@ -88,7 +88,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
         expect(result.status).toBe('accepted');
         expect(result.displayIds).toEqual([left.id, right.id]);
         const status = data(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.update.status",
                 arguments: {
@@ -99,7 +99,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
         expect(status.status).toBe('accepted');
         server.service.updates.get(String(result.id))!.status = 'applied';
         const applied = data(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.update.status",
                 arguments: {
@@ -118,7 +118,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
         const before = server.service.calls.length;
         const badInputs = [
             {
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.displays.clear",
                     arguments: {
@@ -127,7 +127,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
                 }
             },
             {
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.update.status",
                     arguments: {
@@ -136,7 +136,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
                 }
             },
             {
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.dataset.import",
                     arguments: {
@@ -145,7 +145,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
                 }
             },
             {
-                name: "kanvas_call",
+                name: "kanvas_share",
                 arguments: {
                     operationId: "kanvas.member.add",
                     arguments: {
@@ -154,7 +154,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
                 }
             },
             {
-                name: "kanvas_call",
+                name: "kanvas_operate",
                 arguments: {
                     operationId: "kanvas.publish",
                     arguments: {
@@ -168,7 +168,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
         expect(server.service.calls).toHaveLength(before);
         server.service.failWithPrivateError = true;
         const failed = await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.session.state",
                 arguments: {
@@ -192,7 +192,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
         server.service.failWithPrivateError = false;
         server.service.oversizedResult = true;
         const large = await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.session.state",
                 arguments: {
@@ -235,7 +235,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
         await expect(modern.client.listen({ resourceSubscriptions: ['kanvas://sessions/beta/interactions'] })).rejects.toThrow();
         await expect(legacy.client.subscribeResource({ uri: 'kanvas://sessions/beta/config' })).rejects.toThrow();
         const forbidden = await modern.client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.displays.clear",
                 arguments: {
@@ -264,7 +264,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
         const subscriptionId = wire[0].subscriptionId;
         expect(subscriptionId).toBeDefined();
         await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.settings.update",
                 arguments: {
@@ -283,7 +283,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
             text: string;
         }).text).config.theme).toBe('light');
         const inbox = data(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.interactions.read",
                 arguments: {
@@ -299,7 +299,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
             text: string;
         }).text).interactions).toHaveLength(1);
         await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.interaction.ack",
                 arguments: {
@@ -308,7 +308,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
             }
         }));
         await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.interaction.ack",
                 arguments: {
@@ -317,7 +317,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
             }
         }));
         const empty = data(await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.interactions.read",
                 arguments: {
@@ -351,7 +351,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
             id: string;
         }) => item.id)).toEqual([firstId, offlineId]);
         const ack = await second.client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.interaction.ack",
                 arguments: {
@@ -372,7 +372,7 @@ describe('authenticated MCP HTTP using published SDK clients', () => {
         const offlineId = server.service.interact('alpha');
         const second = await server.modern(bearer);
         const fallback = data(await second.client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.interactions.read",
                 arguments: {

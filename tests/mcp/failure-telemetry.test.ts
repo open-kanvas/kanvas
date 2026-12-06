@@ -77,8 +77,8 @@ for (const route of ['regular','discovery'] as const) {
   try{
    await client.connect(new StreamableHTTPClientTransport(h.url,{requestInit:{headers:h.headers}}));
    const response=await client.callTool(route==='regular'
-    ? {name:'kanvas_call',arguments:{operationId:'kanvas.sessions.list',arguments:{}}}
-    : {name:'kanvas_discover',arguments:{}});
+    ? {name:'kanvas_operate',arguments:{operationId:'kanvas.sessions.list',arguments:{}}}
+    : {name:'kanvas_discover',arguments:{catalog:'templates',action:'list'}});
    expect(response.isError).toBe(true);
    const expectedResponse=safeError(error);
    if(responseCode)expect(expectedResponse.code).toBe(responseCode);

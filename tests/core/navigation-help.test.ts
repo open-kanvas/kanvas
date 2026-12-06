@@ -181,7 +181,7 @@ describe('navigation, saved pins and task-focused Help', () => {
             template: string;
         }) => x.template)).toEqual([...TEMPLATE_IDS]);
         expect(JSON.stringify(index)).not.toMatch(/coordination|sqlite|reportId|token/i);
-        for (const route of ['/docs/', '/docs/navigation', '/docs/navigation.md', '/docs/reading.md', '/docs/task-updates.md', '/docs/invitations.md', '/docs/reference.md', '/docs/account-start.md', '/docs/install-and-cast.md', '/docs/work-views.md', '/docs/selection.md', '/docs/images.md', '/docs/shared-pointing.md', '/docs/feedback.md', '/docs/templates/iframe.json', '/docs/operations/kanvas_call.json']) {
+        for (const route of ['/docs/', '/docs/navigation', '/docs/navigation.md', '/docs/reading.md', '/docs/task-updates.md', '/docs/invitations.md', '/docs/reference.md', '/docs/account-start.md', '/docs/install-and-cast.md', '/docs/work-views.md', '/docs/selection.md', '/docs/images.md', '/docs/shared-pointing.md', '/docs/feedback.md', '/docs/templates/iframe.json', '/docs/operations/kanvas_operate.json']) {
             const response = await h.browser().raw(route);
             expect(response.status, route).toBe(200);
             expect(await response.text()).not.toContain('Keep this view');

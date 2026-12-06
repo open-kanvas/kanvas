@@ -26,8 +26,8 @@ test('intent discovery reduces measured filter round trips and paints the correc
    }else{
     const found=await call('kanvas_discover',{catalog:'operations',action:'search',query:'filter log errors'});expect(found.results.some((r:any)=>r.id==='kanvas.selection.set')).toBe(true);
     await call('kanvas_discover',{catalog:'operations',action:'get',id:'kanvas.selection.set'});
-    const current=await call('kanvas_call',{operationId:'kanvas.display.current',arguments:{sessionId,displayId:d.id}});
-    execution=await call('kanvas_call',{operationId:'kanvas.selection.set',arguments:{sessionId,displayId:d.id,expectedRevision:current.display?.revision??current.revision,requestId:randomUUID(),selection:{where:[{field:'level',op:'eq',value:'error'}]}}});
+    const current=await call('kanvas_operate',{operationId:'kanvas.display.current',arguments:{sessionId,displayId:d.id}});
+    execution=await call('kanvas_operate',{operationId:'kanvas.selection.set',arguments:{sessionId,displayId:d.id,expectedRevision:current.display?.revision??current.revision,requestId:randomUUID(),selection:{where:[{field:'level',op:'eq',value:'error'}]}}});
    }
    const acceptedMs=performance.now()-start;
    await expect(surface).toContainText('ERROR_SOURCE_ROW');await expect(surface).not.toContainText('NORMAL_SOURCE_ROW');

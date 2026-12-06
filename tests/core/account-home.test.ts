@@ -51,8 +51,8 @@ describe("account home coverage 1", () => {
                     change: string[];
                 }>;
             };
-            expect(translated.manage.connections!.change).toContain('kanvas_call with operationId:"kanvas.connection.redirect" and arguments:{…}');
-            expect(translated.manage.devices!.change).toContain('kanvas_call with operationId:"kanvas.device.present" and arguments:{…}');
+            expect(translated.manage.connections!.change).toContain('kanvas_operate with operationId:"kanvas.connection.redirect" and arguments:{…}');
+            expect(translated.manage.devices!.change).toContain('kanvas_operate with operationId:"kanvas.device.present" and arguments:{…}');
         });
         it('lists sessions with their displays, devices with windows, groups and the manage map', async () => {
             const planning = await owner.session('Planning'), wall = await owner.display(planning.id, 'Wall');

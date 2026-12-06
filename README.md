@@ -28,7 +28,7 @@ Kanvas is an open source visual workspace for your AI agent, on any screen with 
 - Custom HTML for anything the templates do not cover
 - Multi-screen sessions: phone, laptop and room display
 - Accounts and access: sign-in, device approval, sharing
-- Two MCP tools, `kanvas_discover` and `kanvas_call`, that expose 200+ operations
+- Four MCP tools: `kanvas_discover` for documentation, `kanvas_operate` for reads and everyday work, `kanvas_delete` for removal, and `kanvas_share` for access and sharing, exposing 200+ operations
 
 ## Getting started
 
@@ -37,6 +37,8 @@ Kanvas is an open source visual workspace for your AI agent, on any screen with 
 1. Add the connector `https://kanvas.host/mcp` to your agent.
 2. Open [https://kanvas.host](https://kanvas.host) in a browser on any screen.
 3. Ask your agent to show you something.
+
+See the [connector setup and permission guide](docs/integration/connector-setup.md) for the four-tool interface.
 
 The hosted version is free to try. Setup guides for each agent are at [https://open-kanvas.ai](https://open-kanvas.ai).
 

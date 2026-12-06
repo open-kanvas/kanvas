@@ -269,7 +269,7 @@ describe("template contracts coverage 4", () => {
                     expect((result.structuredContent as any).data.entry.operationId).toBe(operationId(name));
                 }
                 const category = await client.callTool(operationRequest({
-                    name: "kanvas_call",
+                    name: "kanvas_operate",
                     arguments: {
                         operationId: "kanvas.feedback.submit",
                         arguments: {
@@ -280,7 +280,7 @@ describe("template contracts coverage 4", () => {
                 expect(category.isError).toBe(true);
                 expect(JSON.stringify(category.structuredContent)).toContain('usability');
                 const long = await client.callTool(operationRequest({
-                    name: "kanvas_call",
+                    name: "kanvas_operate",
                     arguments: {
                         operationId: "kanvas.publish",
                         arguments: {
@@ -291,7 +291,7 @@ describe("template contracts coverage 4", () => {
                 expect(long.isError).toBe(true);
                 expect(JSON.stringify(long.structuredContent)).toContain('1000');
                 const imported = await client.callTool(operationRequest({
-                    name: "kanvas_call",
+                    name: "kanvas_operate",
                     arguments: {
                         operationId: "kanvas.dataset.import",
                         arguments: {

@@ -8,7 +8,7 @@ test('publish, patch and narrow task updates return actual browser acknowledgeme
  const token=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Ack fixture',scopes:['read','publish']});
  const client=new Client({name:'bounded-ack-fixture',version:'1'});
  await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL),{requestInit:{headers:{Authorization:'Bearer '+token.data!.token}}}));
- const call=async(operationId:string,args:Record<string,unknown>)=>{const result=await client.callTool({name:'kanvas_call',arguments:{operationId,arguments:args}});expect(result.isError).not.toBe(true);return result.structuredContent as any;};
+ const call=async(operationId:string,args:Record<string,unknown>)=>{const result=await client.callTool({name:'kanvas_operate',arguments:{operationId,arguments:args}});expect(result.isError).not.toBe(true);return result.structuredContent as any;};
  try{
   const first=await call('kanvas.publish',{sessionId,displayIds:[displayId],requestId:'ack-submit',view:{version:1,template:'fact',data:{text:'Real browser acknowledgement'}}});
   expect(first.data.delivery[displayId]).toMatchObject({status:'applied',revision:1});expect(first.rhythm).toMatch(/^On screen/);expect(first.firstContact).toBeUndefined();expect(first.orientation).toBeUndefined();

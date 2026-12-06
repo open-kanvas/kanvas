@@ -71,7 +71,7 @@ test('explicit root and gallery zoom survives reload without overwriting reading
  const issued=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Disposable zoom check',scopes:['read','publish']});
  const client=new Client({name:'zoom-regression',version:'1'});
  await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL!),{requestInit:{headers:{Authorization:'Bearer '+issued.data!.token}}}));
- const call=async(name:string,args:Record<string,unknown>)=>{const r=await client.callTool({name:'kanvas_call',arguments:{operationId:operationId(name),arguments:args}});expect(r.isError).not.toBe(true);return (r.structuredContent as any).data;};
+ const call=async(name:string,args:Record<string,unknown>)=>{const r=await client.callTool({name:'kanvas_operate',arguments:{operationId:operationId(name),arguments:args}});expect(r.isError).not.toBe(true);return (r.structuredContent as any).data;};
  try{
   await page.goto('/');await expect(page.locator('.account-overview')).toBeVisible();
   const inventory=()=>sessionApi<any>(page,'/api/devices');

@@ -1,3 +1,4 @@
+import {overviewPreferencesPatchSchema} from './account-overview.js';
 import { z } from 'zod';
 import { type SessionConfig } from './types.js';
 import { STYLE_PRESETS } from './styles.js';
@@ -19,3 +20,9 @@ export function mergeConfig(current: SessionConfig, patch: Partial<SessionConfig
   const style = patch.style ? STYLE_PRESETS.find(x=>x.id===patch.style) : undefined;
   return {...current, ...patch, ...(style && !patch.accent ? {accent:style.accent}:{})};
 }
+
+export const preferencesUpdateSchema = z.object({
+  expectedRevision: z.number().int().nonnegative().optional(),
+  config: configPatchSchema.optional(),
+  overview: overviewPreferencesPatchSchema.optional(),
+}).strict().refine(value => value.config !== undefined || value.overview !== undefined, 'Supply config or overview settings');

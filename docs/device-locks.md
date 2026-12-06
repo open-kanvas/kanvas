@@ -6,7 +6,7 @@ A persistent HttpOnly host-only cookie plus registered browser-session binding i
 
 Offline: the app hides content when it detects offline/status failure (bounded four-second request timeout). A disconnected process cannot receive a remote command immediately. Suspended/frozen browsers may not repaint until resumed. Normal content returns only after a successful unlocked server response. This trades offline viewing for privacy. All windows check independently; no session name/title is shown on the lock screen.
 
-Recovery: sign in on another device, open Console → Account → Signed-in browsers → Privacy-locked devices, and unlock the named device. An owner may also reconnect the AI connector from another device and call `device.unlock`. No anonymous recovery endpoint exists.
+Recovery: reconnect the owner's AI connector from another device and call `device.unlock`. The authenticated owner API also supports POST /api/devices/:deviceId/unlock with a current account browser and CSRF token. No anonymous recovery endpoint exists.
 
 `display.lockdown` takes `sessionId`, `displayId`, `locked`. It is a **different owner-only setting**: content stays visible and intrinsic form/poll/satisfaction responses remain available. Menus, history/swipe navigation, pointing and annotations are not mounted. Owner tools may update content and clear lockdown. `/kiosk/<sessionId>/<displayId>` starts the same restricted renderer immediately for any authorized display; satisfaction uses this general route too. The regular viewer automatically follows the server setting.
 

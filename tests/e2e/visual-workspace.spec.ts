@@ -49,7 +49,7 @@ test('root lazily mounts fifty real first-view miniatures and static remote card
  const issued=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Disposable gallery navigation',scopes:['read','publish'],sessionIds:[s]});expect(issued.status).toBe(201);
  const client=new Client({name:'gallery-acceptance',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL!),{requestInit:{headers:{Authorization:'Bearer '+issued.data!.token}}}));
  try{
-  const call=async(operation:string,args:Record<string,unknown>)=>{const r=await client.callTool(operationRequest({name:'kanvas_call',arguments:{operation,...args}}));expect(r.isError).not.toBe(true);return (r.structuredContent as {data:any}).data;};
+  const call=async(operation:string,args:Record<string,unknown>)=>{const r=await client.callTool(operationRequest({name:'kanvas_operate',arguments:{operation,...args}}));expect(r.isError).not.toBe(true);return (r.structuredContent as {data:any}).data;};
   const target={sessionId:s,displayId:gallery.id},before=await sessionApi<any>(page,'/api/sessions/'+s+'/displays/'+gallery.id+'/history');
   const viewerId=await viewer.locator('.browsing-root').getAttribute('data-navigation-viewer');await expect.poll(async()=>{const r=await call('kanvas.navigation.read',{...target,viewerId});return r.state.page===2&&r.viewers.some((v:any)=>v.status==='applied');}).toBe(true);
   expect((await sessionApi(page,'/api/sessions/'+s+'/displays/'+gallery.id,'PATCH',{held:true})).status).toBe(200);

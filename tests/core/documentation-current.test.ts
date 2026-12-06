@@ -41,8 +41,8 @@ it('complete tool recipes satisfy their discovered input schemas',()=>{
  for(const file of files){const source=readFileSync(file,'utf8');
  for(const match of source.matchAll(/```json\s*\n([\s\S]*?)\n```/g)){
  const value=JSON.parse(match[1]); const name=value?.name??value?.tool;
- if(name==='kanvas_discover'||name==='kanvas_call')expect(()=>parseDiscoveryInput(name,value.arguments),file).not.toThrow();
- const call=name==='kanvas_call'?value.arguments:value;
+ if(name==='kanvas_discover'||name==='kanvas_operate')expect(()=>parseDiscoveryInput(name,value.arguments),file).not.toThrow();
+ const call=name==='kanvas_operate'?value.arguments:value;
  if(call?.operationId==='kanvas.discover'){expect(()=>parseDiscoveryInput('kanvas_discover',call.arguments),file).not.toThrow();continue;}
  if(typeof call?.operationId==='string'&&call.arguments){const op=operationTable().get(call.operationId);expect(op,file).toBeDefined();expect(()=>op!.schema.parse(call.arguments),file).not.toThrow();}
  }
@@ -76,7 +76,7 @@ it('help catalog recipes validate both operation envelopes and nested views',()=
   const content=item.detail().content as {example?:{tool:string;arguments:{operationId:string;arguments:Record<string,unknown>}}};
   const example=content?.example;if(!example)continue;
   expect(()=>parseDiscoveryInput(example.tool,example.arguments),item.id).not.toThrow();
-  if(example.tool==='kanvas_call'){
+  if(example.tool==='kanvas_operate'){
    const call=example.arguments,op=operationTable().get(call.operationId);
    expect(op,item.id).toBeDefined();expect(()=>op!.schema.parse(call.arguments),item.id).not.toThrow();
    if(call.arguments.view)expect(()=>validateView(call.arguments.view),item.id).not.toThrow();

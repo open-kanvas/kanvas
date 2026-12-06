@@ -18,7 +18,6 @@ import { Welcome } from './Welcome';
 const initialEmailToken = typeof window === 'undefined' ? undefined : takeEmailFragment();
 const RemotePointer=lazy(()=>import('./pointing/RemotePointer').then(module=>({default:module.RemotePointer})));
 const Viewer = lazy(() => import('./Viewer').then(module => ({ default: module.Viewer })));
-const Workspace = lazy(() => import('./Workspace').then(module => ({ default: module.Workspace })));
 
 export function parseViewerRoute(pathname: string): ViewerRoute | undefined {
   const match = /^\/view\/([^/]+)\/([^/]+)\/?$/.exec(pathname);
@@ -57,14 +56,11 @@ function Router({ emailToken }: { emailToken?: string }) {
   }
   if (viewer) return <Viewer key={`${viewer.sessionId}:${viewer.displayId}`} {...viewer} />;
 
-  // The root URL is the account home (sessions, new session, account). Screens
-  // and installed apps use the live start page, /start.
+  // The root URL is the sessions overview; legacy start aliases return here.
   if(auth.viewOnly&&auth.sessionId&&!auth.displayId){window.location.replace(`/session/${encodeURIComponent(auth.sessionId)}`);return <main className="app-loading">Opening approved session…</main>;}
-  if(window.location.pathname==='/console')return <Workspace/>;
   if(window.location.pathname==='/')return <Overview/>;
   if(['/start','/home'].includes(window.location.pathname)){window.location.replace('/');return <Overview/>;}
-  if (window.location.pathname !== '/') return <main className="app-loading"><Wordmark /><h1>This page is not here.</h1><a href="/">Return to your workspace</a></main>;
-  return <Workspace />;
+  return <main className="app-loading"><Wordmark /><h1>This page is not here.</h1><a href="/">Return to your workspace</a></main>;
 }
 function AccountBoundary({emailToken}:{emailToken?:string}) {
   const auth=useAuth();

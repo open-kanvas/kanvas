@@ -60,7 +60,7 @@ export class AccountInventory {
             sessions: items, sessionsListed: items.length, sessionsTotal: all.length,
             ...(input.includeEnded ? {} : { endedHidden: all.filter(session => session.endedAt).length }), ...(items.length < sessions.length ? { truncated: true } : {}),
             devices, groups, manage: ACCOUNT_MANAGE, notAvailable: ACCOUNT_GAPS,
-            next: "Use manage to read or change each resource. kanvas_call with operationId:\"kanvas.connection.redirect\" and arguments:{\u2026} (a kanvas_call with operationId:\"kanvas.topology.read\" and arguments:{\u2026} connection) or kanvas_call with operationId:\"kanvas.window.present\" and arguments:{\u2026} (a devices window) moves a live browser window to any display you can open, in any session.",
+            next: "Use manage to read or change each resource. kanvas_operate with operationId:\"kanvas.connection.redirect\" and arguments:{\u2026} (a kanvas_operate with operationId:\"kanvas.topology.read\" and arguments:{\u2026} connection) or kanvas_operate with operationId:\"kanvas.window.present\" and arguments:{\u2026} (a devices window) moves a live browser window to any display you can open, in any session.",
         });
         let items = sessions;
         while (items.length > 1 && Buffer.byteLength(JSON.stringify(result(items))) > 40000)

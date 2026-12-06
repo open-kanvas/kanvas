@@ -10,7 +10,6 @@ import { publishPrepared } from './support';
 import { register } from './support';
 import { sessionApi } from './support';
 import { sessionDetail } from './support';
-import { tab } from './support';
 import { test } from './support';
 import { viewerPath } from './support';
 import { waitForDisplay } from './support';
@@ -35,21 +34,9 @@ async function invitation(page: Page, responses = false) {
   const sessionId = await createSession(page, 'Private sharing workspace'), display = await createDisplay(page, sessionId, 'Presenter screen');
   await publishPrepared(page, sessionId, [display.id], poll);
   await waitForDisplay(page, sessionId, display.id, item => item.view?.template === 'poll');
-  await tab(page, 'People & access');
-  const section = page.getByRole('region', { name: 'Display sharing' });
-  await section.getByLabel('Display to share', { exact: true }).selectOption(display.id);
-  await section.getByLabel('Invitation label', { exact: true }).fill('Public follow-along invitation');
-  await expect(section.getByRole('checkbox', { name: /Allow requests to respond/ })).not.toBeChecked();
-  if (responses) await section.getByRole('checkbox', { name: /Allow requests to respond/ }).check();
-  await section.getByRole('button', { name: 'Create sharing link', exact: true }).click();
-  const link = section.getByLabel('Sharing link for Public follow-along invitation', { exact: true });
-  await expect(link).toBeVisible();
-  const joinUrl = await link.inputValue(), qr = section.getByRole('img', { name: 'Invitation QR code for Public follow-along invitation', exact: true });
-  await expect(qr).toBeVisible();
-  await expect.poll(() => qr.evaluate(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 100)).toBe(true);
-  expect(new URL(joinUrl).pathname).toMatch(/^\/join\/[A-Za-z0-9_-]+$/);
-  expect(new URL(joinUrl).search).toBe('');
-  return { sessionId, display, joinUrl, section };
+  const created=await sessionApi<{id:string;joinUrl:string}>(page,'/api/sessions/'+sessionId+'/shares','POST',{displayId:display.id,label:'Public follow-along invitation',allowInteraction:responses});
+  expect(created.status).toBe(201);const joinUrl=created.data!.joinUrl;
+  sharingSessions.set(page,sessionId);return {sessionId,display,joinUrl,shareId:created.data!.id};
 }
 
 async function requestAccess(guest: Page, joinUrl: string, deviceName: string, interactive = false, screenshotInfo?: TestInfo) {
@@ -71,24 +58,14 @@ async function requestAccess(guest: Page, joinUrl: string, deviceName: string, i
   await expect(guest.getByText('Private workshop question', { exact: true })).toHaveCount(0);
 }
 
-async function admit(owner: Page, guest: Page, name: string, responses = false) {
-  const card = owner.locator('.sharing-requests article').filter({ has: owner.getByRole('heading', { name, exact: true }) });
-  await expect(card).toBeVisible();
-  await card.getByRole('button', { name: responses ? 'Approve responses' : 'Approve view only', exact: true }).click();
-  await expect(guest.locator('.viewer-shell')).toBeVisible();
-  await expect(guest.getByRole('heading', { name: 'Private workshop question', exact: true })).toBeVisible();
-  await expect(guest.locator('.workspace, .workspace-sidebar')).toHaveCount(0);
-  return card;
-}
+const sharingSessions=new WeakMap<Page,string>();
+async function pairing(owner:Page,name:string){let pair:any;await expect.poll(async()=>{const result=await sessionApi<any[]>(owner,'/api/sessions/'+sharingSessions.get(owner)+'/pairings');pair=result.data?.find(p=>[p.deviceName,p.selfName,p.label].includes(name)&&p.status==='pending');return Boolean(pair);}).toBe(true);return pair;}
+async function pairingWrite(owner:Page,path:string,method:string,body?:unknown){return owner.evaluate(async({path,method,body})=>{const me=(await(await fetch('/api/auth/me')).json()).data;return (await fetch(path,{method,headers:{'Content-Type':'application/json','X-Kanvas-CSRF':me.csrfToken},...(body?{body:JSON.stringify(body)}:{})})).status;},{path,method,body});}
+async function admit(owner:Page,guest:Page,name:string,responses=false){const pair=await pairing(owner,name);expect(await pairingWrite(owner,'/api/pairings/'+pair.id+'/decision','POST',{approve:true,interactive:responses})).toBe(200);await expect(guest.locator('.viewer-shell')).toBeVisible();await expect(guest.getByRole('heading',{name:'Private workshop question',exact:true})).toBeVisible();return pair;}
 
-test('QR discovery waits for approval, follows live updates view-only, and loses access on revocation', async ({ page, browser, baseURL, diagnostics }, testInfo) => {
-  const { sessionId, display, joinUrl, section } = await invitation(page), context = await isolatedContext(browser, testInfo, baseURL!);
+test('Shared-link discovery waits for approval, follows live updates view-only, and loses access on revocation', async ({ page, browser, baseURL, diagnostics }, testInfo) => {
+  const { sessionId, display, joinUrl, shareId } = await invitation(page), context = await isolatedContext(browser, testInfo, baseURL!);
   try {
-    const path = testInfo.outputPath('sharing-owner-invitation.png');
-    // Only a synthetic public discovery URL is pictured, never a bearer or
-    // pairing proof. No guest request exists when this region is captured.
-    await section.screenshot({ path, animations: 'disabled' });
-    await testInfo.attach('Owner invitation and generated QR', { path, contentType: 'image/png' });
     const guest = await context.newPage(); diagnostics.watch(guest);
     await requestAccess(guest, joinUrl, 'View-only guest', false, testInfo);
     await expect(guest.getByRole('checkbox', { name: /Request permission to respond/ })).toHaveCount(0);
@@ -104,7 +81,7 @@ test('QR discovery waits for approval, follows live updates view-only, and loses
     await expect(guest).toHaveURL(new RegExp(`${viewerPath(sessionId, display.id)}$`));
     await expect(guest.locator('.workspace')).toHaveCount(0);
     diagnostics.allowHttp(guest, `/api/sessions/${sessionId}`, 401);
-    await section.getByRole('button', { name: 'Revoke invitation and guests', exact: true }).click();
+    expect(await pairingWrite(page,'/api/shares/'+shareId,'DELETE')).toBe(200);
     await expect(guest.getByRole('heading', { name: 'Choose how to connect.', exact: true })).toBeVisible();
     await expect(guest.locator('.fact-text')).toHaveCount(0);
     diagnostics.allowHttp(guest, '/api/shares/', 410);
@@ -149,7 +126,7 @@ test('explicitly approved guest browsers vote independently, retain their own ch
     await expect(firstLive.locator('.poll-option').filter({ hasText: 'North' }).locator('.poll-count')).toHaveText('1 vote');
     await expect(secondLive.locator('.poll-option').filter({ hasText: 'South' }).locator('.poll-count')).toHaveText('1 vote');
     diagnostics.allowHttp(first, `/api/sessions/${sessionId}`, 401);
-    await firstCard.getByRole('button', { name: 'Revoke guest', exact: true }).click();
+    expect(await pairingWrite(page,'/api/pairings/'+firstCard.id,'DELETE')).toBe(200);
     await expect(first.getByRole('heading', { name: 'Choose how to connect.', exact: true })).toBeVisible();
     await expect(first.locator('.poll-content')).toHaveCount(0);
     await expect(second.getByRole('heading', { name: 'Private workshop question', exact: true })).toBeVisible();
@@ -167,9 +144,7 @@ test('owners may deny a requested response grant and pending requests expire wit
   try {
     const guest = await context.newPage(); diagnostics.watch(guest); await guest.clock.install();
     await requestAccess(guest, joinUrl, 'Denied guest', true);
-    const card = page.locator('.sharing-requests article').filter({ has: page.getByRole('heading', { name: 'Denied guest', exact: true }) });
-    await expect(card).toBeVisible();
-    await card.getByRole('button', { name: 'Deny guest', exact: true }).click();
+    const pair=await pairing(page,'Denied guest');expect(await pairingWrite(page,'/api/pairings/'+pair.id+'/decision','POST',{approve:false})).toBe(200);
     await expect(guest.getByText('denied', { exact: true })).toBeVisible();
     await expect(guest.locator('.viewer-shell, .workspace')).toHaveCount(0);
     await expect(guest.getByText('Private workshop question', { exact: true })).toHaveCount(0);
@@ -198,9 +173,7 @@ test('a real pending status completing in the expiry turn cannot restart expired
   try {
     const guest = await context.newPage(); diagnostics.watch(guest); await guest.clock.install();
     await requestAccess(guest, joinUrl, 'Denied guest', true);
-    const card = page.locator('.sharing-requests article').filter({ has: page.getByRole('heading', { name: 'Denied guest', exact: true }) });
-    await expect(card).toBeVisible();
-    await card.getByRole('button', { name: 'Deny guest', exact: true }).click();
+    const pair=await pairing(page,'Denied guest');expect(await pairingWrite(page,'/api/pairings/'+pair.id+'/decision','POST',{approve:false})).toBe(200);
     await expect(guest.getByText('denied', { exact: true })).toBeVisible();
     await expect(guest.locator('.viewer-shell, .workspace')).toHaveCount(0);
     await expect(guest.getByText('Private workshop question', { exact: true })).toHaveCount(0);

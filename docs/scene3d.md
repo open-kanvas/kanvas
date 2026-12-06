@@ -14,7 +14,7 @@ The primitive-only dependency-free SVG renderer clips polygons at 0.02 m before 
 
 ## Narrow operations, atomic batches and history
 
-Use ordinary submit/direct literal publication with `templateHint: "scene3d"` and this data, then `display.current` to read authoritative normalized object IDs and revision. Use `kanvas_call` with operationId `kanvas.view.patch` with sessionId/displayId/requestId/expectedRevision:
+Use ordinary submit/direct literal publication with `templateHint: "scene3d"` and this data, then `display.current` to read authoritative normalized object IDs and revision. Use `kanvas_operate` with operationId `kanvas.view.patch` with sessionId/displayId/requestId/expectedRevision:
 
 ```json
 {"operations":[
@@ -26,7 +26,7 @@ Use ordinary submit/direct literal publication with `templateHint: "scene3d"` an
 
 All operations validate and commit atomically. Same requestId/input retries dedupe; stale expectedRevision fails. Unmentioned objects and camera fields survive. Add an object with `set /data/objects/C3` and a complete object value; remove with `remove /data/objects/C3`. `visible`, `highlight`, `size`, `scale`, `position`, `rotation`, `camera.target/position/span/fov` are ordinary narrow fields. Geometry/state persist through existing display storage, not a browser-only scene.
 
-Undo/select retained revisions through `display.history` then existing display navigation (`kanvas_call` with operationId `kanvas.display.navigate`, `direction: back|forward` or original revision), guarding current revision. Existing history has no per-display eviction; publishing after undo preserves the forward branch. The fixed1000-view session cap refuses additional publications without removing earlier views; navigation consumes no slot. This is **not an unlimited branching variant service**. For two alternatives, retain/copy the original to a second display before edits; use the existing display-grid to compare those displays. No new variant manager or misleading local Undo button.
+Undo/select retained revisions through `display.history` then existing display navigation (`kanvas_operate` with operationId `kanvas.display.navigate`, `direction: back|forward` or original revision), guarding current revision. Existing history has no per-display eviction; publishing after undo preserves the forward branch. The fixed1000-view session cap refuses additional publications without removing earlier views; navigation consumes no slot. This is **not an unlimited branching variant service**. For two alternatives, retain/copy the original to a second display before edits; use the existing display-grid to compare those displays. No new variant manager or misleading local Undo button.
 
 ## Independent disable/rollback
 

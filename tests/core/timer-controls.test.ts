@@ -320,7 +320,7 @@ describe.each(['modern', 'legacy'] as const)('%s MCP timer control integration',
     it('publishes direct pause/resume receipts, replays the original action, and returns safe state conflicts', async () => {
         const { h, account, session, display, client, call, interpret } = await protocolSetup(protocol);
         const discovery = await client.listTools();
-        expect(discovery.tools.some(tool => tool.name === 'kanvas_call')).toBe(true);
+        expect(discovery.tools.some(tool => tool.name === 'kanvas_operate')).toBe(true);
         const found = await client.callTool({ name: 'kanvas_discover', arguments: { catalog: 'operations', action: 'get', id: 'kanvas.timer.control' } });
         expect((found.structuredContent as any).data.entry.operationId).toBe('kanvas.timer.control');
         await account.submit(session.id, [display.id], timer({ endsAt: iso(Date.now() + 120000), completeText: 'Finished' }));

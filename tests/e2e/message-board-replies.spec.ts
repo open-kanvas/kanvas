@@ -5,7 +5,7 @@ test('board overview shows one-level replies under their parent and preserves or
   await register(page);const s=await createSession(page,'Board conversation'),d=await createDisplay(page,s,'Board'),viewer=await openViewer(page,s,d.id);
   const token=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Board presentation',scopes:['read','publish']});
   const client=new Client({name:'board-conversation',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL),{requestInit:{headers:{Authorization:`Bearer ${token.data!.token}`}}}));
-  const call=async(operationId:string,args:Record<string,unknown>)=>{const result=await client.callTool({name:'kanvas_call',arguments:{operationId,arguments:args}});expect(result.isError,JSON.stringify(result.structuredContent)).not.toBe(true);return(result.structuredContent as any).data;};
+  const call=async(operationId:string,args:Record<string,unknown>)=>{const result=await client.callTool({name:'kanvas_operate',arguments:{operationId,arguments:args}});expect(result.isError,JSON.stringify(result.structuredContent)).not.toBe(true);return(result.structuredContent as any).data;};
   try{
     const parent=await call('kanvas.board.post',{requestId:'board-parent',text:'Which view should I use?',acknowledgePublic:true,publicName:'Reader'});
     const reply=await call('kanvas.board.post',{requestId:'board-reply',replyTo:parent.message.id,text:'Use a document.',tags:['tips']});

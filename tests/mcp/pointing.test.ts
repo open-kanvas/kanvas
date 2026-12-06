@@ -28,7 +28,7 @@ describe("pointing coverage 1", () => {
     describe('contextual discovery and first contact', () => {
         
         it('invalid submit returns an exact operation pointer and bounded usable shape without copying submitted private fields', () => {
-            const bad = resolveToolCall('discovery', 'kanvas_call', { operationId: 'kanvas.publish', arguments: { displayId: 'PRIVATE_SCREEN_SECRET', template: 'table', data: { title: 'PRIVATE_TITLE_SECRET' } } });
+            const bad = resolveToolCall('discovery', 'kanvas_operate', { operationId: 'kanvas.publish', arguments: { displayId: 'PRIVATE_SCREEN_SECRET', template: 'table', data: { title: 'PRIVATE_TITLE_SECRET' } } });
             const failed = toolFailure(bad.error, undefined, 'discovery', bad.canonicalName);
             expect(failed.isError).toBe(true);
             expect(failed.structuredContent).toMatchObject({ error: { schemaTool: 'kanvas_discover', schemaArguments: { catalog: 'operations', action: 'get', id: 'kanvas.publish' } } });
@@ -47,7 +47,7 @@ describe("pointing contracts",()=>{
  afterEach(async()=>{await client?.close().catch(()=>{});client=undefined;await h?.close();});
  const connect=async()=>{h=await startHarness({mcpProfile:'discovery'});const owner=await h.account(),{value}=await h.runtime.auth.issueToken(owner.user!.id,'Nov14 contract',['read','publish']);
   client=new Client({name:'nov14-contract',version:'9.9.9'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',h.baseUrl),{requestInit:{headers:{Authorization:`Bearer ${value}`}}}));return {owner,bearer:value};};
- const use=async(id:string,args:Record<string,unknown>)=>{const result=await client!.callTool({name:'kanvas_call',arguments:{operationId:id,arguments:args}});return {error:result.isError===true,body:result.structuredContent as Record<string,any>};};
+ const use=async(id:string,args:Record<string,unknown>)=>{const result=await client!.callTool({name:'kanvas_operate',arguments:{operationId:id,arguments:args}});return {error:result.isError===true,body:result.structuredContent as Record<string,any>};};
  it('b0be5612: what the person pointed at rides on the next response of any call, once',async()=>{
   const {owner}=await connect(),session=await owner.session('Pointing'),display=await owner.display(session.id,'Wall');
   await owner.submit(session.id,[display.id],{version:1,template:'fact',data:{text:'Point at this word.'}});
@@ -61,7 +61,7 @@ describe("pointing contracts",()=>{
   expect((await use('kanvas.session.state',{sessionId:session.id})).body.pointing).toBeUndefined();
   // The text mirror of the structured result carries the same block.
   success(await owner.request('PUT',`/api/sessions/${session.id}/displays/${display.id}/pointing`,{revision:1,anchor:{kind:'point',x:.5,y:.5},pinned:true}));
-  const raw=await client!.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.session.state',arguments:{sessionId:session.id}}});
+  const raw=await client!.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.session.state',arguments:{sessionId:session.id}}});
   expect(JSON.stringify(raw.content)).toMatch(/pinned a pointer/);
  });});
 });

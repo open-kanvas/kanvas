@@ -24,7 +24,7 @@ describe('MCP abuse bounds with heavy-use headroom', () => {
     const post=(body:string|Buffer,extra={})=>fetch(url,{method:'POST',headers:{...headers,...extra},body,signal:AbortSignal.timeout(5000)});
     const ping=JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list',params:{_meta:{'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientInfo':{name:'request-bounds-test',version:'1'},'io.modelcontextprotocol/clientCapabilities':{}}}});
     try {
-      for(const body of [Array(101).fill({jsonrpc:'2.0',id:1,method:'tools/list'}),{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'kanvas_call',arguments:{rows:Array(1500001).fill(null)}}}]) {
+      for(const body of [Array(101).fill({jsonrpc:'2.0',id:1,method:'tools/list'}),{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'kanvas_operate',arguments:{rows:Array(1500001).fill(null)}}}]) {
         const response=await post(JSON.stringify(body));expect(response.status).toBe(400);expect(await response.text()).toMatch(/messages|elements/);
       }
       const large=await post(JSON.stringify({data:'x'.repeat(MCP_MAX_BODY_BYTES)}));expect(large.status).toBe(413);await large.text();
@@ -40,13 +40,13 @@ describe('MCP abuse bounds with heavy-use headroom', () => {
     try {
       const token=h.service.issue('owner');
       for(const {client} of [await h.modern(token),await h.legacy(token)]) {
-        const result=await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.sessions.list',arguments:{}}});
+        const result=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.sessions.list',arguments:{}}});
         expect(result.isError).not.toBe(true);
         const rows=Array.from({length:20000},()=>Object.fromEntries(Array.from({length:64},(_,n)=>['c'+n,0])));
-        const imported=await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.dataset.import',arguments:{sessionId:'alpha',name:'Maximum-width dataset',rows}}});
+        const imported=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.dataset.import',arguments:{sessionId:'alpha',name:'Maximum-width dataset',rows}}});
         expect(imported.isError).not.toBe(true);
         expect(h.service.calls.at(-1)?.args.rows).toEqual(rows);
-        for(let i=0;i<120;i++)expect((await client.callTool({name:'kanvas_call',arguments:{operationId:'kanvas.sessions.list',arguments:{}}})).isError).not.toBe(true);
+        for(let i=0;i<120;i++)expect((await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.sessions.list',arguments:{}}})).isError).not.toBe(true);
       }
       // Use a valid large single string: byte limits must not silently revert to SDK's 4 MiB default.
       const payload={jsonrpc:'2.0',id:2,method:'tools/list',params:{_meta:{'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientInfo':{name:'request-bounds-test',version:'1'},'io.modelcontextprotocol/clientCapabilities':{}},padding:'x'.repeat(8*1024*1024)}};

@@ -11,7 +11,7 @@ import {id,requestId,name,displayIds,view} from '../operation-fields.js';
 export const presentationOperations: readonly Definition[] = [
 {
         name: "kanvas.presentation.navigate", summary: "Move between slides of the current presentation when navigating published content without requiring a separately saved deck.",
-        description: "Navigate the CURRENT published presentation without a saved deck. next/previous/first/last or goto with zero-based index. Supply current expectedRevision and a stable requestId. No content regeneration; retries cannot advance twice. Preserves other displays, slide content and holds. Use kanvas_call with operationId:\"kanvas.presentation.cue\" and arguments:{\u2026} only for saved decks. Verify kanvas_call with operationId:\"kanvas.update.status\" and arguments:{\u2026} for actual browser application.",
+        description: "Navigate the CURRENT published presentation without a saved deck. next/previous/first/last or goto with zero-based index. Supply current expectedRevision and a stable requestId. No content regeneration; retries cannot advance twice. Preserves other displays, slide content and holds. Use kanvas_operate with operationId:\"kanvas.presentation.cue\" and arguments:{\u2026} only for saved decks. Verify kanvas_operate with operationId:\"kanvas.update.status\" and arguments:{\u2026} for actual browser application.",
         schema: presentationNavigateSchema, idempotent: true,
         domain: "presentation",
         requiredScope: "publish",
@@ -29,7 +29,7 @@ export const presentationOperations: readonly Definition[] = [
     },
 {
         name: "kanvas.presentations.list", summary: "List saved decks and their cue notes when choosing prepared slides for playback within a session.",
-        description: "List prepared decks and their per-deck/per-card cueing instructions within this session. In a host-supported live listening session, follow user-authorized cues with kanvas_call with operationId:\"kanvas.presentation.cue\" and arguments:{\u2026} and a zero-based index; read the authored instructions, never infer unheard speech or promise background listening.",
+        description: "List prepared decks and their per-deck/per-card cueing instructions within this session. In a host-supported live listening session, follow user-authorized cues with kanvas_operate with operationId:\"kanvas.presentation.cue\" and arguments:{\u2026} and a zero-based index; read the authored instructions, never infer unheard speech or promise background listening.",
         schema: z.strictObject({ sessionId: id }), readOnly: true,
         domain: "presentation",
         requiredScope: "read",

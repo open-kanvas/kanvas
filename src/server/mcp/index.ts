@@ -153,7 +153,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
             const outer = request.params.arguments ?? {};
             // Reserved read-only alias: validate both envelopes, then use discovery below.
             // Never feed its nested arguments back to the operation dispatcher.
-            const discoveryFallback = request.params.name === 'kanvas_call' && outer.operationId === 'kanvas.discover';
+            const discoveryFallback = request.params.name === 'kanvas_operate' && outer.operationId === 'kanvas.discover';
             const connectionId = guidanceConnectionId(current().request, request.params._meta, randomUUID());
             const guidanceArgs = guidanceContext(request.params.name, outer);
             // Aggregate friction counters: names, classes and sizes only.
@@ -174,7 +174,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                             status?: unknown;
                         };
                     } : undefined;
-                    const inner = request.params.name === 'kanvas_call' && outer.arguments && typeof outer.arguments === 'object' ? outer.arguments as {
+                    const inner = ['kanvas_operate','kanvas_delete','kanvas_share'].includes(request.params.name) && outer.arguments && typeof outer.arguments === 'object' ? outer.arguments as {
                         view?: {
                             template?: unknown;
                         };
@@ -255,7 +255,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                 friction(result, content, operation, connectionId);
                 return { ...result, content, ...(structuredContent ? { structuredContent } : {}) };
             };
-            if (discoveryFallback || (isDiscoveryTool(request.params.name) && request.params.name !== 'kanvas_call')) {
+            if (discoveryFallback || request.params.name === 'kanvas_discover') {
                 return (async () => {
                     const started = Date.now();
                     let status: 'completed' | 'failed' = 'completed';
@@ -268,19 +268,19 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                             if (!service.resolveIntent)
                                 throw new Error('Intent resolution unavailable.');
                             const data = await service.resolveIntent(current().principal, input), result = { data, overviewPointer: OVERVIEW_POINTER };
-                            return decorate({ content: [{ type: 'text' as const, text: JSON.stringify(result) }], structuredContent: result });
+                            return { content: [{ type: 'text' as const, text: JSON.stringify(result) }], structuredContent: result };
                         }
                         const principal = current().principal;
-                        const [privateTemplates, serviceAdmin, overviewContext] = await Promise.all([service.customTemplateCatalog?.(principal), service.discoveryIsAdmin?.(principal), raw.action === 'overview' ? service.discoveryOverview?.(principal) : undefined]);
-                        const result = discoveryResult('kanvas_discover', raw, {principal, signal: extra.mcpReq.signal, privateTemplates, serviceAdmin, overviewContext});
-                        return raw.action === 'overview' ? result : decorate(result);
+                        const [privateTemplates, serviceAdmin] = await Promise.all([raw.catalog === 'templates' ? service.customTemplateCatalog?.(principal) : undefined, service.discoveryIsAdmin?.(principal)]);
+                        const result = discoveryResult('kanvas_discover', raw, {principal, signal: extra.mcpReq.signal, privateTemplates, serviceAdmin});
+                        return result;
                     }
                     catch (error) {
                         status = 'failed';
                         errorCode = toolTelemetryCode(error);
                         const failure = toolFailure(error, undefined, 'discovery');
                         const structuredContent = {...(failure.structuredContent as Record<string, unknown>), overviewPointer: OVERVIEW_POINTER};
-                        return decorate({...failure, structuredContent, content: [{type: 'text' as const, text: JSON.stringify(structuredContent)}]});
+                        return {...failure, structuredContent, content: [{type: 'text' as const, text: JSON.stringify(structuredContent)}]};
                     }
                     finally {
                         try {
@@ -301,7 +301,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                 const record = async (status: 'completed' | 'failed', result?: unknown, error?: unknown) => {
                     if (!call.canonicalName || !call.reference)
                         return;
-                    const outer = request.params.arguments ?? {}, raw = request.params.name === 'kanvas_call' && outer.arguments && typeof outer.arguments === 'object' ? outer.arguments as Record<string, unknown> : outer, out = result as {
+                    const outer = request.params.arguments ?? {}, raw = ['kanvas_operate','kanvas_delete','kanvas_share'].includes(request.params.name) && outer.arguments && typeof outer.arguments === 'object' ? outer.arguments as Record<string, unknown> : outer, out = result as {
                         id?: unknown;
                         sessionId?: unknown;
                         session?: {
@@ -316,7 +316,7 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
                     catch { noteRecordingFailure('tool'); /* Never change the tool result. */ }
                 };
                 if (call.error) {
-                    const raw = request.params.name === 'kanvas_call' ? (request.params.arguments?.arguments as Record<string, unknown> | undefined) ?? {} : request.params.arguments ?? {};
+                    const raw = ['kanvas_operate','kanvas_delete','kanvas_share'].includes(request.params.name) ? (request.params.arguments?.arguments as Record<string, unknown> | undefined) ?? {} : request.params.arguments ?? {};
                     let diagnosticId: string | undefined;
                     try {
                         if (mayRecordFailure)
@@ -606,9 +606,24 @@ export function mountMcp(app: Express, service: McpService, options: McpOptions 
     const parserError: ErrorRequestHandler = (error, req, res, next) => {
         if (res.headersSent)
             return next(error);
-        const status = error && typeof error === 'object' && error.status === 413 ? 413 : 400;
-        const reason = error instanceof AppError ? error.code : error?.type === 'entity.too.large' ? 'PAYLOAD_TOO_LARGE' : error?.type === 'entity.parse.failed' ? 'INVALID_JSON' : undefined;
-        httpError(req, res, status, status === 413 ? 'MCP request body exceeds the size limit.' : 'Malformed MCP request body.', status === 413 ? -32600 : -32700, reason);
+        // Express forwards earlier admission errors here too. A quota or origin
+        // rejection is not a JSON parser failure, and must keep its HTTP status.
+        if (error instanceof AppError) {
+            const status = [400, 401, 403, 404, 409, 413, 422, 429, 503].includes(error.status) ? error.status : 500;
+            if (status === 429) res.set('Retry-After', '60'); // admission window is 60 seconds
+            const message = status === 429 ? 'Too many requests. Retry after the admission window.' : status === 401 ? 'Publisher authorization required.' : status === 403 ? 'Publisher access denied.' : status >= 500 ? 'KANVAS MCP could not complete this request.' : 'MCP request was rejected.';
+            return httpError(req, res, status, message, status >= 500 ? -32603 : -32600, error.code);
+        }
+        if (error?.type === 'entity.too.large')
+            return httpError(req, res, 413, 'MCP request body exceeds the size limit.', -32600, 'PAYLOAD_TOO_LARGE');
+        if (['encoding.unsupported', 'charset.unsupported'].includes(error?.type))
+            return httpError(req, res, 415, 'Unsupported MCP request body encoding.', -32600);
+        if (['entity.parse.failed', 'request.aborted', 'request.size.invalid'].includes(error?.type)
+            || ['Z_DATA_ERROR', 'Z_BUF_ERROR'].includes(error?.code))
+            return httpError(req, res, 400, 'Malformed MCP request body.', -32700, 'INVALID_JSON');
+        // Do not blame client JSON for an unrelated middleware/server failure or
+        // expose its message, body, headers, credentials or stack.
+        httpError(req, res, 500, 'KANVAS MCP could not complete this request.', -32603, 'MCP_TRANSPORT_ERROR');
     };
     app.use(path, parserError);
     return {

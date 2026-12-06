@@ -14,7 +14,7 @@ One supplied step fills the display, with large type, progress, optional materia
 
 ## Hands-free control
 
-After the user says “next,” the connected voice agent calls `kanvas_call` with `operationId:"kanvas.procedure.control"` and nested `arguments` with the current `expectedRevision`, a stable `requestId` and `action: next`. Other actions: `start`, `back`, `complete`, `overview`. Browser controls require editor permission. Updates preserve the original complete step list and return ordinary interaction/delivery state. A stale revision is a conflict, not permission to skip a step.
+After the user says “next,” the connected voice agent calls `kanvas_operate` with `operationId:"kanvas.procedure.control"` and nested `arguments` with the current `expectedRevision`, a stable `requestId` and `action: next`. Other actions: `start`, `back`, `complete`, `overview`. Browser controls require editor permission. Updates preserve the original complete step list and return ordinary interaction/delivery state. A stale revision is a conflict, not permission to skip a step.
 
 KANVAS does not capture audio or execute a physical procedure. Voice recognition and conversation belong to the MCP host. The same display works for cooking, assembly, maintenance and other supplied how-to instructions.
 

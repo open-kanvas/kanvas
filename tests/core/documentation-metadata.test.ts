@@ -27,8 +27,8 @@ it('ordinary guidance context and read-only resolver proposals are distinguished
  expect(ACTIVE_CONTEXT_HELP).toContain('For ordinary calls, context only scopes guidance');
  expect(ACTIVE_CONTEXT_HELP).toContain('Resolve may use explicitly supplied authorized context to propose session arguments');
  const input={operationId:'kanvas.display.current',arguments:{},activeContext:{sessionId:'context-session'}};
- expect(guidanceContext('kanvas_call',input)).toEqual({sessionId:'context-session'});
- expect(parseDiscoveryInput('kanvas_call',input).arguments).toEqual({});
+ expect(guidanceContext('kanvas_operate',input)).toEqual({sessionId:'context-session'});
+ expect(parseDiscoveryInput('kanvas_operate',input).arguments).toEqual({});
  expect(input.arguments).toEqual({});
  const description=discoveryToolDefinitions().find(t=>t.name==='kanvas_discover')!.description!;
  expect(description).toContain('Service-scoped analytics includes recorded HTTP average duration');

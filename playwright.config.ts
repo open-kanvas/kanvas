@@ -50,7 +50,7 @@ export default defineConfig({
       HOST: '127.0.0.1',
       PORT: port,
       KANVAS_PUBLIC_URL: baseURL,
-      // Browser workflows use the same two-tool surface as the deployed default.
+      // Browser workflows use the same four-tool surface as the deployed default.
       KANVAS_MCP_PROFILE: 'discovery',
       KANVAS_DB: '',
       KANVAS_PG_HOST: database.host!,

@@ -149,7 +149,7 @@ export function useSession(id: string | null, displayId?: string, remotePointer=
     };
     const connect = () => {
       if (disposed || ended.current || !navigator.onLine) return;
-      eventSource?.close(); streamOpen.current = false; setPointerReceiver(''); setConnection('connecting');
+      window.dispatchEvent(new Event('kanvas:pointer-receiver-retired'));eventSource?.close(); streamOpen.current = false; setPointerReceiver(''); setConnection('connecting');
       const source = new EventSource(`${sessionPath(id)}/events${remotePointer?'?remotePointer=true&':'?'}${displayId ? `displayId=${encodeURIComponent(displayId)}&tabId=${encodeURIComponent(viewerTabId())}` : ''}`, { withCredentials: true });
       eventSource = source;
       source.onopen = () => {
@@ -190,7 +190,7 @@ export function useSession(id: string | null, displayId?: string, remotePointer=
           refreshSoon();
         } catch { refreshSoon(); }
       });
-      source.addEventListener('pointer-receiver',event=>{try{setPointerReceiver(JSON.parse((event as MessageEvent<string>).data).receiverId);}catch{}});
+      source.addEventListener('pointer-receiver',event=>{if(disposed||eventSource!==source||ended.current||!navigator.onLine)return;try{setPointerReceiver(JSON.parse((event as MessageEvent<string>).data).receiverId);}catch{}});
       source.addEventListener('window-command',event=>{
         if(disposed||eventSource!==source||ended.current||!navigator.onLine)return;
         try{window.dispatchEvent(new CustomEvent('kanvas:window-command',{detail:JSON.parse((event as MessageEvent<string>).data)}));}catch{/* Invalid telemetry cannot target a window. */}
@@ -219,7 +219,7 @@ export function useSession(id: string | null, displayId?: string, remotePointer=
     window.addEventListener('kanvas:device-registered',onDeviceRegistered);
     if (navigator.onLine) { connect(); void reload(); } else onOffline();
     return () => {
-      disposed = true; generation.current += 1; streamOpen.current = false; eventSource?.close(); clearTimeout(timer);
+      disposed = true; generation.current += 1; streamOpen.current = false;window.dispatchEvent(new Event('kanvas:pointer-receiver-retired')); eventSource?.close(); clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('offline', onOffline); window.removeEventListener('online', onOnline);
       window.removeEventListener('kanvas:device-registered',onDeviceRegistered);window.removeEventListener('pagehide',onPageHide);

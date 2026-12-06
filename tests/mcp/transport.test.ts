@@ -19,7 +19,7 @@ describe("transport contracts",()=>{
  afterEach(async()=>{await client?.close().catch(()=>{});client=undefined;await h?.close();});
  const connect=async()=>{h=await startHarness({mcpProfile:'discovery'});const owner=await h.account(),{value}=await h.runtime.auth.issueToken(owner.user!.id,'Nov14 contract',['read','publish']);
   client=new Client({name:'nov14-contract',version:'9.9.9'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',h.baseUrl),{requestInit:{headers:{Authorization:`Bearer ${value}`}}}));return {owner,bearer:value};};
- const use=async(id:string,args:Record<string,unknown>)=>{const result=await client!.callTool({name:'kanvas_call',arguments:{operationId:id,arguments:args}});return {error:result.isError===true,body:result.structuredContent as Record<string,any>};};
+ const use=async(id:string,args:Record<string,unknown>)=>{const result=await client!.callTool({name:'kanvas_operate',arguments:{operationId:id,arguments:args}});return {error:result.isError===true,body:result.structuredContent as Record<string,any>};};
  it('99bc5479: the transport answers the requests a hosted client makes after sign-in the way the specification says',async()=>{
   const {bearer}=await connect();
   const call=(method:string,headers:Record<string,string>={},body?:unknown)=>fetch(new URL('/mcp',h.baseUrl),{method,headers:{host:'127.0.0.1',Authorization:`Bearer ${bearer}`,Accept:'application/json, text/event-stream',...(body?{'Content-Type':'application/json'}:{}),...headers},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(4000)});

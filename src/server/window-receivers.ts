@@ -17,7 +17,7 @@ type OverviewCommand=Omit<DeviceCommand,'sessionId'|'displayId'> & {destination:
 export const windowViewportSchema=windowOverviewSchema.extend({navigation:z.union([navigationActionSchema.options[1],navigationActionSchema.options[3]])});
 type ViewportCommand=Omit<OverviewCommand,'destination'> & {destination:'viewport';viewport:{scale:number;x?:number;y?:number;deltaX?:number;deltaY?:number}};
 type WindowCommand=DeviceCommand|OverviewCommand|ViewportCommand|LinkCommand|RemotePointerCommand;
-export const connectionRedirectSchema = z.object({ connectionId: identifier.describe("Your connection: kanvas_call with operationId:\"kanvas.topology.read\" and arguments:{\u2026} connections[].id."), sessionId: identifier, displayId: identifier, requestId: identifier }).strict();
+export const connectionRedirectSchema = z.object({ connectionId: identifier.describe("Your connection: kanvas_operate with operationId:\"kanvas.topology.read\" and arguments:{\u2026} connections[].id."), sessionId: identifier, displayId: identifier, requestId: identifier }).strict();
 interface RegisteredWindow {
   clientVersion?:string;id:string;deviceId:string;ownerId:string;browserId:string;tabId:string;name:string;version:number;
   atOverview?:boolean;createdAt:string;lastSeenAt:string;sessionId?:string;displayId?:string;renderedRevision?:number;command?:WindowCommand;
@@ -151,14 +151,14 @@ export class WindowReceivers {
         });
     }
     /** Reuses authenticated core device/window identity; installation metadata is never authority. */
-    async pointerRead(p:AuthPrincipal,raw:unknown){const a=remotePointerReadSchema.parse(raw),w=await this.window(p,a.deviceId,a.windowId);await this.service.access(p,a.sessionId);return {window:await this.public(w),...await this.service.remotePointing.operationTargets(p,a.sessionId),note:'Command receipts describe execution at that time, not current sensor or physical-screen proof. Check connected and live targets; receiver IDs change on reconnect.'};}
+    async pointerRead(p:AuthPrincipal,raw:unknown){const a=remotePointerReadSchema.parse(raw),w=await this.window(p,a.deviceId,a.windowId);await this.service.access(p,a.sessionId);return {window:await this.public(w),...await this.service.remotePointing.operationTargets(p,a.sessionId,{browserId:w.browserId,tabId:w.tabId}),note:'Command receipts describe execution at that time, not current sensor or physical-screen proof. Check connected and live targets; receiver IDs change on reconnect.'};}
     async pointerControl(p:AuthPrincipal,raw:unknown){return this.service.store.atomic(async()=>{
         const a=remotePointerControlSchema.parse(raw),w=await this.window(p,a.deviceId,a.windowId,true);
         const browser=await this.service.store.get<BrowserSession>('browser',w.browserId);
         if(!browser||!fullBrowser(browser)||browser.userId!==p.userId||browser.expiresAt<=Date.now())throw new AppError('FORBIDDEN','Choose your current full-account phone sign-in.',403);
         await this.service.display(p,a.sessionId,a.displayId);
         const phone={userId:p.userId,browserId:w.browserId};await this.service.auth.assertCurrent(phone);
-        if(a.action!=='disable')await this.service.remotePointing.authorizeControl(phone,a.sessionId,a.displayId,a.receiverId!);
+        if(a.action!=='disable')await this.service.remotePointing.authorizeControl(phone,a.sessionId,a.displayId,a.receiverId!,{browserId:w.browserId,tabId:w.tabId});
         const key=hash(p.userId+':pointer:'+a.requestId),digest=hash(JSON.stringify(a)),prior=await this.service.store.get<{digest:string;commandId:string}>('device-request',key);
         if(prior){if(prior.digest!==digest)throw new AppError('REQUEST_ID_CONFLICT','Request ID used for another pointer command.',409);return {window:await this.public(w),commandId:prior.commandId,superseded:w.command?.id!==prior.commandId};}
         this.service.assertRevision(a.expectedVersion,w.version);
@@ -235,7 +235,7 @@ export class WindowReceivers {
             if (!await this.online(w))
                 throw new AppError('WINDOW_OFFLINE', 'Open this browser window before targeting it.', 409);
             if (!w.atOverview || w.sessionId || w.command?.status === 'pending' && w.command.expiresAt > Date.now())
-                throw new AppError('VIEWPORT_UNAVAILABLE', "Return this window to overview and await its receipt first. For session content use kanvas_call with operationId:\"kanvas.navigation.control\" and arguments:{\u2026} with viewerId.", 409);
+                throw new AppError('VIEWPORT_UNAVAILABLE', "Return this window to overview and await its receipt first. For session content use kanvas_operate with operationId:\"kanvas.navigation.control\" and arguments:{\u2026} with viewerId.", 409);
             const n = a.navigation;
             if (n.action !== 'zoom' && n.action !== 'scroll')
                 throw new AppError('VIEWPORT_UNAVAILABLE', 'Use zoom or scroll.', 409);
@@ -255,7 +255,7 @@ export class WindowReceivers {
         return this.service.store.atomic(async () => {
             const a = connectionRedirectSchema.parse(raw), own = (await this.forConnection(p.userId, a.connectionId));
             if (!own)
-                throw new AppError('NOT_FOUND', "This connection is not one of your registered browser windows. Read kanvas_call with operationId:\"kanvas.topology.read\" and arguments:{\u2026} for your own connections (they carry windowId), or use kanvas_call with operationId:\"kanvas.window.present\" and arguments:{\u2026} with kanvas_call with operationId:\"kanvas.devices.read\" and arguments:{\u2026}.", 404);
+                throw new AppError('NOT_FOUND', "This connection is not one of your registered browser windows. Read kanvas_operate with operationId:\"kanvas.topology.read\" and arguments:{\u2026} for your own connections (they carry windowId), or use kanvas_operate with operationId:\"kanvas.window.present\" and arguments:{\u2026} with kanvas_operate with operationId:\"kanvas.devices.read\" and arguments:{\u2026}.", 404);
             const w = (await this.window(p, own.deviceId, own.id, true));
             (await this.service.display(p, a.sessionId, a.displayId));
             const key = hash(`${p.userId}:redirect:${a.requestId}`), digest = hash(JSON.stringify(a)), prior = (await this.service.store.get<{
@@ -275,7 +275,7 @@ export class WindowReceivers {
             w.version++;
             (await this.service.store.transaction(async () => { (await this.service.store.put('registered-window', w)); (await this.service.store.put('device-request', { id: key, digest, deviceId: w.deviceId, windowId: w.id, commandId: command.id, userId: p.userId, sessionId: a.sessionId, displayId: a.displayId, operation: 'connection.redirect', status: 'pending' })); }));
             this.events.emit(w.id);
-            return { window: (await this.public(w)), commandId: command.id, ...(from ? { from } : {}), note: "Pending until the window paints the target display; its command status in kanvas_call with operationId:\"kanvas.devices.read\" and arguments:{\u2026} becomes applied." };
+            return { window: (await this.public(w)), commandId: command.id, ...(from ? { from } : {}), note: "Pending until the window paints the target display; its command status in kanvas_operate with operationId:\"kanvas.devices.read\" and arguments:{\u2026} becomes applied." };
         });
     }
     async report(p: AuthPrincipal, deviceId: string, windowId: string, raw: unknown) {
@@ -283,7 +283,7 @@ export class WindowReceivers {
             const pointer=z.object({destination:z.literal('pointer'),commandId:identifier,status:z.enum(['pending-consent','waiting-motion','applied','refused','unavailable'])}).strict().safeParse(raw);
             if(pointer.success){const a=pointer.data,w=await this.window(p,deviceId,windowId,false,true),c=w.command;
                 if(!c||c.id!==a.commandId||!('destination' in c)||c.destination!=='pointer'||c.expiresAt<=Date.now())throw new AppError('STALE_COMMAND','Pointer command no longer current.',409);
-                if(c.action!=='disable'&&a.status!=='unavailable'&&a.status!=='refused')await this.service.remotePointing.authorizeControl(p,c.sessionId,c.displayId,c.receiverId!);
+                if(c.action!=='disable'&&a.status!=='unavailable'&&a.status!=='refused')await this.service.remotePointing.authorizeControl(p,c.sessionId,c.displayId,c.receiverId!,{browserId:w.browserId,tabId:w.tabId});
                 if(c.status!=='pending')return {recorded:false,status:c.pointerStatus,reason:'TERMINAL_RECEIPT'};
                 if(c.pointerStatus==='waiting-motion'&&a.status==='pending-consent')return {recorded:false,status:c.pointerStatus,reason:'STALE_RECEIPT'};
                 c.pointerStatus=a.status;c.status=a.status==='pending-consent'||a.status==='waiting-motion'?'pending':a.status;if(a.status==='applied')c.appliedAt=now();
@@ -356,7 +356,7 @@ export class WindowReceivers {
             let command = current.command;
             if (command?.status !== 'pending' || command.expiresAt <= Date.now())
                 command = undefined;
-            if(command&&'destination' in command&&command.destination==='pointer'&&command.action!=='disable')await this.service.remotePointing.authorizeControl(p,command.sessionId,command.displayId,command.receiverId!);
+            if(command&&'destination' in command&&command.destination==='pointer'&&command.action!=='disable')await this.service.remotePointing.authorizeControl(p,command.sessionId,command.displayId,command.receiverId!,{browserId:current.browserId,tabId:current.tabId});
             if (command && !('destination' in command))
                 (await this.service.display(p, command.sessionId, command.displayId));
             send({ deviceId, windowId, connected: true, overviewScale: await this.scale(current), command });

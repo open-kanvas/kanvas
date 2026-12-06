@@ -9,7 +9,7 @@ it.each(['discovery'] as const)('has no games in the %s public catalog',profile=
  expect(JSON.stringify(tools)).not.toMatch(/gameId|online-meeting|in-person-meeting|updatePolicy|KANVAS_MODEL/);
  expect(resolveToolCall(profile,'kanvas_games',{operation:'types.list'}).error).toBeDefined();
  expect([...operationTable().keys()].some(id=>/^kanvas\.games?(?:\.|$)/.test(id))).toBe(false);
- expect(resolveToolCall(profile,'kanvas_call',{operationId:'kanvas.games.types.list',arguments:{}}).error?.issues[0].path).toBe('operationId');
+ expect(resolveToolCall(profile,'kanvas_operate',{operationId:'kanvas.games.types.list',arguments:{}}).error?.issues[0].path).toBe('operationId');
 });
 it('rejects retired topics and invitation scopes without changing generic invitations',()=>{
  expect(helpInputSchema.safeParse({topic:'games'}).success).toBe(false);expect(GUIDE_TOPICS).not.toContain('conversation');expect(GUIDE_TOPICS).not.toContain('modes-and-policy');

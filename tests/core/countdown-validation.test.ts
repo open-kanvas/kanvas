@@ -41,7 +41,7 @@ async function setup(protocol: 'modern' | 'legacy') {
     else
         await client.connect(new LegacyTransport(new URL('/mcp', h.baseUrl), { requestInit }));
     const call = async (args: Record<string, unknown>) => await client.callTool(operationRequest({
-        name: "kanvas_call",
+        name: "kanvas_operate",
         arguments: {
             operationId: "kanvas.publish",
             arguments: {
@@ -50,7 +50,7 @@ async function setup(protocol: 'modern' | 'legacy') {
         }
     })) as ToolResult;
     const readUpdate = async (requestId: string) => await client.callTool(operationRequest({
-        name: "kanvas_call",
+        name: "kanvas_operate",
         arguments: {
             operationId: "kanvas.update.status",
             arguments: {

@@ -30,7 +30,7 @@ test.describe("instruments coverage 1", () => {
         const client = new Client({ name: 'instruments-test', version: '1' });
         await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', baseURL), { requestInit: { headers: { Authorization: `Bearer ${issued.data!.token}` } } }));
         const read = async () => { const r = await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.display.current",
                 arguments: {
@@ -39,7 +39,7 @@ test.describe("instruments coverage 1", () => {
             }
         })); expect(r.isError).not.toBe(true); return (r.structuredContent as any).data; };
         const patch = async (operations: unknown[]) => { const current = await read(); const r = await client.callTool(operationRequest({
-            name: "kanvas_call",
+            name: "kanvas_operate",
             arguments: {
                 operationId: "kanvas.view.patch",
                 arguments: {

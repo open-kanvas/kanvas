@@ -39,7 +39,7 @@ export function decodeWireArguments(canonicalName: string, raw: unknown): unknow
             }) => {
                 if (typeof child === 'number' && (!Number.isFinite(child) || (Number.isInteger(child) && !Number.isSafeInteger(child))
                     || (context?.source && decimal(context.source) !== decimal(String(child))))) {
-                    throw new InputError([{ path: key, problem: "JSON contains a number that cannot be represented exactly. Send exact values as decimal strings or use kanvas_call with operationId:\"kanvas.dataset.import\" and arguments:{\u2026} with original json text." }]);
+                    throw new InputError([{ path: key, problem: "JSON contains a number that cannot be represented exactly. Send exact values as decimal strings or use kanvas_operate with operationId:\"kanvas.dataset.import\" and arguments:{\u2026} with original json text." }]);
                 }
                 return child;
             });

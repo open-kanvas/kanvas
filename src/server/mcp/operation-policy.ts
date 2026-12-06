@@ -1,9 +1,10 @@
-/** Group placement with candidate annotations pending owner resolution. Shared by canonical annotations, discovery and dispatch.
- * destructive:false below is not certified accurate: official MCP means only
- * additive updates; lifecycle/settings/revocations are non-additive. See
- * docs/architecture/mcp-operation-effects.md. Do not silently change policy.
- * Read-only operations always belong to operate, including access/archive reads.
- * Archive/restore are reversible but intentionally grouped with permanent removal.
+/** Placement and potential effects are separate. Owner accepted truthful hints
+ * on 2026-12-06 without moving any operation. Official destructiveHint:false
+ * means only additive updates, not reversible or authorized writes.
+ * Preserve declared destructive effects; conservatively retain the SDK's true
+ * default for writes, including replacement, lifecycle and revocation paths.
+ * Reads stay false unless their definition explicitly declares a destructive
+ * effect. No write is certified additive merely because of its tool group.
  */
 export type OperationTool = 'kanvas_operate' | 'kanvas_delete' | 'kanvas_share';
 const removal = new Set([
@@ -21,7 +22,7 @@ const access = new Set([
  'kanvas.board.post','kanvas.board.message.edit','kanvas.board.preferences.update',
  'kanvas.guidance.suggestions.save','kanvas.monitor.stream.create',
 ]);
-const reversibleRemoval = new Set(['kanvas.archive.create','kanvas.archive.restore']);
+
 // Potential external effects, including renderer-triggered URL loads and owned push.
 // Ownership constrains authorization, not the meaning of openWorldHint.
 const external = new Set([
@@ -40,8 +41,8 @@ const external = new Set([
  'kanvas.procedure.control','kanvas.signage.update','kanvas.menu.update','kanvas.seat.map.update',
  'kanvas.kanban.update','kanvas.display.update','kanvas.live.push',
 ]);
-export function operationPolicy(definition: {name:string;readOnly?:boolean;openWorld?:boolean}) {
+export function operationPolicy(definition: {name:string;readOnly?:boolean;destructive?:boolean;openWorld?:boolean}) {
  const readOnly=definition.readOnly??false;
  const tool:OperationTool=readOnly?'kanvas_operate':removal.has(definition.name)?'kanvas_delete':access.has(definition.name)?'kanvas_share':'kanvas_operate';
- return {tool,destructive:tool==='kanvas_delete'&&!reversibleRemoval.has(definition.name),openWorld:Boolean(definition.openWorld)||tool==='kanvas_share'||external.has(definition.name)};
+ return {tool,destructive:definition.destructive===true||!readOnly,openWorld:Boolean(definition.openWorld)||tool==='kanvas_share'||external.has(definition.name)};
 }

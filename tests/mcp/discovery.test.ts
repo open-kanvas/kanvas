@@ -54,7 +54,7 @@ describe("discovery coverage 1", () => {
                 ajv.compile(definition.inputSchema);
                 expect(definition.annotations?.readOnlyHint).toBe(definition.name === 'kanvas_discover');
             }
-            expect(definitions.at(-1)?.annotations).toMatchObject({ destructiveHint: false, openWorldHint: true, idempotentHint: false });
+            expect(definitions.at(-1)?.annotations).toMatchObject({ destructiveHint: true, openWorldHint: true, idempotentHint: false });
         });
         it('covers every public operation exactly once without duplicate catalog entries', () => {
             const catalog = operationCatalog();

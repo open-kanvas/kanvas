@@ -87,9 +87,9 @@ export function parseDiscoveryRequest(name: string, raw: unknown): Record<string
 }
 const descriptions: Record<typeof DISCOVERY_TOOL_NAMES[number], string> = {
  kanvas_discover: 'Read Kanvas documentation: operation, template and help catalogs, schemas, examples and overview. list returns the visible catalog, search returns ranked summaries, get returns one exact contract, and resolve prepares supplied arguments without execution. It never runs account read operations or mutations. The same documentation is available through kanvas_operate operationId kanvas.discover.',
- kanvas_operate: 'Run one everyday Kanvas operation, including all account and session reads, publishing, reversible editing, settings, navigation, session lifecycle and code-checked sign-in or pairing. Also supports documentation-only operationId kanvas.discover. Accepts operationId and nested arguments; validates current authority and revisions. Refuses archive, permanent removal and sharing/access operations assigned to other tools.',
+ kanvas_operate: 'Run one everyday Kanvas operation, including all account and session reads, publishing, editing, settings replacement, navigation, session lifecycle and code-checked sign-in or pairing. Also supports documentation-only operationId kanvas.discover. Accepts operationId and nested arguments; validates current authority and revisions. Changes can replace existing state or end a session. Permanent content deletion is routed through kanvas_delete; archive and sharing/access operations assigned elsewhere are refused.',
  kanvas_delete: 'Archive, restore or permanently remove authorized Kanvas content. Permanent deletion of sessions, displays and retained views requires them to be archived first; other documented deletes are direct. Accepts operationId and nested arguments. Refuses operations assigned to other tools. Permanent removal cannot be undone.',
- kanvas_share: 'Change access to Kanvas content or publish to other people: sharing, memberships, invitations, credentials and public-board writes. Accepts operationId and nested arguments, preserving current account and owner authorization. Refuses operations assigned to other tools. Read operations use kanvas_operate.',
+ kanvas_share: 'Change access to Kanvas content or publish to other people: sharing, membership changes, invitations, credential grants/revocations and public-board writes. These operations can remove existing access or replace published state. Accepts operationId and nested arguments, preserving current account and owner authorization. Refuses operations assigned to other tools. Read operations use kanvas_operate.',
 };
 const toolTitles = {kanvas_discover:'Discover Kanvas',kanvas_operate:'Operate Kanvas',kanvas_delete:'Delete Kanvas content',kanvas_share:'Share Kanvas'};
 export function discoveryToolDefinitions(): Tool[] {
@@ -104,7 +104,7 @@ export function discoveryToolDefinitions(): Tool[] {
             inputSchema.properties = { ...inputSchema.properties, catalog: { type: 'string', enum: ['operations', 'templates', 'help'] }, action: { type: 'string', enum: ['overview', 'resolve', 'list', 'search', 'get'] } };
             inputSchema.required = [];
         }
-        return { name, title: toolTitles[name], description: descriptions[name], inputSchema, annotations: { readOnlyHint: read, destructiveHint: name === 'kanvas_delete', idempotentHint: read, openWorldHint: name === 'kanvas_share' || name === 'kanvas_operate' } };
+        return { name, title: toolTitles[name], description: descriptions[name], inputSchema, annotations: { readOnlyHint: read, destructiveHint: !read, idempotentHint: read, openWorldHint: name === 'kanvas_share' || name === 'kanvas_operate' } };
     });
 }
 function schemaTerms(value: unknown): string {

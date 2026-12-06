@@ -1,3 +1,4 @@
+import {RECOVERY_KINDS} from './recovery-kinds.js';
 import {isDeepStrictEqual} from 'node:util';
 import {rawEvent,eventProperties,trackedKinds,documentCorrelationId} from './raw-events.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -101,6 +102,18 @@ export class Store {
   }
   async put<T extends {id: string; sessionId?: string}>(kind: string, value: T): Promise<void> {
     return this.atomic(async()=>{
+    // Retain exact prior values inside the same transaction as replacement.
+    // Session history stores configuration only, never credentials or unrelated content.
+    const historyKind=kind==='session'?'session-config':kind;
+    if((RECOVERY_KINDS as readonly string[]).includes(historyKind)){
+      const old=await this.get<Record<string,unknown>>(kind,value.id,true);
+      const project=(v:Record<string,unknown>)=>kind==='session'?{id:v.id,config:v.config,configRevision:v.configRevision}:v;
+      if(old&&!isDeepStrictEqual(project(old),project(value as Record<string,unknown>))){
+        const historyOrder=(await this.query<{n:string}>("SELECT nextval(pg_get_serial_sequence('documents','rowid'))::text AS n")).rows[0].n;
+        const record={id:historyOrder.padStart(20,'0'),targetKind:historyKind,targetId:value.id,value:project(old),recordedAt:now()};
+        await this.query('INSERT INTO documents(kind,id,session_id,value) VALUES($1,$2,$3,$4)', ['recovery-history',record.id,kind==='session'||kind==='session-context'?value.id:kind==='agent-guidance'&&value.id.startsWith('session:')?value.id.slice(8):value.sessionId??'',JSON.stringify(record)]);
+      }
+    }
     const renewalFields=kind==='registered-device'?['lastSeenAt']:kind==='browser'?['lastActiveAt','renewedAt','idleExpiresAt','expiresAt']:undefined;
     const previous=renewalFields?await this.get<Record<string,unknown>>(kind,value.id,true):undefined;
     const durableState=(v:Record<string,unknown>)=>Object.fromEntries(Object.entries(v).filter(([key])=>!renewalFields?.includes(key)));

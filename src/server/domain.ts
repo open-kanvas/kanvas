@@ -1,3 +1,4 @@
+import {readRecoveryHistory} from './recovery-history.js';
 import {DecisionChannel} from './decisions.js';
 import {readPicture,updatePicture} from './picture-in-picture.js';
 import {SessionAgentKeys, assertSessionAgentOperation, agentView} from './session-agent-keys.js';
@@ -2129,6 +2130,7 @@ export class KanvasService implements McpService {
             case "kanvas.guidance.library.activate": return this.guidance.library(principal, a, 'activate');
             case "kanvas.help.visual": return visualHelp(a);
             case "kanvas.help.show": return showHelp(this, principal, a);
+            case "kanvas.history.read": return readRecoveryHistory(this, principal, a);
             case "kanvas.guidance.read": return this.guidance.read(principal, a);
             case "kanvas.guidance.set": return this.guidance.mutate(principal, a, 'set');
             case "kanvas.guidance.draft.edit": return this.guidance.mutate(principal, a, 'draft_edit');

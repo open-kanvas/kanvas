@@ -1,6 +1,10 @@
-# Claude connector directory readiness — 0.47 candidate
+# Claude connector directory readiness — December 6 DEV candidate
 
 This is a release checklist and proposed listing, not a submission or certification. “Met” refers only to the stated source/test evidence. Hosted DEV acceptance, authenticated Claude UX and owner policy acknowledgments remain acceptance work. Actual Claude UX is owner testing after DEV deployment, not a predeployment gate. No reviewer account, invitation, public share or submission is created by this document.
+
+## Current-round recoverability and submission note
+
+The requested Operate destructiveHint:false is **not met**: recoverable replacements are not additive under MCP. The prior 0.47 accepted-A decision below is historical, not new-round approval. The [complete effect/recovery audit](operate-recoverability.md) inventories all Operate operations, concrete deletion/external-effect counterexamples, new atomic settings/guidance history, retention/privacy limits and the two truthful policy options. Recommended minimum: retain true, ship recovery improvements, and observe actual client permission UX after DEV deployment. Do not submit “nothing is deleted”, “all changes recoverable”, or “prompt-free”. This document performs no submission.
 
 ## Requirements
 
@@ -9,8 +13,8 @@ This is a release checklist and proposed listing, not a submission or certificat
 | HTTPS remote Streamable HTTP | Owner action | Implemented /mcp transport; parent must verify the approved deployed endpoint and TLS. Local HTTP tests do not prove public reachability. |
 | OAuth 2.0 with Claude | Owner action | Existing OAuth implementation retained; authenticated Claude connection/refresh/revocation must be observed on candidate deployment. |
 | Four named tools, titles, explicit annotations | Met (source) | discovery.ts exposes exactly discover/operate/delete/share, explicit four booleans and titles; tool-groups tests enforce the surface. Names are below 64 characters. |
-| Truthful destructive annotations | Met (source; owner accepted A) | Operate/Delete/Share destructiveHint:true; Discover false. Non-additive lifecycle, settings replacement, archive/restore and revocation effects are preserved independently of grouping. Explicit true is never erased; unknown/non-read-only effects retain conservative true rather than an unsupported additive guarantee. |
-| Operate external-effect disclosure | Met (source; owner accepted A) | Operate openWorldHint:true covers external links/monitoring, metadata, renderer resources and push. Share is also open-world. This replaces the prior requested false target without changing placements. |
+| Truthful destructive annotations | Met (existing conservative flags; new false request unresolved) | Operate/Delete/Share destructiveHint:true; Discover false. Non-additive lifecycle, settings replacement, archive/restore and revocation effects are preserved independently of grouping. Explicit true is never erased; unknown/non-read-only effects retain conservative true rather than an unsupported additive guarantee. |
+| Operate external-effect disclosure | Met (existing conservative flags; new false request unresolved) | Operate openWorldHint:true covers external links/monitoring, metadata, renderer resources and push. Share is also open-world. This replaces the prior requested false target without changing placements. |
 | Safe/unsafe split directory rule | Owner/client review | Four groups remain as requested; destructive:true now truthfully exposes potential non-additive effects on all three execution tools. Mixed reads/writes in Operate and directory acceptance still require external assessment; approval is not inferred. |
 | Factual, accurate descriptions and instructions | Met (source review) | Descriptions state scope and boundaries, not compulsory calls, unrelated behavior, promotion, hidden instructions, or external behavioral instructions. Discovery does not read live session/receiver state or execute nested operations. Authenticated private-template catalog/schema documentation remains account-scoped; it is not an anonymous static catalog. |
 | Valid parameters, validation, actionable errors | Owner action | Focused automated suites are required in release evidence; final deployed four-tool success/error receipts still required. No claim that every parameter combination has been executed. |
@@ -56,5 +60,5 @@ Reviewed https://claude.com/docs/connectors/building/submission and https://clau
 - **Owner action:** declare relevant owned UI and open-link origins where the portal requests them. External monitoring/rendered URLs are not implicitly owned origins.
 - **Conditional:** MCP App carousel requires 3–5 PNG screenshots at least 1000 pixels wide under the current instructions. The ordinary external receiver connector is not automatically an embedded MCP App; confirm applicability before supplying screenshots.
 - **Not met:** test every tool in MCP Inspector or actual Claude. Review guidance recommends both; internal SDK tests are not a substitute. Record the actual four tool titles, permission choices and success/refusal/error prompts, not inferred annotation behavior.
-- **Resolved annotation decision (2026-12-06):** owner accepted truthful aggregate flags with unchanged placements. Official MCP false means only additive; Operate/Delete/Share are true. No directory approval is inferred from that decision.
+- **Historical 0.47 annotation decision (2026-12-06):** owner accepted truthful aggregate flags with unchanged placements. Official MCP false means only additive; Operate/Delete/Share are true. No directory approval is inferred from that decision.
 - **Not performed:** authenticated custom-connector UX, reviewer provisioning, submission, policy acknowledgments and live documentation publication. Parent/owner must perform these after approved DEV deployment.

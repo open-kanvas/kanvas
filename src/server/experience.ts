@@ -72,6 +72,7 @@ export class Experience {
             if (raw !== undefined) {
                 const a = preferencesUpdateSchema.parse(raw);
                 this.service.assertRevision(a.expectedRevision, current.revision);
+                if(current.revision===0)await this.store.put('preferences',current);
                 if (a.config) {
                     const config = a.config;
                     const keys = ['theme', 'style', 'accent'] as const;

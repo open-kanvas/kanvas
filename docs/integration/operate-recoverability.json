@@ -1,0 +1,892 @@
+[
+  {
+    "id": "kanvas.session.key.list",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.decision.show",
+    "category": "outcome/access",
+    "recovery": "Workflow/access/seen state changes; cannot erase past access or delivery."
+  },
+  {
+    "id": "kanvas.decision.create",
+    "category": "outcome/access",
+    "recovery": "Workflow/access/seen state changes; cannot erase past access or delivery."
+  },
+  {
+    "id": "kanvas.decision.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.decision.answer",
+    "category": "outcome/access",
+    "recovery": "Workflow/access/seen state changes; cannot erase past access or delivery."
+  },
+  {
+    "id": "kanvas.decision.withdraw",
+    "category": "outcome/access",
+    "recovery": "Workflow/access/seen state changes; cannot erase past access or delivery."
+  },
+  {
+    "id": "kanvas.decision.checkpoint",
+    "category": "outcome/access",
+    "recovery": "Workflow/access/seen state changes; cannot erase past access or delivery."
+  },
+  {
+    "id": "kanvas.decision.policy.save",
+    "category": "history",
+    "recovery": "Prior scalar/document value retained; reapply via guarded normal writes."
+  },
+  {
+    "id": "kanvas.decision.settings.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.decision.settings.update",
+    "category": "history",
+    "recovery": "Prior scalar/document value retained; reapply via guarded normal writes."
+  },
+  {
+    "id": "kanvas.link.open",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.satisfaction.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.interactions.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.interaction.ack",
+    "category": "outcome/access",
+    "recovery": "Workflow/access/seen state changes; cannot erase past access or delivery."
+  },
+  {
+    "id": "kanvas.seat.map.update",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.menu.update",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.kanban.update",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.signage.update",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.account.templates.create",
+    "category": "create",
+    "recovery": "New content/record; limits and delivery caveats apply."
+  },
+  {
+    "id": "kanvas.account.templates.list",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.account.templates.publish",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.media.copy.from.asset",
+    "category": "create",
+    "recovery": "New content/record; limits and delivery caveats apply."
+  },
+  {
+    "id": "kanvas.media.list",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.media.get",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.archive.list",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.browser.auth.list",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.app.auth.list",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.guidance.library.list",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.guidance.library.save",
+    "category": "history",
+    "recovery": "Prior scalar/document value retained; reapply via guarded normal writes."
+  },
+  {
+    "id": "kanvas.guidance.library.activate",
+    "category": "history",
+    "recovery": "Prior scalar/document value retained; reapply via guarded normal writes."
+  },
+  {
+    "id": "kanvas.guidance.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.guidance.set",
+    "category": "history",
+    "recovery": "Prior scalar/document value retained; reapply via guarded normal writes."
+  },
+  {
+    "id": "kanvas.guidance.draft.edit",
+    "category": "history",
+    "recovery": "Prior scalar/document value retained; reapply via guarded normal writes."
+  },
+  {
+    "id": "kanvas.guidance.draft.save",
+    "category": "history",
+    "recovery": "Prior scalar/document value retained; reapply via guarded normal writes."
+  },
+  {
+    "id": "kanvas.guidance.suggestions.list",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.guidance.suggestions.import",
+    "category": "history",
+    "recovery": "Prior scalar/document value retained; reapply via guarded normal writes."
+  },
+  {
+    "id": "kanvas.diagnostics.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.flashcards.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.flashcards.control",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.flashcards.show",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.checklist.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.checklist.update",
+    "category": "loss/replacement",
+    "recovery": "Replacement, deletion or bounded history; not fully recoverable."
+  },
+  {
+    "id": "kanvas.checklist.show",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.agents.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.friction.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.monitor.stream.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.board.read",
+    "category": "outcome/access",
+    "recovery": "Workflow/access/seen state changes; cannot erase past access or delivery."
+  },
+  {
+    "id": "kanvas.board.overview",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.board.messages.seen",
+    "category": "outcome/access",
+    "recovery": "Workflow/access/seen state changes; cannot erase past access or delivery."
+  },
+  {
+    "id": "kanvas.icons.search",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.fonts.list",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.pointer.control",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.pointer.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.pointing.configure",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.pointing.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.autoplay.control",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.autoplay.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.tool.log.append",
+    "category": "create",
+    "recovery": "New content/record; limits and delivery caveats apply."
+  },
+  {
+    "id": "kanvas.tool.log.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.scoreboard.control",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.shares.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.notifications.targets",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.notifications.rename",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.notifications.send",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.screen.control",
+    "category": "outcome/access",
+    "recovery": "Workflow/access/seen state changes; cannot erase past access or delivery."
+  },
+  {
+    "id": "kanvas.login.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.login.decide",
+    "category": "outcome/access",
+    "recovery": "Workflow/access/seen state changes; cannot erase past access or delivery."
+  },
+  {
+    "id": "kanvas.screen.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.screen.decide",
+    "category": "outcome/access",
+    "recovery": "Workflow/access/seen state changes; cannot erase past access or delivery."
+  },
+  {
+    "id": "kanvas.address.customize",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.progress.append",
+    "category": "create",
+    "recovery": "New content/record; limits and delivery caveats apply."
+  },
+  {
+    "id": "kanvas.procedure.control",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.display.current",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.view.validate",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.styles.list",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.preferences.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.preferences.update",
+    "category": "history",
+    "recovery": "Prior scalar/document value retained; reapply via guarded normal writes."
+  },
+  {
+    "id": "kanvas.address.get",
+    "category": "create",
+    "recovery": "New content/record; limits and delivery caveats apply."
+  },
+  {
+    "id": "kanvas.pairings.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.pairing.decide",
+    "category": "outcome/access",
+    "recovery": "Workflow/access/seen state changes; cannot erase past access or delivery."
+  },
+  {
+    "id": "kanvas.viewers.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.display.inspect",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.session.overview",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.toast",
+    "category": "loss/replacement",
+    "recovery": "Replacement, deletion or bounded history; not fully recoverable."
+  },
+  {
+    "id": "kanvas.session.log",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.map.camera",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.client.context.update",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.catalog.show",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.window.viewport",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.window.overview",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.devices.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.participants.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.device.present",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.window.present",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.displays.identify",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.display.lockdown",
+    "category": "outcome/access",
+    "recovery": "Workflow/access/seen state changes; cannot erase past access or delivery."
+  },
+  {
+    "id": "kanvas.device.lock",
+    "category": "outcome/access",
+    "recovery": "Workflow/access/seen state changes; cannot erase past access or delivery."
+  },
+  {
+    "id": "kanvas.device.unlock",
+    "category": "outcome/access",
+    "recovery": "Workflow/access/seen state changes; cannot erase past access or delivery."
+  },
+  {
+    "id": "kanvas.device.update",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.start.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.session.rename",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.display.rename",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.chat.append",
+    "category": "create",
+    "recovery": "New content/record; limits and delivery caveats apply."
+  },
+  {
+    "id": "kanvas.selection.set",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.profile.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.profile.update",
+    "category": "loss/replacement",
+    "recovery": "Replacement, deletion or bounded history; not fully recoverable."
+  },
+  {
+    "id": "kanvas.groups.list",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.group.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.group.create",
+    "category": "create",
+    "recovery": "New content/record; limits and delivery caveats apply."
+  },
+  {
+    "id": "kanvas.group.update",
+    "category": "loss/replacement",
+    "recovery": "Replacement, deletion or bounded history; not fully recoverable."
+  },
+  {
+    "id": "kanvas.group.access.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.session.context.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.session.context.set",
+    "category": "history",
+    "recovery": "Prior scalar/document value retained; reapply via guarded normal writes."
+  },
+  {
+    "id": "kanvas.activity.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.analytics.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.topology.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.draft.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.draft.edit",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.draft.suggest",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.draft.review",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.planner.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.planner.edit",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.planner.propose",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.planner.review",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.planner.finalize",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.displays.sync",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.displays.sync.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.account.details",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.session.start",
+    "category": "create",
+    "recovery": "New content/record; limits and delivery caveats apply."
+  },
+  {
+    "id": "kanvas.account.inventory",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.connection.redirect",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.help.visual",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.help.show",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.navigation.control",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.navigation.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.pin.save",
+    "category": "create",
+    "recovery": "New content/record; limits and delivery caveats apply."
+  },
+  {
+    "id": "kanvas.pin.recall",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.pins.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.presentation.navigate",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.presentation.create",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.presentations.list",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.presentation.cue",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.timer.control",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.monitoring.start",
+    "category": "loss/replacement",
+    "recovery": "Replacement, deletion or bounded history; not fully recoverable."
+  },
+  {
+    "id": "kanvas.live.push",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.monitoring.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.monitoring.update",
+    "category": "loss/replacement",
+    "recovery": "Replacement, deletion or bounded history; not fully recoverable."
+  },
+  {
+    "id": "kanvas.monitoring.stop",
+    "category": "loss/replacement",
+    "recovery": "Replacement, deletion or bounded history; not fully recoverable."
+  },
+  {
+    "id": "kanvas.feedback.submit",
+    "category": "create",
+    "recovery": "New content/record; limits and delivery caveats apply."
+  },
+  {
+    "id": "kanvas.error.report",
+    "category": "create",
+    "recovery": "New content/record; limits and delivery caveats apply."
+  },
+  {
+    "id": "kanvas.report.patch",
+    "category": "loss/replacement",
+    "recovery": "Replacement, deletion or bounded history; not fully recoverable."
+  },
+  {
+    "id": "kanvas.report.update",
+    "category": "loss/replacement",
+    "recovery": "Replacement, deletion or bounded history; not fully recoverable."
+  },
+  {
+    "id": "kanvas.reports.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.session.create",
+    "category": "create",
+    "recovery": "New content/record; limits and delivery caveats apply."
+  },
+  {
+    "id": "kanvas.session.state",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.settings.update",
+    "category": "history",
+    "recovery": "Prior scalar/document value retained; reapply via guarded normal writes."
+  },
+  {
+    "id": "kanvas.display.pip.read",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.display.pip.update",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.sessions.list",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.session.end",
+    "category": "retired",
+    "recovery": "Lifecycle worker owns removal; not integrated in this isolated branch."
+  },
+  {
+    "id": "kanvas.display.register",
+    "category": "create",
+    "recovery": "New content/record; limits and delivery caveats apply."
+  },
+  {
+    "id": "kanvas.display.update",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.display.capture.request",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.display.capture.status",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.display.snapshot",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.display.edit",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.view.patch",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.publish",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.update.status",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.display.history",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.display.navigate",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.video.control",
+    "category": "control",
+    "recovery": "Can issue another control; no complete prior-state/external-effect undo."
+  },
+  {
+    "id": "kanvas.video.status",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.displays.clear",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
+    "id": "kanvas.dataset.import",
+    "category": "create",
+    "recovery": "New content/record; limits and delivery caveats apply."
+  },
+  {
+    "id": "kanvas.asset.import",
+    "category": "create",
+    "recovery": "New content/record; limits and delivery caveats apply."
+  },
+  {
+    "id": "kanvas.asset.export",
+    "category": "read",
+    "recovery": "Primary read; current authorization still applies."
+  },
+  {
+    "id": "kanvas.history.read",
+    "category": "read",
+    "recovery": "Authorized paged prior settings/guidance values; no implicit restore."
+  }
+]

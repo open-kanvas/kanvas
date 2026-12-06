@@ -1,3 +1,4 @@
+import {recoveryTools} from '../recovery-history.js';
 import {operationPolicy} from './operation-policy.js';
 import {decisionTools} from '../decisions.js';
 import {pictureTools} from '../picture-in-picture.js';
@@ -87,6 +88,7 @@ export interface Definition {
 }
 
 const definitions: readonly Definition[] = [
+  ...recoveryTools,
   ...sessionAgentKeyTools,
   ...decisionTools,
   ...linkOpenTools,

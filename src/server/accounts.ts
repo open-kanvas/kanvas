@@ -237,6 +237,7 @@ export class Accounts {
             if (organizationId && (await this.group(p, organizationId)).kind !== 'organization' || teamId && (await this.group(p, teamId)).kind !== 'team')
                 throw new AppError('INVALID_GROUP', 'Choose the matching organization or team.');
             return (await this.store.transaction(async () => {
+                if(!current)await this.store.put('session-context',{id:a.sessionId,sessionId:a.sessionId,revision:0,overrides:{},showBranding:true});
                 const c: SessionContext = { id: a.sessionId, sessionId: a.sessionId, organizationId, teamId, overrides: a.overrides, showBranding: a.showBranding, revision: (current?.revision ?? 0) + 1 };
                 (await this.store.put('session-context', c));
                 (await this.audit('session.context.changed', { actorId: p.userId, sessionId: a.sessionId, details: { organizationId: organizationId ?? null, teamId: teamId ?? null, revision: c.revision } }));

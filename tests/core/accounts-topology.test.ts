@@ -83,8 +83,8 @@ describe('independent account groups and live session grants',()=>{
     (await h.runtime.service.renameSession((await principal(owner)),s.id,after.configRevision,'No inherited config copied'));
     expect((await h.runtime.store.get<any>('session',s.id)).config).toEqual(raw);
     await grant(owner,s.id,team.id,'viewer');expect((await person.detail(s.id)).session.config.theme).toBe('system');
-    (await h.runtime.service.end((await principal(owner)),s.id));expect((await h.runtime.store.get<any>('session',s.id)).config).toEqual(raw);
-    expect(success(await owner.request<any>('GET','/api/activity?sessionId='+s.id)).entries.some((e:any)=>e.type==='session.ended')).toBe(true);
+    await h.runtime.service.archive.create(await principal(owner),{resource:'session',sessionId:s.id});expect((await h.runtime.store.get<any>('session',s.id,true)).config).toEqual(raw);
+    expect(success(await owner.request<any>('GET','/api/activity?sessionId='+s.id)).entries.some((e:any)=>e.type==='archive.archive')).toBe(true);
   });
 });
 

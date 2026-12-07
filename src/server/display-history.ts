@@ -5,7 +5,7 @@ import { asyncMap } from './async-collections.js';
 import type { DisplayRecord, ViewSpec } from '../shared/types.js';
 import { AppError, id, Store } from './store.js';
 
-interface Entry { /** Derived at write time for a view without a title. */ label?: string; id: string; sessionId: string; displayId: string; revision: number; view: ViewSpec | null; createdAt: string; reason: string; archivedAt?:string; interactionEpoch?: string; zoomRoot?: number }
+interface Entry { blankMode?:DisplayRecord["blankMode"]; /** Derived at write time for a view without a title. */ label?: string; id: string; sessionId: string; displayId: string; revision: number; view: ViewSpec | null; createdAt: string; reason: string; archivedAt?:string; interactionEpoch?: string; zoomRoot?: number }
 type HistoricalDisplay = DisplayRecord & { interactionEpoch?: string };
 interface Timeline { id: string; sessionId: string; entries: string[]; cursor: number }
 
@@ -31,7 +31,7 @@ export class DisplayHistory {
     }
     // This ID is only a local lookup key; ensure() assigns a durable history ID
     // when a mutation actually needs to retain the original view.
-    const entry: Entry = { id: display.id, sessionId: display.sessionId, displayId: display.id, revision: display.revision, view: structuredClone(display.view), createdAt: display.updatedAt, reason: 'initial', interactionEpoch: display.interactionEpoch, zoomRoot: display.zoomRoot ?? display.navigationRoot ?? display.revision };
+    const entry: Entry = { id: display.id, sessionId: display.sessionId, displayId: display.id, revision: display.revision, view: structuredClone(display.view), ...(!display.view&&display.blankMode?{blankMode:display.blankMode}:{}), createdAt: display.updatedAt, reason: 'initial', interactionEpoch: display.interactionEpoch, zoomRoot: display.zoomRoot ?? display.navigationRoot ?? display.revision };
     return { timeline: { id: display.id, sessionId: display.sessionId, entries: [entry.id], cursor: 0 }, entries: [entry] };
   }
   async frames(display:DisplayRecord,metadataOnly=false){const {timeline,entries}=(await this.snapshot(display,metadataOnly));return entries.map((entry,index)=>({...entry,current:index===timeline.cursor}));}
@@ -44,7 +44,7 @@ export class DisplayHistory {
     // Publishing while browsing appends, never discards the forward branch.
     if(display.view&&await this.retainedCount(display.sessionId)>=SESSION_VIEW_LIMIT)
       throw limitError({code:'VIEW_LIMIT_REACHED',limit:SESSION_VIEW_LIMIT,used:SESSION_VIEW_LIMIT,resource:'views',tier:'fixed',whatYouCanDo:['Everything already shown stays available; publishing was refused to preserve every earlier view.','Permanently delete retained views that are no longer needed, or continue in a new session.']});
-    const entry: Entry = { id: id(), sessionId: display.sessionId, displayId: display.id, revision: display.revision, view: structuredClone(display.view), createdAt: display.updatedAt, reason, interactionEpoch: display.interactionEpoch, zoomRoot: display.zoomRoot ?? display.navigationRoot ?? display.revision, ...(derivedViewLabel(display.view) ? { label: derivedViewLabel(display.view) } : {}) };
+    const entry: Entry = { id: id(), sessionId: display.sessionId, displayId: display.id, revision: display.revision, view: structuredClone(display.view), ...(!display.view&&display.blankMode?{blankMode:display.blankMode}:{}), createdAt: display.updatedAt, reason, interactionEpoch: display.interactionEpoch, zoomRoot: display.zoomRoot ?? display.navigationRoot ?? display.revision, ...(derivedViewLabel(display.view) ? { label: derivedViewLabel(display.view) } : {}) };
     (await this.store.put('display-history', entry)); timeline.entries.push(entry.id); timeline.cursor = timeline.entries.length - 1;
     (await this.store.put('display-timeline', timeline));
   }
@@ -65,7 +65,7 @@ export class DisplayHistory {
     const { timeline, entries } = (await this.snapshot(display,true));
     return { displayId: display.id, currentRevision: display.revision, cursor: timeline.cursor, canGoBack: timeline.cursor > 0, canGoForward: timeline.cursor < timeline.entries.length - 1,
       entries: entries.map((entry, index) => {
-        return { id:entry.id, revision: entry.revision, template: entry.view?.template ?? null, title: entry.view?.title ?? entry.label ?? derivedViewLabel(entry.view), createdAt: entry.createdAt, reason: entry.reason, current: index === timeline.cursor };
+        return { id:entry.id, revision: entry.revision, template: entry.view?.template ?? null, ...(!entry.view&&entry.blankMode?{blankMode:entry.blankMode}:{}), title: entry.view?.title ?? entry.label ?? derivedViewLabel(entry.view), createdAt: entry.createdAt, reason: entry.reason, current: index === timeline.cursor };
       }), limits: { entries: SESSION_VIEW_LIMIT, scope: 'session' } };
   }
   async target(display: DisplayRecord, direction?: 'back' | 'forward', revision?: number): Promise<Awaited<{ entry: Entry; cursor: number }>> {

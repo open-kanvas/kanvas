@@ -1,15 +1,15 @@
 import {FirstViewPreview} from './FirstViewPreview';
 import type {ViewSpec,SessionConfig} from '../shared/types';
-import {useEffect,useState,useRef} from 'react';
+import {useEffect,useState} from 'react';
 import {api,errorMessage} from './api';
 import {Wordmark} from './icons';
 import {useDevice} from './DeviceReceiver';
 import './overview.css';
 import {ACCOUNT_OVERVIEW_PAGE_SIZE,visibleOverview,type OverviewPreferences} from '../shared/account-overview';
-interface OverviewData {overview?:OverviewPreferences;theme?:'light'|'dark'|'system';total:number;nextOffset?:number;sessions:{id:string;name:string;createdBy?:string;agentConnections?:import("../shared/agent-context").AgentConnection[];lastActivityAt:string;sharing?:'private'|'shared'|'team'|'public';workspaceUrl:string;connectedDeviceCount:number;displayCount:number;displays:{id:string;name:string;viewerUrl:string;revision:number;width:number;height:number;config:SessionConfig;preview:ViewSpec|null}[]}[]}
+interface OverviewData {overview?:OverviewPreferences;theme?:'light'|'dark'|'system';total:number;nextOffset?:number;sessions:{id:string;name:string;createdBy?:string;agentConnections?:import("../shared/agent-context").AgentConnection[];lastActivityAt:string;sharing?:'private'|'shared'|'team'|'public';workspaceUrl:string;connectedDeviceCount:number;displayCount:number;viewCount:number;displays:{id:string;name:string;viewerUrl:string;revision:number;width:number;height:number;config:SessionConfig;preview:ViewSpec|null}[]}[]}
 export function Overview(){
   const [data,setData]=useState<OverviewData>(),[error,setError]=useState<string>(),[offset,setOffset]=useState(0),{device}=useDevice();
-  useEffect(()=>{let active=true;const refresh=()=>{if(document.hidden)return;void api<OverviewData>(`/api/start?offset=${offset}`).then(d=>{if(active){setData(d);setError(undefined);}}).catch(e=>{if(active)setError(errorMessage(e));});};refresh();const timer=setInterval(refresh,30000);window.addEventListener('focus',refresh);return()=>{active=false;clearInterval(timer);window.removeEventListener('focus',refresh);};},[offset]);
+  useEffect(()=>{let active=true,request=0;const refresh=(event?:Event)=>{if(document.hidden&&event?.type!=='kanvas:overview-refresh'&&event?.type!=='kanvas:return-live')return;const current=++request;void api<OverviewData>(`/api/start?offset=${offset}`).then(d=>{if(active&&current===request){setData(d);setError(undefined);}}).catch(e=>{if(active&&current===request)setError(errorMessage(e));});};refresh();const timer=setInterval(refresh,30000);window.addEventListener('focus',refresh);window.addEventListener('kanvas:overview-refresh',refresh);window.addEventListener('kanvas:return-live',refresh);document.addEventListener('visibilitychange',refresh);return()=>{active=false;clearInterval(timer);window.removeEventListener('focus',refresh);window.removeEventListener('kanvas:overview-refresh',refresh);window.removeEventListener('kanvas:return-live',refresh);document.removeEventListener('visibilitychange',refresh);};},[offset]);
   useEffect(()=>{if(!data)return;let second=0;const first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('kanvas:painted',{detail:{destination:'overview'}})));});return()=>{cancelAnimationFrame(first);cancelAnimationFrame(second);};},[data,device?.id]);
   const [systemDark,setSystemDark]=useState(()=>window.matchMedia('(prefers-color-scheme: dark)').matches);
   useEffect(()=>{const media=window.matchMedia('(prefers-color-scheme: dark)'),update=()=>setSystemDark(media.matches);media.addEventListener('change',update);return()=>media.removeEventListener('change',update);},[]);
@@ -19,31 +19,22 @@ export function Overview(){
 }
 
 
-/** Fixed slots keep cards equal; full text stays available without hover. */
+/** Readable title slots and compact rows; management stays with the agent. */
 export function SessionCard({session:s,preferences}:{session:OverviewData['sessions'][number];preferences:OverviewPreferences}){
- const [details,setDetails]=useState(false),panel=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
- useEffect(()=>{if(details)panel.current?.focus();},[details]);
  const previews=s.displays.slice(0,1);
  const hasHeading=preferences.showTitle||preferences.showMetadata;
- const hasFooter=preferences.showDetails||preferences.showSharing;
- useEffect(()=>{if(!preferences.showDetails)setDetails(false);},[preferences.showDetails]);
  const agents=s.agentConnections?.map(c=>(c.selfReported.agent??c.inferred.clientName??'Agent')+' · '+(c.started?'started':'joined')+(c.selfReported.model?' · '+c.selfReported.model:'')+' (unverified)').join('; ');
  const activity=new Date(s.lastActivityAt).toLocaleString();
- const close=()=>{setDetails(false);requestAnimationFrame(()=>trigger.current?.focus());};
  return <section className={"overview-session"+(!preferences.showThumbnail?" overview-without-thumbnail":"")} aria-label={s.name}>
-  {hasHeading&&<header inert={details}>
+  {hasHeading&&<header>
    {preferences.showTitle&&<h2 id={'session-title-'+s.id}><a href={s.displays[0]?.viewerUrl??s.workspaceUrl} title={s.name}>{s.name}</a></h2>}
    {preferences.showMetadata&&<><p className="overview-activity" title={activity}><time dateTime={s.lastActivityAt}>{activity}</time></p>
    <p className="overview-provenance" title={[agents,s.createdBy&&'Created by '+s.createdBy].filter(Boolean).join(' · ')}>{agents||(s.createdBy?'Created by '+s.createdBy:'No agent details')}</p>
-   <p className="overview-counts">{s.connectedDeviceCount} connected {s.connectedDeviceCount===1?'device':'devices'} · {s.displayCount} {s.displayCount===1?'display':'displays'}</p></>}
+   <p className="overview-counts">{s.connectedDeviceCount} connected {s.connectedDeviceCount===1?'device':'devices'} · {s.displayCount} {s.displayCount===1?'display':'displays'} · {s.viewCount} {s.viewCount===1?'view':'views'}</p></>}
   </header>}
-  {preferences.showThumbnail&&<div className="overview-display-slot" inert={details}>{s.displayCount>0?<ul className="overview-displays">{previews.map(d=><li key={d.id}><a href={d.viewerUrl} title={d.name} aria-label={'Open '+d.name+' in '+s.name}><FirstViewPreview view={d.preview} config={d.config} width={d.width} height={d.height}/></a></li>)}</ul>:<a className="overview-no-display" href={s.workspaceUrl}>No displays yet<span>Open session ↗</span></a>}</div>}
+  {preferences.showThumbnail&&<div className="overview-display-slot">{s.displayCount>0?<ul className="overview-displays">{previews.map(d=><li key={d.id}><a href={d.viewerUrl} title={d.name} aria-label={'Open '+d.name+' in '+s.name}><FirstViewPreview view={d.preview} config={d.config} width={d.width} height={d.height}/></a></li>)}</ul>:<a className="overview-no-display" href={s.workspaceUrl}>No displays yet<span>Open session ↗</span></a>}</div>}
   {!preferences.showTitle&&!preferences.showThumbnail&&<a className="overview-open-session" href={s.displays[0]?.viewerUrl??s.workspaceUrl} aria-label={'Open '+s.name}>Open session</a>}
-  {hasFooter&&<footer className="overview-card-actions" inert={details}>{preferences.showDetails&&<button type="button" ref={trigger} className="overview-details-toggle" aria-expanded={details} aria-controls={'session-details-'+s.id} aria-label={'Session details for '+s.name} onClick={()=>setDetails(!details)}>Details</button>}{preferences.showSharing&&s.sharing&&<SharingBadge level={s.sharing}/>}</footer>}
-  <div ref={panel} tabIndex={-1} hidden={!details} className="overview-card-details" id={'session-details-'+s.id} role="region" aria-label={'Session details for '+s.name} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();close();}else if(event.key==='Tab'){const links=event.currentTarget.querySelectorAll<HTMLElement>('a[href],button');const first=links[0],last=links[links.length-1];if(event.shiftKey&&(document.activeElement===first||document.activeElement===event.currentTarget)){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}}}>
-   <h3>{s.name}</h3><p><time dateTime={s.lastActivityAt}>{activity}</time></p>{agents&&<p>{agents}</p>}{s.createdBy&&<p>Created by {s.createdBy}</p>}
-   <ul>{s.displays.map(d=><li key={d.id}><a href={d.viewerUrl}>{d.name}</a></li>)}</ul><a href={s.workspaceUrl}>Open session · all {s.displayCount} displays</a><button type="button" onClick={event=>close()}>Close details</button>
-  </div>
+  {preferences.showSharing&&s.sharing&&<footer className="overview-card-actions"><SharingBadge level={s.sharing}/></footer>}
 
  </section>;
 }

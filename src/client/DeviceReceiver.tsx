@@ -28,10 +28,12 @@ export function DeviceReceiver({children,suspended=false}:{children:ReactNode;su
     };
     const browsing=()=>{painted.current=undefined;};window.addEventListener('kanvas:browsing',browsing);
     const ready=(event:Event)=>{painted.current=(event as CustomEvent).detail;const p=painted.current;if(p&&!('destination' in p))diagnostic({event:'render-applied',sessionId:p.sessionId,displayId:p.displayId,revision:p.renderedRevision});report();};window.addEventListener('kanvas:painted',ready);
+    let preferencesRevision:number|undefined;
     const pointerReceived=new Set<string>();
-    const receive=(data:{unavailable?:boolean;command?:Command;overviewScale?:number})=>{
+    const receive=(data:{unavailable?:boolean;command?:Command;overviewScale?:number;preferencesRevision?:number})=>{
       if(data.unavailable){stream?.close();setError('This device connection is unavailable. Sign in again to reconnect.');return;}
       const overview=document.querySelector<HTMLElement>('.account-overview');
+      if(data.preferencesRevision!==undefined&&preferencesRevision!==data.preferencesRevision){preferencesRevision=data.preferencesRevision;window.dispatchEvent(new Event('kanvas:overview-refresh'));}
       if(overview&&data.overviewScale!==undefined)overview.style.zoom=String(data.overviewScale);
       if(data.command?.destination==='pointer'){
         if(auth.viewOnly||auth.captureOnly||auth.receiverDeviceId||!registered?.window)return;
@@ -58,7 +60,7 @@ export function DeviceReceiver({children,suspended=false}:{children:ReactNode;su
           painted.current={destination:'viewport'};report();
         }));return;
       }
-      if(data.command){const c=data.command;diagnostic({event:'command',sessionId:c.sessionId,displayId:c.displayId});command.current=c;const path=c.destination==='overview'?'/':c.sessionId&&c.displayId?viewerPath(c.sessionId,c.displayId):undefined;if(!path)return;const target=new URL(path,location.href);if(location.pathname!==target.pathname||location.origin!==target.origin||location.search!==target.search){diagnostic({event:'navigation',sessionId:c.sessionId,displayId:c.displayId});location.assign(path);return;}window.dispatchEvent(new Event('kanvas:return-live'));report();}else command.current=undefined;
+      if(data.command){const c=data.command;diagnostic({event:'command',sessionId:c.sessionId,displayId:c.displayId});command.current=c;const path=c.destination==='overview'?'/':c.sessionId&&c.displayId?viewerPath(c.sessionId,c.displayId):undefined;if(!path)return;const target=new URL(path,location.href);if(location.pathname!==target.pathname||location.origin!==target.origin||location.search!==target.search){diagnostic({event:'navigation',sessionId:c.sessionId,displayId:c.displayId});location.assign(path);return;}window.dispatchEvent(new Event(c.destination==='overview'?'kanvas:overview-refresh':'kanvas:return-live'));if(c.destination!=='overview')report();}else command.current=undefined;
     };
     const commandEvent=(event:Event)=>receive((event as CustomEvent).detail);window.addEventListener('kanvas:window-command',commandEvent);
     const start=async()=>{try{const metadata=await nativeRegistration();if(stopped)return;registered=auth.receiverDeviceId?await api<Device>('/api/screens/receiver'):await api<Device>('/api/devices/register',{method:'POST',body:{...(metadata??{installationId:installationId()}),windowId:viewerTabId(),clientVersion:KANVAS_VERSION,...(location.pathname==='/'?{provisionHome:false}:{})}});if(stopped)return;setDevice(registered);setError(undefined);report();

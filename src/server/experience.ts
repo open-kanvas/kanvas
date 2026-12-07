@@ -99,6 +99,7 @@ export class Experience {
                 }
                 current.revision++;
                 (await this.store.put('preferences', current));
+                await this.service.devices.windows.preferencesChanged(p.userId);
                 (await this.service.accounts.audit('account.preferences.changed', { actorId: p.userId, subjectId: p.userId }));
                 for (const session of (await this.service.sessions(p)))
                     this.service.emit({ type: 'config', sessionId: session.id });
@@ -108,7 +109,11 @@ export class Experience {
                     return result;
                 }
             }
+<<<<<<< HEAD
             return this.preferenceResult(current);
+=======
+            return { ...current, overview: mergeOverview(current.overview), styles: STYLE_PRESETS, note: 'Defaults are copied into new sessions. Personal appearance also applies in group-inherited sessions unless explicitly overridden. Existing standalone sessions are unchanged. Overview preferences are pushed to connected account home windows, independent of session settings and window zoom.' };
+>>>>>>> b1187c8b968254002fa254146b57e106ac610b39
         });
     }
     private preferenceResult(current: Awaited<ReturnType<Experience['defaults']>>) { return { ...current, overview: mergeOverview(current.overview), styles: STYLE_PRESETS, note: 'Defaults are copied into new sessions. Personal appearance also applies in group-inherited sessions unless explicitly overridden. Existing standalone sessions are unchanged. Overview preferences apply to account home on refresh, independent of session settings and window zoom.' }; }

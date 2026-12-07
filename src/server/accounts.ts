@@ -299,7 +299,7 @@ export class Accounts {
     }
     private async readableSessions(p: AuthPrincipal) {
         const set = new Set<string>();
-        for (const session of (await this.store.list<SessionRecord>('session'))) {
+        for (const session of (await this.store.list<SessionRecord>('session', undefined, true))) {
             try {
                 (await this.service.auth.assertCurrent(p, 'read', session.id));
                 if ((await this.effectiveRole(p.userId, session.id)))
@@ -343,7 +343,7 @@ export class Accounts {
                 throw new AppError('INVALID_CURSOR', 'Read history again without the expired or inaccessible cursor.');
             offset = index + 1;
         }
-        const entries = (await asyncMap(all.slice(offset, offset + a.limit), async (e) => ({ ...e, actorName: e.actorId ? (await this.service.auth.user(e.actorId))?.displayName : undefined, subjectName: e.subjectId ? (await this.service.auth.user(e.subjectId))?.displayName : undefined, sessionName: e.sessionId ? (await this.store.get<SessionRecord>('session', e.sessionId))?.name : undefined, groupName: e.groupId ? (await this.store.get<AccountGroup>('group', e.groupId))?.name : undefined })));
+        const entries = (await asyncMap(all.slice(offset, offset + a.limit), async (e) => ({ ...e, actorName: e.actorId ? (await this.service.auth.user(e.actorId))?.displayName : undefined, subjectName: e.subjectId ? (await this.service.auth.user(e.subjectId))?.displayName : undefined, sessionName: e.sessionId ? (await this.store.get<SessionRecord>('session', e.sessionId, true))?.name : undefined, groupName: e.groupId ? (await this.store.get<AccountGroup>('group', e.groupId))?.name : undefined })));
         return { entries, ...(offset + entries.length < all.length ? { nextCursor: entries.at(-1)!.id } : {}), retention: { days: null, maximumServiceEvents: null, mode: 'indefinite', note: 'Recorded activity has no automatic age or event-count pruning in the current implementation; null means no enforced limit.' }, coverage: "Activity is recorded from this feature\u2019s deployment onward. Earlier saved lifecycle logs remain available through kanvas_operate with operationId:\"kanvas.session.log\" and arguments:{\u2026}; no historical events are fabricated." };
     }
     async analytics(p: AuthPrincipal, raw: unknown) {

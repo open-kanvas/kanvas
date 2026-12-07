@@ -74,10 +74,10 @@ describe('authorized live updates and reconnect', () => {
     denied(await participant.request('GET', `/api/sessions/${session.id}`));
   });
 
-  it('ends existing streams on session end and rejects further stream connections', async () => {
+  it('closes archived content streams without admitting further session connections', async () => {
     const owner = await h.account(), session = await owner.session();
     const stream = await openEvents(owner, session.id); streams.push(stream);
-    success(await owner.request('POST', `/api/sessions/${session.id}/end`, {}));
+    await h.runtime.service.archive.create({userId:owner.user!.id},{resource:'session',sessionId:session.id});
     await vi.waitFor(() => expect(stream.state.closed).toBe(true), { timeout: 2000, interval: 10 });
     denied(await owner.request('GET', `/api/sessions/${session.id}/events`), [403, 404, 409, 410]);
   });

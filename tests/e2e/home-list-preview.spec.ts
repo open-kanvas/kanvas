@@ -9,7 +9,7 @@ test('home list keeps real previews bounded and cards remain the default',async(
  await page.reload();await expect(page.locator('.overview-layout-list')).toBeVisible();
  const previews=[
   {version:1,template:'fact',title:'Fact',data:{text:'A real retained view'}},
-  {version:1,template:'markdown',title:'Long content',data:{markdown:'# Heading '+('Long paragraph content. '.repeat(200))}},
+  {version:1,template:'markdown',title:'Long content',data:{text:'# Heading '+('Long paragraph content. '.repeat(200))}},
   {version:1,template:'html',title:'Isolated HTML',data:{html:'<main><h1>Isolated preview</h1><div class="overview-session">Content only</div></main>',css:'html,body,main,.overview-session{width:4000px!important;height:4000px!important;background:red}body{position:fixed;inset:0}'}},
  ];
  for(const view of previews){

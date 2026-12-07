@@ -13,3 +13,8 @@ Validation uses an isolated PostgreSQL cluster/socket/port on the DEV volume, on
 ## Rollout gate
 
 The startup migration is code only until the parent-authorized DEV rollout. Before deploying, retain a database backup and inventory legacy ended session IDs/counts. On first startup, verify migrated count, preserved legacyEndedAt, archived inventory and report/audit access; restart once to verify zero repeat migrations. Restoring an archive remains an explicit owner operation subject to session-slot limits. No worker should run the migration against live DEV/production data.
+
+## Retained history and review boundaries
+Archived reports and account audit events remain reviewable under current authorization. Legacy session.log and session-target settings/guidance recovery reads currently require an explicit authorized restore first; archival retains their rows but does not grant ordinary content access. Restore is a separate kanvas_delete operation and must not be performed just to bypass a scope or consent restriction.
+
+Recovery history retains private prior values indefinitely with no automatic pruning. Reads bound rows (default3/max10) and aim for32KB, but one larger authorized record is returned whole;32KB is not a hard byte limit. No target-specific JSON history index is installed in this release. Operators should monitor retention growth and query latency; retention/index redesign requires a separately reviewed migration.

@@ -287,6 +287,7 @@ export class KanvasService implements McpService {
             account: async (p, write) => (await this.accounts.account(p, write)),
             serviceAdmin: async (p) => (await this.accounts.isServiceAdmin(p)),
             session: async (principal, sessionId, role, write, reviewExisting = false) => {
+                if (principal.captureOnly || principal.nativeViewOnly || principal.receiverDeviceId || principal.scopedSessionId || principal.sessionAgentKeyId) throw new AppError('FORBIDDEN', 'Display-only credentials cannot review reports.', 403);
                 let session: SessionRecord;
                 try {
                     session = (await this.access(principal, sessionId, role));

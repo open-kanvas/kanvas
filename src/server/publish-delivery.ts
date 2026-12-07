@@ -1,3 +1,6 @@
+import {splitFitHint} from '../shared/split-fit.js';
+import type {Device} from './entry-devices.js';
+import type {ViewerPresence} from '../shared/viewer-experience.js';
 import type {DisplayRecord, UpdateRecord} from '../shared/types.js';
 import type {KanvasService} from './domain.js';
 import {displayedLeaf} from './engagement.js';
@@ -29,6 +32,17 @@ export async function deliveryForUpdate(service: KanvasService, update: UpdateRe
         else if (!display.online) receipt = {...base, status:'offline', message:'No browser is connected to this display. The request is saved, not confirmed on screen.'};
         else if (Date.now() - Date.parse(update.completedAt ?? update.createdAt) >= 30000) receipt = {...base, status:'unconfirmed', message:'No browser acknowledgement has arrived within 30 seconds. Inspect the display; do not assume it is visible.'};
         else receipt = {...base, status:'pending', message:revision === undefined ? 'Preparing content; browser acknowledgement is not yet available.' : 'Awaiting browser acknowledgement.'};
+        if(display?.view?.template==='split-screen'&&revision===display.revision){
+            const viewers=await service.experience.receiving.viewers(update.sessionId,displayId,true);
+            const hints=await Promise.all(viewers.map(async viewer=>{
+                const observation=await service.store.get<ViewerPresence>('viewer',viewer.id);
+                const fresh=observation&&observation.displayId===displayId&&Date.now()-Date.parse(observation.observedAt)<15000;
+                const device=viewer.deviceId?await service.store.get<Device>('registered-device',viewer.deviceId):undefined;
+                return {viewerId:viewer.id,...splitFitHint(display.view!,fresh?observation.width:undefined,fresh?observation.height:undefined,device?.nativeApp?.platform??viewer.requestContext?.device??'unknown')!};
+            }));
+            // No receiving browser is not proof of the saved display's viewport.
+            receipt.paneFit=hints.length?hints:[splitFitHint(display.view)!];
+        }
         return [displayId, receipt] as const;
     }));
     return Object.fromEntries(entries);

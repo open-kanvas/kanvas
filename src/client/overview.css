@@ -38,11 +38,11 @@
 /* Compact uniform root cards. Window overviewScale and browser zoom remain untouched. */
 .account-overview{padding:12px clamp(12px,2vw,24px);padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
 .account-overview>header{margin-bottom:12px}
-.overview-sessions{max-width:none;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:8px;align-items:stretch}
+.overview-sessions{max-width:none;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:8px;align-items:stretch}
 .overview-session,.overview-session:has(.overview-displays>li:nth-child(2)){position:relative;display:flex;flex-direction:column;gap:.3rem;padding:.5rem;border-radius:8px;min-width:0}
 .overview-session>header,.overview-session:has(.overview-displays>li:nth-child(2))>header{align-self:stretch;min-width:0;overflow:hidden}
-.overview-session h2{font-size:1rem;line-height:1.4;height:1.4em;margin:0}
-.overview-session h2 a{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+.overview-session h2{font-size:1.125rem;line-height:1.4;height:2.8em;margin:0}
+.overview-session h2 a{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow:hidden;overflow-wrap:anywhere}
 .overview-session header p{font-size:.75rem;line-height:1.4;margin:.1rem 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .overview-display-slot{min-width:0;min-height:0;aspect-ratio:16/9;width:100%}
 .overview-session .overview-displays{display:block;height:100%;margin:0}
@@ -52,18 +52,23 @@
 .overview-session .overview-static-preview{padding:.2rem;font-size:.8rem;line-height:1.3;gap:.2rem}
 .overview-no-display{box-sizing:border-box;min-height:0;height:100%;font-size:.8rem;padding:.4rem;gap:.2rem}
 .account-overview .overview-card-actions{display:flex;justify-content:space-between;align-items:center;gap:.4rem;min-height:1.6rem;margin:0;padding:0;font-size:.75rem}
-.overview-details-toggle{font:inherit;color:inherit;border:1px solid var(--border,#343746);border-radius:4px;background:transparent;min-height:44px;min-width:44px;padding:.3rem .5rem;cursor:pointer}
 .overview-card-actions>.overview-sharing{margin:0 0 0 auto;font-size:.75rem;line-height:1.4;padding:.15rem .4rem;flex:none}
-.overview-card-details{position:absolute;z-index:5;inset:.25rem;overflow:auto;overscroll-behavior:contain;padding:.6rem;background:var(--surface,#f5f5f5);color:var(--text,#323232);border:2px solid var(--accent,#9690ff);border-radius:6px;font-size:.875rem;overflow-wrap:anywhere;box-shadow:0 8px 24px #0003}
-.overview-card-details h3{font-size:1rem;margin:0 0 .5rem}.overview-card-details p{margin:.5rem 0}.overview-card-details ul{padding-left:1.25rem}.overview-card-details a{display:inline-flex;align-items:center;min-height:44px;padding:.25rem 0}.overview-card-details button{display:block;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;min-height:44px;padding:.5rem;margin-top:.5rem}
 .account-overview button:focus-visible{outline:2px solid var(--text,#323232);outline-offset:3px}
 .overview-layout-list{grid-template-columns:minmax(0,1fr)}
-.overview-layout-list .overview-session{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;min-height:44px}
+.overview-layout-list .overview-session{display:grid;grid-template-columns:minmax(0,1fr) clamp(88px,18vw,160px) auto;align-items:center;min-height:44px;gap:.5rem .75rem;text-align:left}
 .overview-layout-list .overview-session>header{grid-column:1;grid-row:1;align-self:center}
-.overview-layout-list .overview-display-slot{grid-column:1/-1;grid-row:2;width:min(100%,240px)}
-.overview-layout-list .overview-card-actions{grid-column:2;grid-row:1}
+.overview-layout-list .overview-display-slot{grid-column:2;grid-row:1;width:100%;justify-self:end}
+.overview-layout-list .overview-card-actions{grid-column:3;grid-row:1;justify-self:end}
+.overview-layout-list .overview-session h2{height:auto;min-height:1.4em}
+.overview-layout-list .overview-session>header{margin:0;padding:0}
+.overview-layout-list .overview-counts{white-space:normal}
+.overview-layout-list .overview-no-display{overflow:hidden;line-height:1.2;font-size:.7rem;gap:.1rem;padding:.2rem}
+.overview-layout-list .overview-no-display>span{display:none}
+.overview-layout-list .overview-without-thumbnail{grid-template-columns:minmax(0,1fr) auto}
+.overview-layout-list .overview-without-thumbnail .overview-card-actions{grid-column:2}
+.overview-layout-list .overview-open-session{grid-column:1;grid-row:1}
 .overview-without-thumbnail{min-height:44px}
 .overview-layout-thumbnails .overview-session{padding:0;border:0;gap:0}
 .overview-open-session{display:inline-flex;align-items:center;min-height:44px}
 /* One readable column on phones; larger screens gain columns through available width. */
-@media(max-width:560px){.overview-sessions{grid-template-columns:minmax(0,1fr)}.overview-layout-list .overview-session{grid-template-columns:minmax(0,1fr)}.overview-layout-list .overview-card-actions{grid-column:1;grid-row:3}}
+@media(max-width:560px){.overview-sessions{grid-template-columns:minmax(0,1fr)}.overview-layout-list .overview-session{grid-template-columns:minmax(0,1fr) 88px;gap:.35rem .5rem}.overview-layout-list .overview-session>header{grid-row:1/3}.overview-layout-list .overview-display-slot{grid-column:2;grid-row:1}.overview-layout-list .overview-card-actions{grid-column:2;grid-row:2}.overview-layout-list .overview-without-thumbnail .overview-card-actions{grid-row:1}}

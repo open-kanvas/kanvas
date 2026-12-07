@@ -37,12 +37,13 @@ export async function accountOverview(service: KanvasService, p: AuthPrincipal, 
         await service.access(p, s.id);
         const displays = (await service.store.list<import('../shared/types.js').DisplayRecord>('display', s.id)).filter(d => !(d as {archivedAt?:string}).archivedAt);
         const rows = await Promise.all(displays.map(async d => {
-            const first = (await service.history.frames(d, true)).find(e => e.view);
+            const views = (await service.history.frames(d, true)).filter(e => e.view);
+            const first = views[0];
             const view = first ? (await service.history.target(d, undefined, first.revision)).entry.view : null;
-            return { ...d, firstRevision: first?.revision, preview: view };
+            return { ...d, firstRevision: first?.revision, viewCount: views.length, preview: view };
         }));
         const viewers = await service.experience.receiving.viewers(s.id), alias = await service.experience.existingAlias(s.id);
-        page.push({ ...(alias ? { shortUrl: `${service.publicUrl}/s/${alias.id}` } : {}), id: s.id, name: s.name, sharing: await sharingLevel(service, s), ...(creators.has(s.id) ? { createdBy: creators.get(s.id)!.name } : {}), agentConnections: s.agentConnections, updatedAt: s.updatedAt, lastActivityAt: s.lastActivityAt, role: s.role, workspaceUrl: service.publicUrl+/session/+s.id, connectedDeviceCount: new Set(viewers.map(v => v.deviceId ?? v.id)).size, displayCount: rows.length, displays: rows.map(d => ({ id: d.id, name: d.name, viewerUrl: service.publicUrl+'/view/'+s.id+'/'+d.id, revision: d.revision, firstRevision:d.firstRevision, width:d.width,height:d.height,config:s.config,preview:d.preview })) });
+        page.push({ ...(alias ? { shortUrl: `${service.publicUrl}/s/${alias.id}` } : {}), id: s.id, name: s.name, sharing: await sharingLevel(service, s), ...(creators.has(s.id) ? { createdBy: creators.get(s.id)!.name } : {}), agentConnections: s.agentConnections, updatedAt: s.updatedAt, lastActivityAt: s.lastActivityAt, role: s.role, workspaceUrl: service.publicUrl+'/session/'+s.id, connectedDeviceCount: new Set(viewers.map(v => v.deviceId ?? v.id)).size, displayCount: rows.length, viewCount: rows.reduce((total, d) => total + d.viewCount, 0), displays: rows.map(d => ({ id: d.id, name: d.name, viewerUrl: service.publicUrl+'/view/'+s.id+'/'+d.id, revision: d.revision, firstRevision:d.firstRevision, width:d.width,height:d.height,config:s.config,preview:d.preview })) });
     }
     const token = p.tokenId ? await service.store.get<{
         sessionIds?: string[];

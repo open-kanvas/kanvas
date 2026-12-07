@@ -16,7 +16,6 @@ import {feedbackOperations} from './operation-domains/feedback.js';
 import {reportsOperations} from './operation-domains/reports.js';
 import {sessionOperations} from './operation-domains/session.js';
 import {sessionHistoryOperations} from './operation-domains/session-history.js';
-import {sessionEndOperations} from './operation-domains/session-end.js';
 import {displayOperations} from './operation-domains/display.js';
 import {publishOperations} from './operation-domains/publish.js';
 import {displayRevisionsOperations} from './operation-domains/display-revisions.js';
@@ -128,7 +127,6 @@ const definitions: readonly Definition[] = [
   ...sessionOperations,
   ...pictureTools,
   ...sessionHistoryOperations,
-  ...sessionEndOperations,
   ...displayOperations,
   ...publishOperations,
   ...displayRevisionsOperations,

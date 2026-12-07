@@ -5,7 +5,7 @@ import {startHarness,success,type Harness} from './harness';
 let h:Harness;afterEach(async()=>{await h?.close();});
 describe('root overview preferences',()=>{
  it('defaults to title, first thumbnail and sharing without metadata or details',()=>{
-  expect(mergeOverview()).toEqual({layout:'cards',showTitle:true,showMetadata:false,showSharing:true,showDetails:false,showThumbnail:true});
+  expect(mergeOverview()).toEqual({layout:'cards',showTitle:true,showMetadata:false,showSharing:true,showThumbnail:true});
   expect(preferencesUpdateSchema.parse({overview:{showTitle:false}})).toEqual({overview:{showTitle:false}});
  });
  it('validates flags and layout, rejects empty and unknown patches',()=>{
@@ -13,15 +13,15 @@ describe('root overview preferences',()=>{
   expect(preferencesUpdateSchema.parse({config:{theme:'light'},overview:{layout:'list',showThumbnail:false}})).toMatchObject({overview:{layout:'list',showThumbnail:false}});
  });
  it('supports thumbnail-only without destroying saved flags',()=>{
-  const saved=mergeOverview({showMetadata:true,showDetails:true,showThumbnail:false},{layout:'thumbnails'});
-  expect(visibleOverview(saved)).toEqual({layout:'thumbnails',showTitle:false,showMetadata:false,showDetails:false,showSharing:false,showThumbnail:true});
-  expect(visibleOverview({...saved,layout:'cards'})).toMatchObject({showMetadata:true,showDetails:true,showThumbnail:false});
+  const saved=mergeOverview({showMetadata:true,showThumbnail:false},{layout:'thumbnails'});
+  expect(visibleOverview(saved)).toEqual({layout:'thumbnails',showTitle:false,showMetadata:false,showSharing:false,showThumbnail:true});
+  expect(visibleOverview({...saved,layout:'cards'})).toMatchObject({showMetadata:true,showThumbnail:false});
  });
  it('persists partial flags, projects root data, preserves config and other accounts, enforces CAS',async()=>{
   h=await startHarness();const owner=await h.account(),other=await h.account(),p={userId:owner.user!.id};
   const call=(operation:string,args:unknown={})=>h.runtime.service.execute(operation,args,p) as Promise<any>;
   const first=await call('kanvas.preferences.read');expect(first.overview).toEqual(DEFAULT_OVERVIEW);
-  const changed=await call('kanvas.preferences.update',{expectedRevision:first.revision,overview:{layout:'list',showMetadata:true,showTitle:false,showSharing:false,showDetails:true,showThumbnail:false}});
+  const changed=await call('kanvas.preferences.update',{expectedRevision:first.revision,overview:{layout:'list',showMetadata:true,showTitle:false,showSharing:false,showThumbnail:false}});
   expect(changed.config).toEqual(first.config);expect(changed.appearanceOverrides).toEqual({});
   const next=await call('kanvas.preferences.update',{expectedRevision:changed.revision,overview:{showTitle:true}});
   expect(next.overview).toEqual({...changed.overview,showTitle:true});

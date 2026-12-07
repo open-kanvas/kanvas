@@ -343,6 +343,9 @@ export class WindowReceivers {
             return { recorded: true, windowId: w.id, command: w.command ? { id: w.command.id, status: w.command.status } : undefined };
         });
     }
+    async preferencesChanged(userId:string){
+        for(const w of await this.service.store.list<RegisteredWindow>('registered-window'))if(w.ownerId===userId)this.service.store.afterCommit(()=>this.events.emit(w.id));
+    }
     async stream(p: AuthPrincipal, deviceId: string, windowId: string, send: (value: unknown) => void) {
         const w = (await this.window(p, deviceId, windowId, false, true));
         let done = false;
@@ -357,9 +360,11 @@ export class WindowReceivers {
             if (command?.status !== 'pending' || command.expiresAt <= Date.now())
                 command = undefined;
             if(command&&'destination' in command&&command.destination==='pointer'&&command.action!=='disable')await this.service.remotePointing.authorizeControl(p,command.sessionId,command.displayId,command.receiverId!,{browserId:current.browserId,tabId:current.tabId});
-            if (command && !('destination' in command))
-                (await this.service.display(p, command.sessionId, command.displayId));
-            send({ deviceId, windowId, connected: true, overviewScale: await this.scale(current), command });
+            if (command && !('destination' in command)) {
+                try { await this.service.display(p,command.sessionId,command.displayId); }
+                catch(error){if(!(error instanceof AppError)||!['NOT_FOUND','SESSION_ENDED'].includes(error.code))throw error;delete current.command;current.version++;await this.service.store.put('registered-window',current);command=undefined;}
+            }
+            send({ deviceId, windowId, connected: true, overviewScale: await this.scale(current), preferencesRevision: (await this.service.experience.defaults(p.userId)).revision, command });
         });
         const changed = async () => { try {
             (await push());

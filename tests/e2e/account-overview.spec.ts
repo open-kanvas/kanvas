@@ -34,7 +34,7 @@ test('compact root cards paginate 51 sessions, preserve extra display links and 
  const fixtures=new Store(testDatabase(runId));try{await fixtures.ready;await fixtures.put('account-tier',{id:userId,tier:'free'});}finally{await fixtures.close();}
  for(let i=0;i<50;i++)expect((await sessionApi(page,'/api/sessions','POST',{name:`Root feedback session ${String(i).padStart(2,'0')}`,initialDisplay:false})).status).toBe(200);
  await createSession(page,'Root feedback preview session',false);
- const pref=(await sessionApi<any>(page,'/api/preferences')).data;expect((await sessionApi(page,'/api/preferences','PATCH',{expectedRevision:pref.revision,overview:{showDetails:true}})).status).toBe(200);
+
  const all=(await sessionApi<any>(page,'/api/start')).data;
  const s=all.sessions[0].id;
  const extra=await createDisplay(page,s,'Secondary display');
@@ -46,11 +46,8 @@ test('compact root cards paginate 51 sessions, preserve extra display links and 
  await expect(page.getByRole('button',{name:'Previous',exact:true})).toBeDisabled();
  await expect(page.locator('.overview-intro, .account-overview>footer')).toHaveCount(0);
  const card=page.locator('.overview-session').filter({has:page.getByRole('heading',{name:all.sessions[0].name,exact:true,includeHidden:true})});
- await card.getByRole('button',{name:'Session details for '+all.sessions[0].name}).click();
- await expect(card.getByRole('link',{name:'Secondary display',exact:true})).toHaveAttribute('href',new RegExp(`/view/${s}/${extra.id}$`));
- const primary=card.getByRole('link',{name:'Primary display',exact:true});
- await expect(primary).toHaveAttribute('href',new RegExp(`/view/${s}/${d.id}$`));
- await card.getByRole('button',{name:'Close details'}).click();
+ await expect(card.locator('.overview-details-toggle')).toHaveCount(0);
+ const state=(await sessionApi<any>(page,'/api/sessions/'+s)).data;expect(state.displays.map((x:any)=>x.id)).toEqual(expect.arrayContaining([extra.id,d.id]));
  const layout=await page.locator('.overview-session').evaluateAll(cards=>cards.slice(0,2).map(card=>{const r=card.getBoundingClientRect();const head=card.querySelector('header')!.getBoundingClientRect();const preview=card.querySelector('.overview-display-slot')!.getBoundingClientRect();return {x:r.x,y:r.y,headX:head.x,previewX:preview.x,headY:head.y,previewY:preview.y};}));
  expect(layout[0].previewY).toBeGreaterThan(layout[0].headY);
  await expect(card.locator('.overview-displays>li')).toHaveCount(1);
@@ -58,7 +55,7 @@ test('compact root cards paginate 51 sessions, preserve extra display links and 
  expect((await card.locator('.overview-miniature').first().boundingBox())!.height).toBeGreaterThan(50);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  await page.screenshot({path:`${test.info().outputPath("screenshots")}/${test.info().project.name}-50-sessions.png`});
- await card.getByRole('button',{name:'Session details for '+all.sessions[0].name}).click();await primary.click();await expect(page.locator('.viewer-shell')).toBeVisible();
+ await page.goto('/view/'+s+'/'+d.id);await expect(page.locator('.viewer-shell')).toBeVisible();
  await page.goto('/');await page.getByRole('button',{name:'Next',exact:true}).click();
  await expect(page.locator('.overview-session')).toHaveCount(1);await expect(page.getByRole('navigation',{name:'Session pages'})).toContainText('51–51 of 51');await expect(page.getByRole('button',{name:'Next',exact:true})).toBeDisabled();
  await page.getByRole('button',{name:'Previous',exact:true}).click();await expect(page.locator('.overview-session')).toHaveCount(50);

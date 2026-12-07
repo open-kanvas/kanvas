@@ -36,6 +36,9 @@ export interface SafeError {
     diagnosticId?: string;
 }
 const messages: Record<string, string> = {
+    WINDOW_OFFLINE: 'The selected browser window is offline. Open Kanvas on that device, then retry after it reconnects.',
+    DEVICE_OFFLINE: 'The selected device is offline. Open Kanvas on it, then retry after it reconnects.',
+    SESSION_END_RETIRED: 'Session ending is retired. Use kanvas.archive.create {resource:"session",sessionId} through kanvas_operate; history is preserved.',
     ARCHIVE_FIRST: 'Archive every selected item first. Permanent deletion never archives implicitly; no selected item was deleted.',
     CONNECTION_ID_REQUIRED: 'Reduced guidance needs an isolated connection identity. Use a legacy MCP session, or send a fresh unique Kanvas-Connection-Id header or kanvas/connectionId tool _meta value on every call from this connection. Never reuse it across connections.',
     NAVIGATION_UNAVAILABLE: "This action or page is unavailable for the current view. Read kanvas_operate with operationId:\"kanvas.navigation.read\" and arguments:{\u2026} for supported actions and pageCount. See /docs/navigation.",

@@ -79,6 +79,7 @@ export function sameConfig(a: unknown, b: unknown): boolean {
   return a === b || stableJson(a) === stableJson(b);
 }
 export function useSession(id: string | null, displayId?: string, remotePointer=false) {
+  const auth=useAuth(),canReturnHome=Boolean(auth.user)&&!auth.viewOnly&&!auth.captureOnly&&!auth.nativeViewOnly;
   const [pointerReceiver,setPointerReceiver]=useState('');
   const [epoch, setEpoch] = useState(0);
   const [detail, setDetail] = useState<SessionDetail | null>(null);
@@ -103,7 +104,7 @@ export function useSession(id: string | null, displayId?: string, remotePointer=
       // A snapshot started before the stream closed must not resurrect an ended session.
       if (currentGeneration !== generation.current || ended.current) return;
       if (state.session.endedAt) {
-        ended.current = true; setDetail(null); setConnection('closed'); setError('This session has ended. Its display is no longer available.');
+        ended.current = true; setDetail(null); setConnection('closed'); if(canReturnHome)window.location.replace('/');
       } else {
         setDetail(previous => previous ? {
           ...state,
@@ -125,6 +126,7 @@ export function useSession(id: string | null, displayId?: string, remotePointer=
       if (currentGeneration !== generation.current || ended.current) return;
       if (error instanceof ApiError && [401, 403, 404, 410].includes(error.status)) {
         ended.current = true; setDetail(null); setConnection('closed');
+        if(canReturnHome&&[404,410].includes(error.status))window.location.replace('/');
       } else setConnection('offline');
       setError(errorMessage(error));
     } finally {
@@ -134,7 +136,7 @@ export function useSession(id: string | null, displayId?: string, remotePointer=
         if (refreshAgain.current && !ended.current) { refreshAgain.current = false; void reload(); }
       }
     }
-  }, [id, displayId, epoch, remotePointer]);
+  }, [id, displayId, epoch, remotePointer, canReturnHome]);
 
   useEffect(() => {
     generation.current += 1; inFlight.current = false; refreshAgain.current = false; ended.current = false; streamOpen.current = false;
@@ -185,7 +187,7 @@ export function useSession(id: string | null, displayId?: string, remotePointer=
           // Overlay notifications and pointer marks change no session detail; the receiving window re-reads them itself.
           if (change.type === 'toast') return;
           if (change.type === 'ended') {
-            ended.current = true; streamOpen.current = false; setDetail(null); setConnection('closed'); setError('This session has ended.'); source.close(); return;
+            ended.current = true; streamOpen.current = false; setDetail(null); setConnection('closed'); source.close(); if(canReturnHome)window.location.replace('/'); return;
           }
           refreshSoon();
         } catch { refreshSoon(); }

@@ -335,7 +335,7 @@ describe("reports coverage 7", () => {
             const read: ReportRecord[] = [];
             do {
                 const r = await p.call("kanvas.reports.read", { sessionId: session.id, limit: 20, ...(afterId ? { afterId } : {}) });
-                const page = value<ReportPage>(r);
+                const page = value<ReportPage<ReportRecord>>(r);
                 expect(Buffer.byteLength(JSON.stringify(r.structuredContent))).toBeLessThan(64 * 1024);
                 read.push(...page.reports);
                 afterId = page.nextCursor;
@@ -345,7 +345,7 @@ describe("reports coverage 7", () => {
                 expect(r.description).toBe(reports.find(x => x.id === r.id)!.description);
             let current = reports[0];
             for (let i = 0; i < 8; i++)
-                current = value<ReportRecord>(await p.call("kanvas.report.update", { sessionId: session.id, reportId: current.id, expectedRevision: current.revision, status: 'investigating', note: `Review ${i}: ` + '漢'.repeat(1900) }));
+                current = value<ReportRecord>(await p.call("kanvas.report.update", { fields: 'full', sessionId: session.id, reportId: current.id, expectedRevision: current.revision, status: 'investigating', note: `Review ${i}: ` + '漢'.repeat(1900) }));
             expect(current.description).toBe(reports[0].description);
             expect(current.history.at(-1)?.note).toContain('Review 7:');
             expect(Buffer.byteLength(JSON.stringify(current))).toBeLessThanOrEqual(60 * 1024);

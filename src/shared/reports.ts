@@ -34,10 +34,18 @@ export const errorReportSchema = z.strictObject({
 export const reportsReadSchema = z.strictObject({
   allAccounts:z.boolean().default(false),sessionId: id.optional(), kind: z.enum(['all', ...REPORT_KINDS]).default('all'),
   status: z.enum(['all', ...REPORT_STATUSES]).default('all'),
-  limit: z.number().int().min(1).max(20).default(10), afterId: id.optional(),
+  fields: z.enum(['full', 'summary']).optional(),
+  limit: z.number().int().min(1).max(200).default(10), afterId: id.optional(),
+  reportId: id.optional(),
+  createdBefore: z.iso.datetime({offset:true}).optional(), createdAfter: z.iso.datetime({offset:true}).optional(),
+  title: z.string().trim().min(1).max(160).optional(),
+}).superRefine((v,c)=>{
+ if(v.fields!=='summary' && v.limit>20)c.addIssue({code:'custom',path:['limit'],message:'Full reports allow at most 20 per page; use fields: summary for up to 200.'});
+ if(v.createdAfter && v.createdBefore && Date.parse(v.createdAfter)>=Date.parse(v.createdBefore))c.addIssue({code:'custom',path:['createdBefore'],message:'createdBefore must be later than createdAfter.'});
 });
 export const reportUpdateSchema = z.strictObject({
   sessionId: id.optional(), reportId: id, expectedRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
+  fields: z.enum(['full', 'summary']).optional(),
   status: z.enum(REPORT_STATUSES), note: z.string().trim().min(1).max(2000),
 });
 export type FeedbackInput = z.infer<typeof feedbackSubmitSchema>;
@@ -66,7 +74,16 @@ export interface ReportRecord {
   /** Optional for old records; describes only the most recent write. */
   redaction?: { policy: 'sensitive-spans-v1'; revision: number; changed: boolean; fields: string[]; warning?: string };
 }
-export interface ReportPage { reports: ReportRecord[]; nextCursor?: string; serviceAdmin?:boolean }
+export type ReportSummary = Pick<ReportRecord, 'id'|'title'|'kind'|'status'|'createdAt'|'updatedAt'|'revision'>;
+export type ReportReceipt = Pick<ReportRecord, 'id'|'status'|'revision'|'updatedAt'> & { redaction?: ReportRecord['redaction'] };
+export interface ReportPage<T = ReportRecord> { reports: T[]; nextCursor?: string; serviceAdmin?:boolean; totalCount: number; hasMore: boolean }
+
+/** One atomic batch: any failed authorization or revision rolls back every item. */
+export const reportsUpdateSchema = z.strictObject({
+  reports: z.array(z.strictObject({reportId:id, expectedRevision:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)})).min(1).max(100),
+  status:z.enum(REPORT_STATUSES), note:z.string().trim().min(1).max(2000),
+}).superRefine((value,ctx)=>{if(new Set(value.reports.map(r=>r.reportId)).size!==value.reports.length)ctx.addIssue({code:'custom',path:['reports'],message:'Each reportId must occur only once in an atomic batch.'});});
+export type ReportsUpdateInput = z.infer<typeof reportsUpdateSchema>;
 
 /** Author follow-up by stable report ID, independent of filing session context. */
 export const reportPatchSchema = z.strictObject({

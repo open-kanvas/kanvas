@@ -2247,6 +2247,7 @@ export class KanvasService implements McpService {
             case "kanvas.error.report": return (await this.reports.submit(principal, 'error', a as unknown as ErrorReportInput));
             case "kanvas.reports.read": return (await this.reports.read(principal, a as unknown as ReportsReadInput));
             case "kanvas.report.patch": return await this.reports.patch(principal, a as unknown as import('../shared/reports.js').ReportPatchInput);
+            case "kanvas.reports.update": return await this.reports.updateMany(principal, a as unknown as import("../shared/reports.js").ReportsUpdateInput);
             case "kanvas.report.update": return (await this.reports.update(principal, a as unknown as ReportUpdateInput));
             case "kanvas.session.start": {
                 const result = await this.beginSession(principal, a as unknown as Parameters<KanvasService['beginSession']>[1]);

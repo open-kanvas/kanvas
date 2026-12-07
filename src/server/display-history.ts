@@ -1,6 +1,6 @@
 import {derivedViewLabel} from '../shared/view-label.js';
 import {limitError} from './limit-errors.js';
-import { SESSION_VIEW_LIMIT } from './usage-limits.js';
+import { sessionUsageLimits } from './usage-limits.js';
 import { asyncMap } from './async-collections.js';
 import type { DisplayRecord, ViewSpec } from '../shared/types.js';
 import { AppError, id, Store } from './store.js';
@@ -42,8 +42,9 @@ export class DisplayHistory {
   async retainedCount(sessionId:string){return Number((await this.store.query<{n:string}>("SELECT count(*) AS n FROM documents WHERE kind='display-history' AND session_id=$1 AND value::jsonb->'view' IS NOT NULL AND value::jsonb->'view'<>'null'::jsonb",[sessionId])).rows[0].n);}
   private async append(display: HistoricalDisplay, reason: string, timeline: Timeline): Promise<void> {
     // Publishing while browsing appends, never discards the forward branch.
-    if(display.view&&await this.retainedCount(display.sessionId)>=SESSION_VIEW_LIMIT)
-      throw limitError({code:'VIEW_LIMIT_REACHED',limit:SESSION_VIEW_LIMIT,used:SESSION_VIEW_LIMIT,resource:'views',tier:'fixed',whatYouCanDo:['Everything already shown stays available; publishing was refused to preserve every earlier view.','Permanently delete retained views that are no longer needed, or continue in a new session.']});
+    const limits=await sessionUsageLimits(this.store,display.sessionId), used=await this.retainedCount(display.sessionId);
+    if(display.view&&used>=limits.views)
+      throw limitError({code:'VIEW_LIMIT_REACHED',limit:limits.views,used,resource:'views',tier:limits.tier,whatYouCanDo:['Everything already shown stays available; publishing was refused to preserve every earlier view.','Permanently delete retained views that are no longer needed, or continue in a new session.']});
     const entry: Entry = { id: id(), sessionId: display.sessionId, displayId: display.id, revision: display.revision, view: structuredClone(display.view), ...(!display.view&&display.blankMode?{blankMode:display.blankMode}:{}), createdAt: display.updatedAt, reason, interactionEpoch: display.interactionEpoch, zoomRoot: display.zoomRoot ?? display.navigationRoot ?? display.revision, ...(derivedViewLabel(display.view) ? { label: derivedViewLabel(display.view) } : {}) };
     (await this.store.put('display-history', entry)); timeline.entries.push(entry.id); timeline.cursor = timeline.entries.length - 1;
     (await this.store.put('display-timeline', timeline));
@@ -63,10 +64,11 @@ export class DisplayHistory {
   }
   async list(display: DisplayRecord) {
     const { timeline, entries } = (await this.snapshot(display,true));
+    const {views}=await sessionUsageLimits(this.store,display.sessionId);
     return { displayId: display.id, currentRevision: display.revision, cursor: timeline.cursor, canGoBack: timeline.cursor > 0, canGoForward: timeline.cursor < timeline.entries.length - 1,
       entries: entries.map((entry, index) => {
         return { id:entry.id, revision: entry.revision, template: entry.view?.template ?? null, ...(!entry.view&&entry.blankMode?{blankMode:entry.blankMode}:{}), title: entry.view?.title ?? entry.label ?? derivedViewLabel(entry.view), createdAt: entry.createdAt, reason: entry.reason, current: index === timeline.cursor };
-      }), limits: { entries: SESSION_VIEW_LIMIT, scope: 'session' } };
+      }), limits: { entries: Number.isFinite(views)?views:null, scope: 'session' } };
   }
   async target(display: DisplayRecord, direction?: 'back' | 'forward', revision?: number): Promise<Awaited<{ entry: Entry; cursor: number }>> {
     const { timeline, entries } = (await this.snapshot(display,true));

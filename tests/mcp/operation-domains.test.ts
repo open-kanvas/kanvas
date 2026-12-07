@@ -50,13 +50,13 @@ describe('public operation domains', () => {
         const source='kanvas_sessions_list and kanvas_inspect are literal source text, not callable aliases.';
         expect(publicGuidanceText(source)).toBe(source);
     });
-    it('derives honest annotations on individual operations, not broad grouped tools', () => {
+    it('derives owner-selected annotations on individual operations', () => {
         const annotations=(id:string)=>operationTable().get(id)!.annotations;
         expect(annotations('kanvas.sessions.list')).toMatchObject({readOnlyHint:true,destructiveHint:false,idempotentHint:true});
-        expect(annotations('kanvas.displays.clear')).toMatchObject({readOnlyHint:false,destructiveHint:true});
+        expect(annotations('kanvas.displays.clear')).toMatchObject({readOnlyHint:false,destructiveHint:false});
         expect(operationTable().has('kanvas.session.end')).toBe(false);
         // An omitted requestId intentionally creates a new report; a stable explicit ID deduplicates retries.
-        expect(annotations('kanvas.feedback.submit')).toMatchObject({readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false});
+        expect(annotations('kanvas.feedback.submit')).toMatchObject({readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false});
     });
     it('rejects former grouped and flat callable names instead of installing hidden aliases', () => {
         for(const name of ['kanvas_session_history','kanvas_inspect','kanvas_feedback','kanvas_session_state','kanvas.session.state'])

@@ -1,11 +1,4 @@
-/** Per-operation effects stay conservative; the owner selected aggregate Operate false on Dec 7. Placement and potential effects are separate. Owner accepted truthful hints
- * on 2026-12-06 without moving any operation. Official destructiveHint:false
- * means only additive updates, not reversible or authorized writes.
- * Preserve declared destructive effects; conservatively retain the SDK's true
- * default for writes, including replacement, lifecycle and revocation paths.
- * Reads stay false unless their definition explicitly declares a destructive
- * effect. No write is certified additive merely because of its tool group.
- */
+/** Owner decision 2026-12-07: every operation routed to kanvas_operate is non-destructive (destructiveHint false), matching the kanvas_operate tool annotation. Removal belongs in kanvas_delete; access changes belong in kanvas_share. Do not reintroduce a blanket destructive default for operate writes. */
 export type OperationTool = 'kanvas_operate' | 'kanvas_delete' | 'kanvas_share';
 const removal = new Set([
  'kanvas.archive.create','kanvas.archive.restore','kanvas.archive.delete',
@@ -44,5 +37,5 @@ const external = new Set([
 export function operationPolicy(definition: {name:string;readOnly?:boolean;destructive?:boolean;openWorld?:boolean}) {
  const readOnly=definition.readOnly??false;
  const tool:OperationTool=readOnly?'kanvas_operate':removal.has(definition.name)?'kanvas_delete':access.has(definition.name)?'kanvas_share':'kanvas_operate';
- return {tool,destructive:definition.destructive===true||!readOnly,openWorld:Boolean(definition.openWorld)||tool==='kanvas_share'||external.has(definition.name)};
+ return {tool,destructive: tool !== 'kanvas_operate' && (definition.destructive === true || !readOnly),openWorld:Boolean(definition.openWorld)||tool==='kanvas_share'||external.has(definition.name)};
 }

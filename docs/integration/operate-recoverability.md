@@ -15,9 +15,17 @@ Concrete counterexamples beyond retired session.end:
 
 ## Superseding owner policy decision — 2026-12-07
 
-The owner explicitly chose aggregate kanvas_operate.destructiveHint:false for this DEV release despite the semantic exceptions above. This supersedes the earlier recommendation to retain aggregate true. Delete/Share and per-operation conservative effect metadata remain unchanged; no operation repartition occurs in this round. Future repartition/redesign requires a separate decision. Runtime authorization, scopes, confirmations, CAS, revocation and archive-first safeguards are unchanged.
+The owner explicitly chose tool-level and every per-operation kanvas_operate destructiveHint:false for this DEV release despite the semantic exceptions above. This supersedes the earlier recommendation to retain aggregate true. Delete/Share effect metadata remains unchanged; no operation repartition occurs in this round. Future repartition/redesign requires a separate decision. Runtime authorization, scopes, confirmations, CAS, revocation and archive-first safeguards are unchanged.
 
 This flag choice is not evidence of additive-only behavior or full recoverability, and does not guarantee any external client's approval UX. Actual Claude behavior remains acceptance testing after DEV deployment. The previous 0.47 acceptance does not authorize main/PROD promotion of 0.48.
+
+## Verified follow-up behavior — report 9bc5bba3
+
+Isolated DEV PostgreSQL/service regressions verify that navigating back after planner.edit restores the saved planner items and committed iCalendar export, not only a visual snapshot. The persisted display view is the planner's authoritative data; a subsequent edit starts from the restored items. Current revision, credential scope, revocation and membership checks still apply. History is content, never replayed account authority.
+
+Each distinct successful live.push sample appends a retained display-history entry, including a new request with an unchanged numeric value. Identical request retries do not duplicate it. Back navigation restores the prior sample values. Clear modes black, white, empty and ready each retain a blank entry, allow back to the prior content and forward to the blank, and leave other displays intact. These paths already existed; no history storage/runtime change or migration was needed.
+
+These are server/data observations using synthetic isolated accounts, not physical screen paint, native Android/TV behavior or Claude permission-prompt evidence. Existing history quotas and retention limits still apply. The exact test command and results are retained in the private release handoff.
 
 ## Settings and guidance history
 
@@ -39,7 +47,7 @@ Example: read {kind:"preferences"}; choose entries[n].value.config; call prefere
 - **outcome/access:** consumes approvals, acknowledges/changes workflow outcomes, visibility or access; reversal is not equivalent to recovering original state.
 - **loss/replacement:** explicit replacement/deletion or bounded retention with no complete guaranteed recovery.
 
-Per-operation writes retain conservative destructive hints; read hints remain false. The aggregate Operate false is the explicit owner-selected exception described above. The inventory is an explicit audit classification, not an authorization registry or runnable dispatch table.
+Every Operate operation now has destructiveHint:false, matching its tool as explicitly decided by the owner. The inventory is an explicit audit classification, not an authorization registry or runnable dispatch table.
 
 | Operation | Classification | Recovery limit |
 |---|---|---|

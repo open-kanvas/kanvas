@@ -8,13 +8,13 @@ Delete includes archive/create/restore/delete, assets, datasets, private templat
 
 Share includes access grants/revocations, session keys, group membership/access, invitations, public session access, browser/app/agent/pairing revocation, decision policy key grants, inbound stream capability creation, public-board posting/editing/public-identity preferences and global suggestion publication. An existing content edit in an already-authorized workspace is not an access grant. Guidance activation within an existing scope does not grant new access; global suggestion publication does.
 
-## Owner-selected aggregate annotation (2026-12-07)
+## Owner-selected tool and operation annotations (2026-12-07)
 
 The owner explicitly selected kanvas_operate.destructiveHint:false for this DEV release, superseding the December 6 conservative aggregate decision. Discover remains read-only/non-destructive/idempotent/closed-world. Operate is non-read-only/non-destructive/non-idempotent/open-world. Delete and Share retain destructiveHint:true and their existing flags. Both MCP protocol registrations use the same discovery metadata. No operations are moved.
 
 This is an owner policy choice, not proof that all Operate mutations satisfy the MCP additive-only definition. Replacement/deletion of avatar/logo bytes, bounded checklist pruning, monitoring cancellation, access decisions and irreversible external effects remain known exceptions, documented in the recovery audit. Repartition/redesign is deferred to a separate owner decision. No blanket additive, reversible, no-loss or prompt-free claim is made.
 
-Per-operation effects are independent of dispatcher placement. Explicit destructive:true declarations are preserved. For non-read-only operations the SDK's conservative destructive:true default is retained: no false/additive claim is inferred from a group, reversibility or an unproven old false annotation. Read-only operations remain false unless an explicit destructive effect is declared. The exhaustive inventory records every operation, all211 placements and their final effects; regressions cover lifecycle, replacement, archive/restore/delete and revocation.
+Owner decision 2026-12-07: every operation routed to kanvas_operate has destructiveHint:false, regardless of readOnly or an explicit destructive declaration. Delete and Share retain their prior per-operation annotations. Discovery get and overview expose the same operation annotations. All routing and runtime authority checks remain unchanged.
 
 Discover includes authenticated private-template catalog/schema documentation, not live session or receiver lookup and not anonymous access to private catalogs. Operate is open-world because it includes external URL opening/monitoring, renderer resource loads, icon/font metadata and push. Navigation/appearance/structured-view controls may reveal or reload remote resources; byte-only imports do not fetch supplied URLs. Ownership constrains authorization, not open-world semantics. Share includes external access effects.
 

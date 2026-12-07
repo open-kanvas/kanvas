@@ -22,6 +22,7 @@ export function mergeConfig(current: SessionConfig, patch: Partial<SessionConfig
 }
 
 export const preferencesUpdateSchema = z.object({
+  requestId: z.string().min(1).max(128).optional().describe('Stable key for identical preference retries; reuse with different input is rejected.'),
   expectedRevision: z.number().int().nonnegative().optional(),
   config: configPatchSchema.optional(),
   overview: overviewPreferencesPatchSchema.optional(),

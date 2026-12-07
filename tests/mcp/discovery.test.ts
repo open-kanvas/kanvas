@@ -102,7 +102,7 @@ describe("discovery coverage 1", () => {
             expect(response).toEqual(discoveryCatalog.query('tool', 'search', input, context));
             expect(response.nextCursor).toEqual(expect.any(String));
             for (const item of response.results as Record<string, unknown>[])
-                expect(Object.keys(item).filter(key => key !== 'example').sort()).toEqual(['description', 'id', 'tool']);
+                expect(Object.keys(item).filter(key => !['example','alternatives'].includes(key)).sort()).toEqual(['description', 'examples', 'fields', 'id', 'requiredInputs', 'tool']);
             const exact = discoveryCatalog.query('tool', 'get', { id: 'kanvas.checklist.show' }, context);
             expect(exact.entry).toHaveProperty('inputSchema');
             expect(exact.entry).toHaveProperty('examples');

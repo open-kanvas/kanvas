@@ -1,0 +1,1 @@
+import {defineConfig} from 'vite';import react from '@vitejs/plugin-react';import {resolve} from 'node:path';export default defineConfig({root:resolve('tests/lifecycle-browser'),cacheDir:resolve('../evidence/integration/cache/lifecycle'),plugins:[react()],server:{host:'127.0.0.1',port:8926,strictPort:true,fs:{allow:[resolve('.')]}}});

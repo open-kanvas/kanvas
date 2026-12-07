@@ -23,7 +23,7 @@ export const publishOperations: readonly Definition[] = [
     },
 {
         name: "kanvas.view.patch", summary: "Apply narrow validated content changes when editing selected fields without regenerating the whole view.",
-        description: 'Patch current content without regeneration or resetting compatible poll/form/QA participation. Supply current expectedRevision and a stable requestId. Operations: set/remove/appendText at /data/... and the documented template-specific actions. Saved checklists use kanvas.checklist.update, never view.patch. The final view is validated; no source-binding, server-counter, identity or permission changes. Read current state after a conflict. Waits briefly for genuine browser acknowledgement and returns per-display delivery outcomes. Applied delivery confirms that revision; inspect later only when unconfirmed. Top-level status is the historical update lifecycle, while delivery reports the current per-display observation.',
+        description: 'Patch current content without regeneration or resetting compatible poll/form/QA participation. Supply current expectedRevision and a stable requestId. Operations: set/remove/appendText at /data/...; replace and add alias set (not RFC 6902 array insertion) and the documented template-specific actions. Saved checklists use kanvas.checklist.update, never view.patch. The final view is validated; no source-binding, server-counter, identity or permission changes. Read current state after a conflict. Waits briefly for genuine browser acknowledgement and returns per-display delivery outcomes. Applied delivery confirms that revision; inspect later only when unconfirmed. Top-level status is the historical update lifecycle, while delivery reports the current per-display observation.',
         schema: viewPatchSchema, idempotent: true,
         domain: "publish",
         requiredScope: "publish",
@@ -43,7 +43,7 @@ export const publishOperations: readonly Definition[] = [
         name: "kanvas.update.status", summary: "Read preparation and per-display delivery outcomes when checking whether a submitted update reached an acknowledging browser.",
         description: 'Read an update by exactly one of updateId or requestId in its session. Top-level lifecycle distinguishes accepted/rendering/prepared/applied/retained/superseded/failed/held; this is separate from delivery outcome. Per-display delivery reports pending/applied/failed/offline/held/unconfirmed/superseded after preparation; applied requires a real viewer acknowledgement. Failure codes/field issues distinguish source, view validation, media and delivery failures. Publication and narrow display-changing operations share requestId/updateId receipts; late acknowledgements update delivery and carry both IDs in the session log. The bounded wait defaults to 2 seconds (KANVAS_PUBLISH_ACK_WAIT_MS, 0–5000); unconfirmed is not failed or applied, and offline targets return immediately.',
         schema: z.strictObject({ sessionId: id, updateId: id.optional(), requestId: requestId.optional() })
-            .refine(value => (value.updateId === undefined) !== (value.requestId === undefined)),
+            .refine(value => (value.updateId === undefined) !== (value.requestId === undefined), {message:'Supply sessionId and exactly one of updateId or requestId from the publish response; not both. Navigation command IDs are not publication receipts.'}),
         jsonSchemaExtras: exactlyOne('updateId', 'requestId'), readOnly: true,
         domain: "publish",
         requiredScope: "read",

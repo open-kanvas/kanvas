@@ -33,6 +33,7 @@ export function resolveToolCall(_profile: McpProfile, name: string, raw: unknown
             return { error };
         throw error;
     }
+    if (input.operationId === 'kanvas.session.end') return {error:new InputError([{path:'operationId',problem:'kanvas.session.end is retired. Use kanvas_delete with operationId kanvas.archive.create and arguments {resource:"session",sessionId}. Archive preserves history and can be restored.'}])};
     const operation = operationTable().get(String(input.operationId));
     if (!operation)
         return { error: Object.assign(new InputError([{ path: 'operationId', problem: 'Unknown operation ID. Choose a suggested operation and inspect its schema; discovery also works through kanvas_operate operationId kanvas.discover.' }]), { discoveryRecovery: { suggestions: operationSuggestions(String(input.operationId)), search: { tool: 'kanvas_operate', arguments: { operationId: 'kanvas.discover', arguments: { catalog: 'operations', action: 'search', query: 'describe the intended action' } } } } }) };

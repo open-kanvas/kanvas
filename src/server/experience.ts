@@ -71,7 +71,15 @@ export class Experience {
             const current = (await this.defaults(p.userId));
             if (raw !== undefined) {
                 const a = preferencesUpdateSchema.parse(raw);
+                const requestKey = a.requestId ? hash(p.userId+':preferences:'+a.requestId) : undefined;
+                const digest = hash(JSON.stringify({expectedRevision:a.expectedRevision,config:a.config,overview:a.overview}));
+                const prior = requestKey ? await this.store.get<{id:string;digest:string;result:ReturnType<Experience['preferenceResult']>}>('preferences-request',requestKey) : undefined;
+                if(prior){
+                    if(prior.digest!==digest)throw new AppError('REQUEST_ID_CONFLICT','This request ID was used for different preferences.',409);
+                    return prior.result;
+                }
                 this.service.assertRevision(a.expectedRevision, current.revision);
+                if(current.revision===0)await this.store.put('preferences',current);
                 if (a.config) {
                     const config = a.config;
                     const keys = ['theme', 'style', 'accent'] as const;
@@ -91,13 +99,20 @@ export class Experience {
                 }
                 current.revision++;
                 (await this.store.put('preferences', current));
+                await this.service.devices.windows.preferencesChanged(p.userId);
                 (await this.service.accounts.audit('account.preferences.changed', { actorId: p.userId, subjectId: p.userId }));
                 for (const session of (await this.service.sessions(p)))
                     this.service.emit({ type: 'config', sessionId: session.id });
+                if(requestKey){
+                    const result = this.preferenceResult(current);
+                    await this.store.put('preferences-request',{id:requestKey,userId:p.userId,digest,result});
+                    return result;
+                }
             }
-            return { ...current, overview: mergeOverview(current.overview), styles: STYLE_PRESETS, note: 'Defaults are copied into new sessions. Personal appearance also applies in group-inherited sessions unless explicitly overridden. Existing standalone sessions are unchanged. Overview preferences apply to account home on refresh, independent of session settings and window zoom.' };
+            return this.preferenceResult(current);
         });
     }
+    private preferenceResult(current: Awaited<ReturnType<Experience['defaults']>>) { return { ...current, overview: mergeOverview(current.overview), styles: STYLE_PRESETS, note: 'Defaults are copied into new sessions. Personal appearance also applies in group-inherited sessions unless explicitly overridden. Existing standalone sessions are unchanged. Overview preferences are pushed to connected account home windows, independent of session settings and window zoom.' }; }
     async scopedSettings(p: AuthPrincipal, raw: unknown) {
         const a = z.object({ sessionId: slot, scope: z.enum(['session', 'account', 'team', 'organization']).default('session'), groupId: slot.optional(), expectedRevision: z.number().int().nonnegative().optional(), config: configPatchSchema }).strict().parse(raw);
         await this.service.access(p, a.sessionId, 'editor');

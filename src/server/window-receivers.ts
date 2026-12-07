@@ -12,9 +12,9 @@ import {AppError,id,now} from './store.js';
 
 const identifier=z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 export const windowPresentSchema=z.object({deviceId:identifier,windowId:identifier,sessionId:identifier,displayId:identifier,expectedVersion:z.number().int().nonnegative().optional(),requestId:identifier}).strict();
-export const windowOverviewSchema=windowPresentSchema.omit({sessionId:true,displayId:true});
+export const windowOverviewSchema=windowPresentSchema.omit({sessionId:true,displayId:true}).extend({deviceId:identifier.optional().describe('Optional: inferred only from this owned window, with current full-account publish authorization.')});
 type OverviewCommand=Omit<DeviceCommand,'sessionId'|'displayId'> & {destination:'overview';overviewUrl:string;sessionId?:never;displayId?:never};
-export const windowViewportSchema=windowOverviewSchema.extend({navigation:z.union([navigationActionSchema.options[1],navigationActionSchema.options[3]])});
+export const windowViewportSchema=windowOverviewSchema.extend({deviceId:identifier,navigation:z.union([navigationActionSchema.options[1],navigationActionSchema.options[3]])});
 type ViewportCommand=Omit<OverviewCommand,'destination'> & {destination:'viewport';viewport:{scale:number;x?:number;y?:number;deltaX?:number;deltaY?:number}};
 type WindowCommand=DeviceCommand|OverviewCommand|ViewportCommand|LinkCommand|RemotePointerCommand;
 export const connectionRedirectSchema = z.object({ connectionId: identifier.describe("Your connection: kanvas_operate with operationId:\"kanvas.topology.read\" and arguments:{\u2026} connections[].id."), sessionId: identifier, displayId: identifier, requestId: identifier }).strict();
@@ -198,7 +198,15 @@ export class WindowReceivers {
     }
     async overview(p: AuthPrincipal, raw: unknown) {
         return this.service.store.atomic(async () => {
-            const a = windowOverviewSchema.parse(raw), w = await this.window(p, a.deviceId, a.windowId, true);
+            const supplied = windowOverviewSchema.parse(raw);
+            // Authorization precedes lookup. A window locator never grants device access.
+            await this.service.fullAccount(p, 'publish');
+            if (p.captureOnly || p.tokenId && (await this.service.store.get<{sessionIds?:string[]}>('token',p.tokenId))?.sessionIds)
+                throw new AppError('FORBIDDEN', 'An account-wide grant is required for registered devices.',403);
+            const row = supplied.deviceId === undefined ? await this.service.store.get<RegisteredWindow>('registered-window',supplied.windowId) : undefined;
+            if (supplied.deviceId === undefined && (!row || row.ownerId !== p.userId))
+                throw new AppError('NOT_FOUND', 'This browser window is unavailable.',404);
+            const a = {deviceId:supplied.deviceId ?? row!.deviceId,windowId:supplied.windowId,expectedVersion:supplied.expectedVersion,requestId:supplied.requestId}, w = await this.window(p, a.deviceId, a.windowId, true);
             const key = hash(`${p.userId}:window:${a.requestId}`), digest = hash(JSON.stringify({ destination: 'overview', ...a })), prior = await this.service.store.get<{
                 digest: string;
                 commandId: string;
@@ -343,6 +351,9 @@ export class WindowReceivers {
             return { recorded: true, windowId: w.id, command: w.command ? { id: w.command.id, status: w.command.status } : undefined };
         });
     }
+    async preferencesChanged(userId:string){
+        for(const w of await this.service.store.list<RegisteredWindow>('registered-window'))if(w.ownerId===userId)this.service.store.afterCommit(()=>this.events.emit(w.id));
+    }
     async stream(p: AuthPrincipal, deviceId: string, windowId: string, send: (value: unknown) => void) {
         const w = (await this.window(p, deviceId, windowId, false, true));
         let done = false;
@@ -357,9 +368,11 @@ export class WindowReceivers {
             if (command?.status !== 'pending' || command.expiresAt <= Date.now())
                 command = undefined;
             if(command&&'destination' in command&&command.destination==='pointer'&&command.action!=='disable')await this.service.remotePointing.authorizeControl(p,command.sessionId,command.displayId,command.receiverId!,{browserId:current.browserId,tabId:current.tabId});
-            if (command && !('destination' in command))
-                (await this.service.display(p, command.sessionId, command.displayId));
-            send({ deviceId, windowId, connected: true, overviewScale: await this.scale(current), command });
+            if (command && !('destination' in command)) {
+                try { await this.service.display(p,command.sessionId,command.displayId); }
+                catch(error){if(!(error instanceof AppError)||!['NOT_FOUND','SESSION_ENDED'].includes(error.code))throw error;delete current.command;current.version++;await this.service.store.put('registered-window',current);command=undefined;}
+            }
+            send({ deviceId, windowId, connected: true, overviewScale: await this.scale(current), preferencesRevision: (await this.service.experience.defaults(p.userId)).revision, command });
         });
         const changed = async () => { try {
             (await push());

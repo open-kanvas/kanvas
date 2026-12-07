@@ -237,6 +237,7 @@ export class Accounts {
             if (organizationId && (await this.group(p, organizationId)).kind !== 'organization' || teamId && (await this.group(p, teamId)).kind !== 'team')
                 throw new AppError('INVALID_GROUP', 'Choose the matching organization or team.');
             return (await this.store.transaction(async () => {
+                if(!current)await this.store.put('session-context',{id:a.sessionId,sessionId:a.sessionId,revision:0,overrides:{},showBranding:true});
                 const c: SessionContext = { id: a.sessionId, sessionId: a.sessionId, organizationId, teamId, overrides: a.overrides, showBranding: a.showBranding, revision: (current?.revision ?? 0) + 1 };
                 (await this.store.put('session-context', c));
                 (await this.audit('session.context.changed', { actorId: p.userId, sessionId: a.sessionId, details: { organizationId: organizationId ?? null, teamId: teamId ?? null, revision: c.revision } }));
@@ -298,7 +299,7 @@ export class Accounts {
     }
     private async readableSessions(p: AuthPrincipal) {
         const set = new Set<string>();
-        for (const session of (await this.store.list<SessionRecord>('session'))) {
+        for (const session of (await this.store.list<SessionRecord>('session', undefined, true))) {
             try {
                 (await this.service.auth.assertCurrent(p, 'read', session.id));
                 if ((await this.effectiveRole(p.userId, session.id)))
@@ -342,8 +343,23 @@ export class Accounts {
                 throw new AppError('INVALID_CURSOR', 'Read history again without the expired or inaccessible cursor.');
             offset = index + 1;
         }
-        const entries = (await asyncMap(all.slice(offset, offset + a.limit), async (e) => ({ ...e, actorName: e.actorId ? (await this.service.auth.user(e.actorId))?.displayName : undefined, subjectName: e.subjectId ? (await this.service.auth.user(e.subjectId))?.displayName : undefined, sessionName: e.sessionId ? (await this.store.get<SessionRecord>('session', e.sessionId))?.name : undefined, groupName: e.groupId ? (await this.store.get<AccountGroup>('group', e.groupId))?.name : undefined })));
+        const entries = (await asyncMap(all.slice(offset, offset + a.limit), async (e) => ({ ...e, actorName: e.actorId ? (await this.service.auth.user(e.actorId))?.displayName : undefined, subjectName: e.subjectId ? (await this.service.auth.user(e.subjectId))?.displayName : undefined, sessionName: e.sessionId ? (await this.store.get<SessionRecord>('session', e.sessionId, true))?.name : undefined, groupName: e.groupId ? (await this.store.get<AccountGroup>('group', e.groupId))?.name : undefined })));
         return { entries, ...(offset + entries.length < all.length ? { nextCursor: entries.at(-1)!.id } : {}), retention: { days: null, maximumServiceEvents: null, mode: 'indefinite', note: 'Recorded activity has no automatic age or event-count pruning in the current implementation; null means no enforced limit.' }, coverage: "Activity is recorded from this feature\u2019s deployment onward. Earlier saved lifecycle logs remain available through kanvas_operate with operationId:\"kanvas.session.log\" and arguments:{\u2026}; no historical events are fabricated." };
+    }
+    /** Service-only engagement, not traffic/presence. No historical rows are rewritten. */
+    private async engagement(since?:string,until?:string) {
+        const bounds:string[]=[],values:unknown[]=[];
+        if(since){values.push(since);bounds.push('e.occurred_at >= $'+values.length+'::timestamptz');}
+        if(until){values.push(until);bounds.push('e.occurred_at <= $'+values.length+'::timestamptz');}
+        const rows=(await this.store.query<{date:string;active_accounts:string;events:string}>(`SELECT to_char(e.occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS date,count(DISTINCT e.user_id)::text AS active_accounts,count(*)::text AS events
+            FROM events e JOIN users u ON u.id=e.user_id
+            WHERE NOT u.is_internal AND e.event_type IN ('tool.call','browser.operation')
+            AND (e.status='completed' OR e.status ~ '^2[0-9][0-9]$')
+            AND COALESCE(e.properties->>'activityKind','interaction') <> 'heartbeat'
+            AND (e.properties->>'activityKind'='interaction' OR e.operation IS NULL OR e.operation NOT IN ('kanvas.display.update','display.update','POST /api/auth/activity','GET /api/auth/me'))
+            ${bounds.length?'AND '+bounds.join(' AND '):''}
+            GROUP BY 1 ORDER BY 1`,values)).rows;
+        return {daily:rows.map(r=>({date:r.date,activeAccounts:Number(r.active_accounts),events:Number(r.events)})),note:'Successful tool calls and browser operations, excluding presence/viewport heartbeats and accounts explicitly marked internal. Not proof of human attention. Historical display.update has no field evidence and is conservatively excluded; raw history and traffic are unchanged. last_seen_at is not an active-day metric.'};
     }
     async analytics(p: AuthPrincipal, raw: unknown) {
         const a = analyticsQuerySchema.parse(raw);
@@ -366,7 +382,7 @@ export class Accounts {
             daily.set(e.at.slice(0, 10), (daily.get(e.at.slice(0, 10)) ?? 0) + 1);
             types.set(e.type, (types.get(e.type) ?? 0) + 1);
         }
-        return { scope: a.scope, byDateAndType: [...dateTypes.values()].sort((a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type)), total: entries.length, sessions: new Set(entries.flatMap(e => e.sessionId ? [e.sessionId] : [])).size, actors: new Set(entries.flatMap(e => e.actorId ? [e.actorId] : [])).size, daily: [...daily].sort().map(([date, events]) => ({ date, events })), byType: [...types].sort().map(([type, events]) => ({ type, events })), chart: daily.size ? { version: 1, template: 'chart', data: { kind: 'bar', series: [{ name: 'Activity', points: [...daily.keys()].sort().map(day => ({ x: day, y: daily.get(day)! })) }] } } : null, ...(a.scope === 'service' ? { traffic: (await this.traffic(a.since, a.until)), service: { accounts: Number((await this.store.db.prepare('SELECT count(*) AS n FROM users').get())!.n), organizations: (await this.store.list<AccountGroup>('group')).filter(g => g.kind === 'organization').length, teams: (await this.store.list<AccountGroup>('group')).filter(g => g.kind === 'team').length, sessions: (await this.store.list('session')).length, displays: (await this.store.list('display')).length, liveWindows: (await asyncReduce((await this.store.list<SessionRecord>('session')), async (sum, s) => sum + (await this.service.experience.receiving.viewers(s.id)).length, 0)) } } : {}), note: 'Counts reflect recorded activity, not unique physical humans or billable usage. IP addresses, credentials, source content and message bodies are not recorded.' };
+        return { scope: a.scope, byDateAndType: [...dateTypes.values()].sort((a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type)), total: entries.length, sessions: new Set(entries.flatMap(e => e.sessionId ? [e.sessionId] : [])).size, actors: new Set(entries.flatMap(e => e.actorId ? [e.actorId] : [])).size, daily: [...daily].sort().map(([date, events]) => ({ date, events })), byType: [...types].sort().map(([type, events]) => ({ type, events })), chart: daily.size ? { version: 1, template: 'chart', data: { kind: 'bar', series: [{ name: 'Activity', points: [...daily.keys()].sort().map(day => ({ x: day, y: daily.get(day)! })) }] } } : null, ...(a.scope === 'service' ? { traffic: (await this.traffic(a.since, a.until)), engagement: (await this.engagement(a.since,a.until)), service: { accounts: Number((await this.store.db.prepare('SELECT count(*) AS n FROM users').get())!.n), organizations: (await this.store.list<AccountGroup>('group')).filter(g => g.kind === 'organization').length, teams: (await this.store.list<AccountGroup>('group')).filter(g => g.kind === 'team').length, sessions: (await this.store.list('session')).length, displays: (await this.store.list('display')).length, liveWindows: (await asyncReduce((await this.store.list<SessionRecord>('session')), async (sum, s) => sum + (await this.service.experience.receiving.viewers(s.id)).length, 0)) } } : {}), note: 'Counts reflect recorded activity, not unique physical humans or billable usage. IP addresses, credentials, source content and message bodies are not recorded.' };
     }
     async image(p: AuthPrincipal, imageId: string, sessionId?: string, displayId?: string) {
         const image = required((await this.store.get<{

@@ -1,3 +1,4 @@
+import {readRecoveryHistory} from './recovery-history.js';
 import {DecisionChannel} from './decisions.js';
 import {readPicture,updatePicture} from './picture-in-picture.js';
 import {SessionAgentKeys, assertSessionAgentOperation, agentView} from './session-agent-keys.js';
@@ -286,17 +287,20 @@ export class KanvasService implements McpService {
             account: async (p, write) => (await this.accounts.account(p, write)),
             serviceAdmin: async (p) => (await this.accounts.isServiceAdmin(p)),
             session: async (principal, sessionId, role, write, reviewExisting = false) => {
+                if (principal.captureOnly || principal.nativeViewOnly || principal.receiverDeviceId || principal.scopedSessionId || principal.sessionAgentKeyId) throw new AppError('FORBIDDEN', 'Display-only credentials cannot review reports.', 403);
                 let session: SessionRecord;
                 try {
                     session = (await this.access(principal, sessionId, role));
                 }
                 catch (error) {
-                    // access() validates current credentials and the required session role
-                    // before checking endedAt. Retained reports remain reviewable without
-                    // reopening the session or allowing new content/report submissions.
-                    if (!reviewExisting || !(error instanceof AppError) || error.code !== 'SESSION_ENDED')
-                        throw error;
-                    session = required((await this.store.get<SessionRecord>('session', sessionId)));
+                    // Archived rows are excluded by ordinary access(). Recheck current
+                    // credentials and role explicitly for retained report review only;
+                    // never reopen content or accept new report submissions.
+                    if (!reviewExisting || !(error instanceof AppError) || !['SESSION_ENDED','NOT_FOUND'].includes(error.code)) throw error;
+                    await this.auth.assertCurrent(principal, write ? 'publish' : 'read', sessionId);
+                    session = required(await this.store.get<SessionRecord>('session', sessionId, true));
+                    const currentRole = await this.accounts.effectiveRole(principal.userId, sessionId);
+                    if (!currentRole || roles[currentRole] < roles[role] || (!session.archivedAt && !session.endedAt)) throw error;
                 }
                 if (principal.scopedSessionId)
                     throw new AppError('FORBIDDEN', 'Paired screens have display-only access.', 403);
@@ -312,6 +316,7 @@ export class KanvasService implements McpService {
     }
     async initialize(): Promise<void> {
         const store = this.store;
+        await this.archive.migrateEnded();
         const recovery: Work[] = [];
         // Setup reserves its complete validated input before committing. Only work
         // which never started can resume; interrupted work is not replayed.
@@ -712,7 +717,7 @@ export class KanvasService implements McpService {
                     windows: (await asyncMap(windows.slice(0, 40), async (w) => ({ id: w.id, ...(w.name ? { name: w.name.slice(0, 120) } : {}), connected: Boolean(w.connected), ...(w.lastSeenAt ? { lastSeenAt: w.lastSeenAt } : {}), ...(await place(w.current)) }))) };
             })) };
         const parsed = devicesViewDataSchema.safeParse(data);
-        return parsed.success ? { tool: "kanvas.publish", note: 'Choose the target session and display. The view lists only this account’s own devices and windows.', view: { version: 1, template: 'devices', title: 'Devices and windows', showTitle: true, data: parsed.data } } : undefined;
+        return parsed.success ? { tool: "kanvas_operate", note: 'Choose the target session and display. The view lists only this account’s own devices and windows.', arguments: {operationId: 'kanvas.publish', arguments: {view: { version: 1, template: 'devices', title: 'Devices and windows', showTitle: true, data: parsed.data }}} } : undefined;
     }
     /** One canonical size per display: the largest connected screen that is in
      * the foreground (any connected screen when none is). It changes only when
@@ -769,6 +774,7 @@ export class KanvasService implements McpService {
     }): Promise<Awaited<DisplayRecord>> {
         return this.store.atomic(async () => {
             const display = (await this.display(principal, sessionId, displayId, input.held === undefined ? 'viewer' : 'editor'));
+            const telemetry=eventContext.getStore();if(telemetry)telemetry.activityKind=input.held===undefined?'heartbeat':'interaction';
             if (input.held !== undefined) {
                 this.assertRevision(input.expectedRevision, display.revision);
                 if (display.held !== input.held) {
@@ -1441,10 +1447,10 @@ export class KanvasService implements McpService {
                 this.cancelWork.delete(cancel);
         }
     }
-    async clear(principal: AuthPrincipal, sessionId: string, displayIds: string[], requestId: string): Promise<Awaited<UpdateRecord>> {
+    async clear(principal: AuthPrincipal, sessionId: string, displayIds: string[], requestId: string, mode: import("../shared/types.js").BlankMode = "ready"): Promise<Awaited<UpdateRecord>> {
         return this.store.atomic(async () => {
             (await this.access(principal, sessionId, 'editor'));
-            const payload = { sessionId, displayIds, requestId };
+            const payload = { sessionId, displayIds, requestId, ...(mode==="ready"?{}:{mode}) };
             const retry = (await this.retry<UpdateRecord>(principal, sessionId, requestId, 'clear', payload));
             if (retry)
                 return retry;
@@ -1454,6 +1460,7 @@ export class KanvasService implements McpService {
                 for (const display of displays) {
                     (await this.history.ensure(display));
                     display.view = null;
+                    display.blankMode = mode;
                     display.revision++;
                     display.navigationRoot = display.revision;
                     display.zoomRoot = display.revision;
@@ -1561,6 +1568,7 @@ export class KanvasService implements McpService {
                 for (const { display, cursor, view, entry } of targets) {
                     (await this.history.ensure(display));
                     display.view = view ? await this.checklists.restoreSnapshot(display.sessionId, view) : null;
+                    display.blankMode = view ? undefined : entry.blankMode;
                     display.revision++;
                     display.generation++;
                     display.navigationRoot = display.revision;
@@ -1956,21 +1964,6 @@ export class KanvasService implements McpService {
         const view: ViewSpec = { version: 1, template: 'presentation', title: deck.name, data: { slides: deck.slides, index, ...(deck.instructions || deck.cardInstructions ? { cueMode: true } : {}), ...(deck.mirrored ? { mirrored: deck.mirrored } : {}) } };
         return (await this.submit(principal, { sessionId, displayIds, requestId, intent: `Cue saved deck ${deckId}, slide ${index}`, view }, 'cue', true, deckId));
     }
-    async end(principal: AuthPrincipal, sessionId: string): Promise<Awaited<{
-        ended: true;
-    }>> {
-        return this.store.atomic(async () => {
-            (await this.access(principal, sessionId, 'owner'));
-            const session = required((await this.store.get<SessionRecord>('session', sessionId)));
-            session.endedAt = now();
-            session.updatedAt = now();
-            (await this.store.put('session', session));
-            (await this.accounts.audit('session.ended', { actorId: principal.userId, sessionId }));
-            await this.monitoring.cancelSession(sessionId);
-            this.emit({ type: 'ended', sessionId });
-            return { ended: true };
-        });
-    }
     async readResource(uri: string, principal: AuthPrincipal): Promise<unknown> {
         if(principal.sessionAgentKeyId) {
             if(uri !== 'kanvas://sessions/'+principal.sessionAgentSessionId+'/state') throw new AppError('FORBIDDEN','Resource outside agent key scope.',403);
@@ -2013,6 +2006,7 @@ export class KanvasService implements McpService {
         return error;
     }
     async execute(name: string, raw: unknown, principal: AuthPrincipal): Promise<unknown> {
+        if(name==='kanvas.session.end'){await this.auth.assertCurrent(principal,'publish');throw new AppError('SESSION_END_RETIRED','Session ending is retired. Use kanvas.archive.create with resource session to preserve and restore history.',410);}
         if (principal.sessionAgentKeyId) {
             const result = name.startsWith('kanvas.decision.') ? await this.decisions.execute(name,principal,raw) : await this.sessionAgentKeys.execute(name, raw, principal);
             const sessionId=principal.sessionAgentSessionId!;
@@ -2129,6 +2123,7 @@ export class KanvasService implements McpService {
             case "kanvas.guidance.library.activate": return this.guidance.library(principal, a, 'activate');
             case "kanvas.help.visual": return visualHelp(a);
             case "kanvas.help.show": return showHelp(this, principal, a);
+            case "kanvas.history.read": return readRecoveryHistory(this, principal, a);
             case "kanvas.guidance.read": return this.guidance.read(principal, a);
             case "kanvas.guidance.set": return this.guidance.mutate(principal, a, 'set');
             case "kanvas.guidance.draft.edit": return this.guidance.mutate(principal, a, 'draft_edit');
@@ -2263,7 +2258,12 @@ export class KanvasService implements McpService {
             case "kanvas.session.rename": return (await this.renameSession(principal, a.sessionId, a.expectedRevision, a.name));
             case "kanvas.display.rename": return (await this.renameDisplay(principal, a.sessionId, a.displayId, a.expectedRevision, a.name));
             case "kanvas.selection.set": return (await this.setSelection(principal, a));
-            case "kanvas.sessions.list": return (await this.sessions(principal));
+            case "kanvas.sessions.list": return await asyncMap(await this.sessions(principal), async session => {
+                const displays=(await this.store.list<DisplayRecord>('display',session.id)).filter(d=>!principal.scopedDisplayId||d.id===principal.scopedDisplayId);
+                const viewers=(await this.experience.receiving.viewers(session.id)).filter(v=>!principal.scopedDisplayId||v.displayId===principal.scopedDisplayId);
+                const viewCount=(await asyncMap(displays,async d=>(await this.history.frames(d,true)).filter(e=>e.view&&(!principal.scopedDisplayId||e.current)).length)).reduce((a,b)=>a+b,0);
+                return {...session,displayCount:displays.length,viewCount,connectedDeviceCount:new Set(viewers.map(v=>v.deviceId??v.id)).size};
+            });
             case "kanvas.session.create": {
                 const result = await this.createReadySession(principal, a.name, a.initialDisplay);
                 if (a.clientDetails)
@@ -2275,7 +2275,6 @@ export class KanvasService implements McpService {
                 sessionId: string;
                 includeUpdates?: 'recent' | 'all';
             }));
-            case "kanvas.session.end": return (await this.end(principal, a.sessionId));
             case "kanvas.display.register": return (await this.createDisplay(principal, a.sessionId, a as unknown as Parameters<KanvasService['createDisplay']>[2]));
             case "kanvas.display.update": return (await this.updateDisplay(principal, a.sessionId, a.displayId, a));
             case "kanvas.displays.identify": return (await this.identifyDisplays(principal, a.sessionId, a.displayIds, a.durationMs));
@@ -2360,7 +2359,7 @@ export class KanvasService implements McpService {
                 return (a.view as ViewSpec | undefined)?.template === 'settings' || a.templateHint === 'settings' ? { ...result, settingsGuidance: { tool: "kanvas.settings.update", sessionId: a.sessionId ?? ('sessionId' in result ? result.sessionId : undefined), readRevision: "Read kanvas_operate with operationId:\"kanvas.session.state\" and arguments:{\u2026} for configRevision; pass it as expectedRevision.", nextAction: "Apply user-requested changes now via settings.update with config:{style,theme,accent,textSize,readingFontSize,readingWpm,readingZoom}. This is live configuration, not static display content. Account defaults use profile kanvas_operate with operationId:\"kanvas.preferences.update\" and arguments:{\u2026} and its current revision; never change scope implicitly." } } : result;
             }
             case "kanvas.presentation.navigate": return (await this.navigatePresentation(principal, a as unknown as PresentationNavigation));
-            case "kanvas.displays.clear": return (await this.clear(principal, a.sessionId, a.displayIds, a.requestId));
+            case "kanvas.displays.clear": return (await this.clear(principal, a.sessionId, a.displayIds, a.requestId, a.mode));
             case "kanvas.update.status": {
                 (await this.access(principal, a.sessionId));
                 const update = required(a.updateId ? (await this.store.get<UpdateRecord>('update', a.updateId)) : (await this.retryStatus(principal, a.sessionId, a.requestId)));

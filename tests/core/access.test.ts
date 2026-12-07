@@ -41,7 +41,7 @@ describe('real HTTP browser authentication and session authority', () => {
   it('rejects missing, wrong, cross-account and cross-origin CSRF proofs without mutation', async () => {
     const owner = await h.account(), other = await h.account();
     const before = success(await owner.request<SessionRecord[]>('GET', '/api/sessions'));
-    expect(before).toHaveLength(1); // The real Home target already exists.
+    expect(before).toHaveLength(0); // Account home is independent of session creation.
     for (const options of [
       { csrf: null }, { csrf: 'invalid-test-proof' }, { csrf: other.csrf },
       { csrf: owner.csrf, origin: 'https://untrusted.example' },
@@ -96,13 +96,12 @@ describe('real HTTP browser authentication and session authority', () => {
       ['PATCH', `/api/sessions/${session.id}/config`, { expectedRevision: session.configRevision, config: { theme: 'light' } }],
       ['POST', `/api/sessions/${session.id}/members`, { username: participant.user!.username, role: 'editor' }],
       ['POST', `/api/sessions/${session.id}/datasets`, { name: 'not allowed', rows: [{ value: 1 }] }],
-      ['POST', `/api/sessions/${session.id}/end`, {}],
     ] as const) denied(await participant.request(method, path, body));
 
     success(await owner.request('POST', `/api/sessions/${session.id}/members`, { username: participant.user!.username, role: 'editor' }));
     const edited = await participant.submit(session.id, [display.id], fact('Editor publication'));
     expect(edited.detail.displays[0].view?.data.text).toBe('Editor publication');
-    denied(await participant.request('POST', `/api/sessions/${session.id}/end`, {}));
+    denied(await participant.request('POST', `/api/sessions/${session.id}/end`, {}),[410]);
     success(await owner.request('DELETE', `/api/sessions/${session.id}/members/${participant.user!.id}`));
     denied(await participant.request('GET', `/api/sessions/${session.id}`));
     denied(await participant.request('GET', `/api/sessions/${session.id}/events`));
@@ -130,7 +129,7 @@ describe('real HTTP browser authentication and session authority', () => {
     const owner = await h.account(), session = await owner.session(), display = await owner.display(session.id);
     const asset = success(await owner.request<AssetRecord>('POST', `/api/sessions/${session.id}/assets`, { name: 'pixel.png', mimeType: 'image/png', base64: PNG }));
     await owner.submit(session.id, [display.id], fact('Before end'));
-    success(await owner.request('POST', `/api/sessions/${session.id}/end`, {}));
+    await h.runtime.service.archive.create({userId:owner.user!.id},{resource:'session',sessionId:session.id});
     denied(await owner.request('POST', `/api/sessions/${session.id}/submit`, { requestId: 'after-end', displayIds: [display.id], view: fact('After end') }), [403, 404, 409, 410]);
     denied(await owner.request('GET', `/api/sessions/${session.id}/events`), [403, 404, 409, 410]);
     const response = await owner.raw(asset.url);

@@ -36,12 +36,12 @@ it.each(['modern','legacy'])('%s rejects all wrong group envelopes and foreign a
  const listed=(await c.listTools()).tools;expect(listed.map((x:any)=>x.name)).toEqual(tools);
  expect(listed.map((x:any)=>x.annotations)).toEqual([
   {readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
-  {readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:true},
+  {readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:true},
   {readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false},
   {readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:true},
  ]);
  const before=await h.runtime.store.get('session',s.id,true);
- let refusals=0;for(const op of operationTable().values())for(const wrong of tools.filter(t=>t!==op.tool)){const r=await call(c,wrong,op.id,{});refusals++;expect(r.isError,op.id+' via '+wrong).toBe(true);if(wrong!=='kanvas_discover')expect(JSON.stringify(r),op.id+' via '+wrong).toContain(op.tool);}expect(refusals).toBe(633);expect(quotaResponses).toBe(1);
+ let refusals=0;for(const op of operationTable().values())for(const wrong of tools.filter(t=>t!==op.tool)){const r=await call(c,wrong,op.id,{});refusals++;expect(r.isError,op.id+' via '+wrong).toBe(true);if(wrong!=='kanvas_discover')expect(JSON.stringify(r),op.id+' via '+wrong).toContain(op.tool);}expect(refusals).toBe(operationTable().size * 3);expect(quotaResponses).toBe(1);
  for(const [tool,op,args] of [
  ['kanvas_operate','kanvas.session.state',{sessionId:s.id}],['kanvas_operate','kanvas.session.end',{sessionId:s.id}],
  ['kanvas_delete','kanvas.archive.create',{sessionId:s.id,resource:'display',targetId:d.id}],

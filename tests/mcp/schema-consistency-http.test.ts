@@ -1,0 +1,21 @@
+import {afterEach,it,expect} from 'vitest';
+import {harness} from './harness';
+let h:Awaited<ReturnType<typeof harness>>;afterEach(async()=>{await h?.close();});
+it.each(['modern','legacy'] as const)('%s accepts target and action aliases over the real MCP transport',async era=>{
+ h=await harness();const token=h.service.issue('owner'),{client}=await h[era](token);
+ const call=async(operationId:string,args:any)=>client.callTool({name:'kanvas_operate',arguments:{operationId,arguments:args}});
+ const display=await call('kanvas.display.register',{sessionId:'alpha',name:'screen',width:800,height:600});
+ const id=(display.structuredContent as any).data.id;
+ const result=await call('kanvas.publish',{sessionId:'alpha',displayId:id,requestId:'alias-wire',view:{version:1,template:'fact',data:{text:'source'}}});
+ expect(result.isError).not.toBe(true);expect(h.service.calls.at(-1)?.args.displayIds).toEqual([id]);
+ const conflict=await call('kanvas.publish',{sessionId:'alpha',displayId:id,displayIds:['other'],view:{version:1,template:'fact',data:{text:'source'}}});
+ expect(conflict.isError).toBe(true);
+ const foreign=await call('kanvas.display.history',{sessionId:'beta',displayIds:[id]});expect(foreign.isError).toBe(true);
+ expect(JSON.stringify(foreign)).not.toContain(h.service.privateErrorMarker);
+ const nav=await call('kanvas.navigation.control',{sessionId:'alpha',displayIds:[id],navigation:{action:'scroll',direction:'bottom'}});
+ expect(nav.isError).not.toBe(true);expect(h.service.calls.at(-1)?.args.navigation).toEqual({action:'scroll',y:1});
+ const checklist=await call('kanvas.checklist.update',{sessionId:'alpha',checklistId:'list',items:[{id:'t7',note:'source'}],highlight:'t7'});
+ expect(checklist.isError).not.toBe(true);expect(h.service.calls.at(-1)?.args.items).toEqual([{item:'t7',detail:'source'}]);
+ const search=await client.callTool({name:'kanvas_discover',arguments:{catalog:'operations',action:'search',query:'kanvas.window.overview',limit:1}});
+ expect((search.structuredContent as any).data.results[0]).toMatchObject({requiredInputs:expect.arrayContaining(['windowId']),fields:expect.arrayContaining(['deviceId','windowId'])});
+});

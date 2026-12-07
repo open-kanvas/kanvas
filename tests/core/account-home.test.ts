@@ -58,7 +58,7 @@ describe("account home coverage 1", () => {
             const planning = await owner.session('Planning'), wall = await owner.display(planning.id, 'Wall');
             await owner.submit(planning.id, [wall.id], { ...fact('Hello'), title: 'Morning briefing' });
             const old = await owner.session('Old session');
-            await call("kanvas.session.end", { sessionId: old.id });
+            await call("kanvas.archive.create", {resource:'session',sessionId:old.id});
             const device = await h.runtime.service.devices.register(p, { installationId: 'inventory' }, 'Chrome/140');
             const tab = await h.runtime.service.devices.windows.register(p, device.id, 'inventory-tab');
             const inventory = await call("kanvas.account.inventory", {});
@@ -67,7 +67,7 @@ describe("account home coverage 1", () => {
             }) => session.name);
             expect(names).toContain('Planning');
             expect(names).not.toContain('Old session');
-            expect(inventory.endedHidden).toBeGreaterThanOrEqual(1);
+            expect((await h.runtime.service.archive.list(p,{})).items).toContainEqual(expect.objectContaining({resource:'session',sessionId:old.id}));
             expect(inventory.sessions.find((session: {
                 id: string;
             }) => session.id === planning.id)).toMatchObject({ role: 'owner', displays: [{ id: wall.id, name: 'Wall', online: false, shows: 'Morning briefing' }] });
@@ -77,7 +77,7 @@ describe("account home coverage 1", () => {
             expect(inventory.notAvailable.length).toBeGreaterThan(0);
             expect((await call("kanvas.account.inventory", { includeEnded: true })).sessions.map((session: {
                 name: string;
-            }) => session.name)).toContain('Old session');
+            }) => session.name)).not.toContain('Old session');
         });
         it('redirects the owner’s own live browser window to a display in another session, idempotently', async () => {
             const first = await owner.session('First'), here = await owner.display(first.id, 'Here');

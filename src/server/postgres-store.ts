@@ -1,10 +1,11 @@
+import {RECOVERY_KINDS} from './recovery-kinds.js';
 import {isDeepStrictEqual} from 'node:util';
 import {rawEvent,eventProperties,trackedKinds,documentCorrelationId} from './raw-events.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import pg, { type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
 import { databaseOptions, type DatabaseOptions } from './database-config.js';
-import { migrateDatabase } from './database-migrations.js';
+import { migrateDatabase, verifyExistingDatabase } from './database-migrations.js';
 import { normalizeLegacyRecord } from './legacy-data.js';
 
 export const id = () => randomUUID();
@@ -51,7 +52,7 @@ export class Store {
     }),
     exec: async (sql: string): Promise<void> => { await this.query(sql); },
   };
-  constructor(options: DatabaseOptions = databaseOptions(), private readonly onOwnershipLost?: () => void) {
+  constructor(options: DatabaseOptions = databaseOptions(), private readonly onOwnershipLost?: () => void, private readonly existingOnly = false) {
     this.schema = options.schema ?? 'public';
     if (!/^[a-z][a-z0-9_]{0,62}$/.test(this.schema)) throw new Error('Invalid PostgreSQL schema name.');
     const { schema: _schema, ...connection } = options;
@@ -66,7 +67,7 @@ export class Store {
   }
   private async initialize(): Promise<void> {
     const client = await this.pool.connect();
-    try { await migrateDatabase(client, this.schema); } finally { client.release(); }
+    try { if(this.existingOnly)await verifyExistingDatabase(client,this.schema);else await migrateDatabase(client, this.schema); } finally { client.release(); }
   }
   private context(): Transaction | undefined { const current = this.transactions.getStore(); return current?.active ? current : undefined; }
   private assertOwnership(): void {
@@ -99,8 +100,25 @@ export class Store {
     const rows = (await this.query<{value:string}>(sessionId === undefined ? 'SELECT value FROM documents WHERE kind=$1 ORDER BY rowid' : 'SELECT value FROM documents WHERE kind=$1 AND session_id=$2 ORDER BY rowid', sessionId === undefined ? [kind] : [kind,sessionId])).rows;
     return rows.map(row => normalizeLegacyRecord(kind, JSON.parse(row.value))).filter(value=>includeArchived || !value.archivedAt) as T[];
   }
+  /** Exact stored JSON for internal migrations/history only; not an authorization boundary. */
+  async rawGet<T>(kind: string, key: string): Promise<T | undefined> {
+    const row = (await this.query<{value:string}>('SELECT value FROM documents WHERE kind=$1 AND id=$2',[kind,key])).rows[0];
+    return row ? JSON.parse(row.value) as T : undefined;
+  }
   async put<T extends {id: string; sessionId?: string}>(kind: string, value: T): Promise<void> {
     return this.atomic(async()=>{
+    // Retain exact prior values inside the same transaction as replacement.
+    // Session history stores configuration only, never credentials or unrelated content.
+    const historyKind=kind==='session'?'session-config':kind;
+    if((RECOVERY_KINDS as readonly string[]).includes(historyKind)){
+      const old=await this.rawGet<Record<string,unknown>>(kind,value.id);
+      const project=(v:Record<string,unknown>)=>kind==='session'?{id:v.id,config:v.config,configRevision:v.configRevision}:v;
+      if(old&&!isDeepStrictEqual(project(old),project(value as Record<string,unknown>))){
+        const historyOrder=(await this.query<{n:string}>("SELECT nextval(pg_get_serial_sequence('documents','rowid'))::text AS n")).rows[0].n;
+        const record={id:historyOrder.padStart(20,'0'),targetKind:historyKind,targetId:value.id,value:project(old),recordedAt:now()};
+        await this.query('INSERT INTO documents(kind,id,session_id,value) VALUES($1,$2,$3,$4)', ['recovery-history',record.id,kind==='session'||kind==='session-context'?value.id:kind==='agent-guidance'&&value.id.startsWith('session:')?value.id.slice(8):value.sessionId??'',JSON.stringify(record)]);
+      }
+    }
     const renewalFields=kind==='registered-device'?['lastSeenAt']:kind==='browser'?['lastActiveAt','renewedAt','idleExpiresAt','expiresAt']:undefined;
     const previous=renewalFields?await this.get<Record<string,unknown>>(kind,value.id,true):undefined;
     const durableState=(v:Record<string,unknown>)=>Object.fromEntries(Object.entries(v).filter(([key])=>!renewalFields?.includes(key)));

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { KanvasService } from './domain.js';
 import { type AuthPrincipal } from './auth.js';
-import { AppError, id, now, required } from './store.js';
+import { AppError, id, now, required, type Store } from './store.js';
 import type { SessionRecord } from '../shared/types.js';
 const identifier=z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 export const archiveListSchema=z.object({sessionId:identifier.optional()}).strict();
@@ -14,6 +14,8 @@ interface Target {id:string;sessionId?:string;name?:string;view?:unknown;revisio
 /** Archive is reversible and retained indefinitely. Only explicit owner approval can purge. */
 export class Archive {
  constructor(readonly service:KanvasService){}
+ /** Startup-only compatibility migration. No content, report or audit row is removed. */
+ async migrateEnded(){return migrateEndedSessions(this.service.store,this.service.monitoring,this.service.accounts);}
  private kind(resource:string){return resource==='view'?'display-history':resource;}
  private async owner(p:AuthPrincipal,sessionId:string){
    await this.service.fullAccount(p,'publish');await this.service.auth.assertCurrent(p,'publish',sessionId);
@@ -50,11 +52,13 @@ export class Archive {
    if(a.action==='delete'){
      // Validate the entire batch under the same serialized transaction used by restore.
      if(targets.some(item=>!item.archivedAt))throw new AppError('ARCHIVE_FIRST','Archive every selected item first. Permanent delete never archives implicitly.',409);
+     if(a.resource==='session')await this.service.monitoring.cancelSession(a.sessionId);
      for(const item of targets)await this.remove(p,a.resource,a.sessionId,item);
      await this.service.accounts.audit('archive.permanently-deleted',{actorId:p.userId,sessionId:a.sessionId,details:{resource:a.resource,targetId:targetIds.join(',')}});
      this.service.emit({type:a.resource==='session'?'ended':'display',sessionId:a.sessionId,...(a.resource==='display'?{displayId:targetId}:{})});
      return {deleted:true,resource:a.resource,...selection,recoverable:false};
    }
+   if(a.resource==='session'&&a.action==='archive')await this.service.monitoring.cancelSession(a.sessionId);
    for(const target of targets){
    if(a.action==='archive'){
      if(!target.archivedAt){
@@ -83,7 +87,7 @@ export class Archive {
      // The caller already proved ownership, including archived parent resources.
      // Normal clear() excludes archived parents; clear the retained display atomically here.
      const historical=display;
-     historical.view=null;historical.revision++;historical.generation++;historical.interactionEpoch=id();delete historical.targetAgentId;
+     historical.view=null;delete historical.blankMode;historical.revision++;historical.generation++;historical.interactionEpoch=id();delete historical.targetAgentId;
      historical.updatedAt=now();historical.delivery={revision:historical.revision,status:'pending',updatedAt:now()};
      await store.put('display',historical);await this.service.history.record(historical,'archive');
      this.service.emit({type:'display',sessionId,displayId:historical.id,revision:historical.revision});
@@ -103,4 +107,19 @@ export class Archive {
      }
    }else{await store.delete('display-history',target.id);}
  }
+}
+
+/** Exact-field migration shared by startup and the guarded timer-free prestart runner. */
+export async function migrateEndedSessions(store:Store,monitoring:Pick<KanvasService['monitoring'],'cancelSession'>,accounts:Pick<KanvasService['accounts'],'audit'>){
+ return store.atomic(async()=>store.transaction(async()=>{
+  let migrated=0;
+  // Do not use normal compatibility reads: they intentionally hide retired config fields.
+  const rows=await store.query<{value:string}>('SELECT value FROM documents WHERE kind=$1 ORDER BY rowid',['session']);
+  for(const row of rows.rows){const session=JSON.parse(row.value) as SessionRecord;if(!session.endedAt)continue;
+   session.legacyEndedAt??=session.endedAt;session.archivedAt??=session.endedAt;delete session.endedAt;
+   await store.put('session',session);await monitoring.cancelSession(session.id);
+   await accounts.audit('session.ended-migrated-to-archive',{sessionId:session.id,details:{legacyEndedAt:session.legacyEndedAt}});migrated++;
+  }
+  return {migrated};
+ }));
 }

@@ -176,12 +176,12 @@ describe('navigation, saved pins and task-focused Help', () => {
         expect((await h.runtime.store.list('demo'))).toEqual([]);
         const index = await (await owner.raw('/docs/index.json')).json();
         expect(index.topics).toHaveLength(HELP_TOPICS.length);
-        expect(index.tools).toHaveLength(2);
+        expect(index.tools.map((x:{name:string})=>x.name)).toEqual(['kanvas_discover','kanvas_operate','kanvas_delete','kanvas_share']);
         expect(index.templates.map((x: {
             template: string;
         }) => x.template)).toEqual([...TEMPLATE_IDS]);
         expect(JSON.stringify(index)).not.toMatch(/coordination|sqlite|reportId|token/i);
-        for (const route of ['/docs/', '/docs/navigation', '/docs/navigation.md', '/docs/reading.md', '/docs/task-updates.md', '/docs/invitations.md', '/docs/reference.md', '/docs/account-start.md', '/docs/install-and-cast.md', '/docs/work-views.md', '/docs/selection.md', '/docs/images.md', '/docs/shared-pointing.md', '/docs/feedback.md', '/docs/templates/iframe.json', '/docs/operations/kanvas_operate.json']) {
+        for (const route of ['/docs/', '/docs/navigation', '/docs/navigation.md', '/docs/operation-call-shapes', '/docs/operation-call-shapes.md', '/docs/reading.md', '/docs/task-updates.md', '/docs/invitations.md', '/docs/reference.md', '/docs/account-start.md', '/docs/install-and-cast.md', '/docs/work-views.md', '/docs/selection.md', '/docs/images.md', '/docs/shared-pointing.md', '/docs/feedback.md', '/docs/templates/iframe.json', '/docs/operations/kanvas_operate.json']) {
             const response = await h.browser().raw(route);
             expect(response.status, route).toBe(200);
             expect(await response.text()).not.toContain('Keep this view');

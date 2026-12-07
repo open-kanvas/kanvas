@@ -115,9 +115,9 @@ describe("account coverage 1", () => {
         });
         it('lists ended sessions too, so the account can still find them (fixes sessions.list dropping ended sessions)', async () => {
             const gone = await owner.session('Gone');
-            await h.runtime.service.execute("kanvas.session.end", { sessionId: gone.id }, p);
+            await h.runtime.service.archive.create(p,{resource:'session',sessionId:gone.id});
             const listed = (await h.runtime.service.sessions(p));
-            expect(listed.find(session => session.id === gone.id)).toMatchObject({ role: 'owner', endedAt: expect.any(String) });
+            expect(listed.find(session => session.id === gone.id)).toBeUndefined();expect((await h.runtime.service.archive.list(p,{})).items).toContainEqual(expect.objectContaining({resource:'session',sessionId:gone.id}));
             expect(listed.find(session => session.id === sessionId)).toMatchObject({ role: 'owner' });
             expect(listed.find(session => session.id === sessionId)?.endedAt).toBeUndefined();
         });

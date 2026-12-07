@@ -118,3 +118,17 @@ async function migrateReportContext(client:PoolClient){
  for(const row of rows){const record=JSON.parse(row.value);delete record.scope;record.accountId=record.authorId;await client.query("UPDATE documents SET value=$1 WHERE kind='report' AND id=$2",[JSON.stringify(record),row.id]);}
  await client.query('INSERT INTO data_migrations(version,checksum) VALUES(3,$1)',[checksum]);
 }
+
+/** Prestart must refuse missing/unknown ledgers, never run historical migrations. */
+export async function verifyExistingDatabase(client:PoolClient,schema:string){
+ await client.query('BEGIN READ ONLY');
+ try{
+  await client.query('SET LOCAL search_path TO "'+schema+'", pg_catalog');
+  const actual=(await client.query<{version:number;checksum:string}>('SELECT version,checksum FROM schema_migrations ORDER BY version')).rows;
+  const wanted=[{version:1,checksum:createHash('sha256').update(initial).digest('hex')},{version:2,checksum:createHash('sha256').update(telemetry).digest('hex')}];
+  const data=(await client.query<{version:number;checksum:string}>('SELECT version,checksum FROM data_migrations ORDER BY version')).rows;
+  const expected=[{version:1,checksum:DATA_MIGRATION_CHECKSUM},{version:2,checksum:'kanvas-0.25.0-agent-guidance-v1'},{version:3,checksum:'kanvas-0.32.0-report-context-v1'}];
+  if(JSON.stringify(actual)!==JSON.stringify(wanted)||JSON.stringify(data)!==JSON.stringify(expected))throw new Error('Prestart requires the exact existing schema/data migration ledgers.');
+  await client.query('COMMIT');
+ }catch(error){await client.query('ROLLBACK');throw error;}
+}

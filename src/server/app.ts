@@ -490,7 +490,7 @@ export async function createApp(options: AppOptions = {}) {
     app.get('/api/sessions/:id/presentations', operation("kanvas.presentations.list", sessionArgs));
     app.post('/api/sessions/:id/presentations', operation("kanvas.presentation.create", sessionArgs));
     app.post('/api/sessions/:id/presentations/:deckId/cue', operation("kanvas.presentation.cue", req => ({ ...sessionArgs(req), deckId: String(req.params.deckId) })));
-    app.post('/api/sessions/:id/end', operation("kanvas.session.end", sessionArgs));
+    app.post('/api/sessions/:id/end', async (req, res) => { await browser(req); throw new AppError('SESSION_END_RETIRED', 'Session ending is retired. Use kanvas.archive.create {resource:"session",sessionId} through kanvas_delete; archive preserves history and can be restored.', 410); });
     app.get('/api/tokens', async (req, res) => send(res, (await auth.tokenMetadata((await account(req)).userId))));
     app.post('/api/tokens', async (req, res) => {
         const result = await store.atomic(async () => {

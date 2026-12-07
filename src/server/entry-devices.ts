@@ -175,7 +175,7 @@ export class EntryDevices {
             }
             this.service.assertRevision(a.expectedVersion, d.version);
             if (!(await this.online(d)))
-                throw new AppError('DEVICE_OFFLINE', 'Open KANVAS on that device before targeting it.', 409);
+                throw new AppError('WINDOW_OFFLINE', 'Open KANVAS on that device before targeting it.', 409);
             const command: DeviceCommand = { id: id(), sessionId: a.sessionId, displayId: a.displayId, issuedAt: now(), expiresAt: Date.now() + 180000, status: 'pending' };
             d.command = command;
             d.version++;
@@ -236,8 +236,10 @@ export class EntryDevices {
         state.count++;
         this.connected.set(deviceId, state);
         const push = async () => this.service.store.atomic(async () => { const d = (await this.receiver(p, deviceId)); d.lastSeenAt = now(); (await this.service.store.put('registered-device', d)); let command = d.command; if (command?.status !== 'pending' || command.expiresAt <= Date.now())
-            command = undefined; if (command)
-            (await this.service.display(p, command.sessionId, command.displayId)); send({ deviceId, command, connected: true }); });
+            command = undefined; if (command) {
+                try { await this.service.display(p,command.sessionId,command.displayId); }
+                catch(error){if(!(error instanceof AppError)||!['NOT_FOUND','SESSION_ENDED'].includes(error.code))throw error;delete d.command;d.version++;await this.service.store.put('registered-device',d);command=undefined;}
+            } send({ deviceId, command, connected: true }); });
         const changed = async () => { try {
             (await push());
         }

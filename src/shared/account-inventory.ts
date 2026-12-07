@@ -7,7 +7,7 @@ export const accountInventorySchema = z.object({
 /** Which operations read or change each account resource (canonical names;
  * MCP profiles show their own tool and operation names). */
 export const ACCOUNT_MANAGE = {
-    sessions: { read: ["kanvas.sessions.list", "kanvas.session.state", "kanvas.session.overview"], change: ["kanvas.session.create", "kanvas.session.rename", "kanvas.settings.update", "kanvas.session.context.set", "kanvas.session.end"] },
+    sessions: { read: ["kanvas.sessions.list", "kanvas.session.state", "kanvas.session.overview"], change: ["kanvas.session.create", "kanvas.session.rename", "kanvas.settings.update", "kanvas.session.context.set", "kanvas.archive.create"] },
     displays: { read: ["kanvas.topology.read", "kanvas.display.current", "kanvas.displays.sync.read"], change: ["kanvas.display.register", "kanvas.display.rename", "kanvas.display.update", "kanvas.displays.clear", "kanvas.displays.identify", "kanvas.displays.sync"] },
     devices: { read: ["kanvas.devices.read"], change: ["kanvas.device.update", "kanvas.device.present", "kanvas.window.present"] },
     connections: { read: ["kanvas.topology.read", "kanvas.viewers.read"], change: ["kanvas.connection.redirect", "kanvas.window.present", "kanvas.pairing.revoke"] },

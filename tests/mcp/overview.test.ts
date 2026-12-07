@@ -16,7 +16,7 @@ describe('conversation overview',()=>{
   const tools=discoveryToolDefinitions();
   expect(tools).toHaveLength(4);
   expect(tools[0].description.startsWith('Read Kanvas documentation:')).toBe(true);
-  expect(tools[1].description.startsWith('Run one everyday Kanvas operation')).toBe(true);
+  expect(tools[1].description.startsWith('Read and update authorized Kanvas workspaces and receivers.')).toBe(true);
   expect(tools[0].inputSchema.required).toEqual([]);
   const ajv=new Ajv({strict:false});const validate=ajv.compile(tools[0].inputSchema);
   expect(validate({}),JSON.stringify(validate.errors)).toBe(true);

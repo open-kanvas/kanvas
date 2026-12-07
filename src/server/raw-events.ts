@@ -4,7 +4,7 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 import {randomUUID,createHash} from 'node:crypto';
 import type {Store} from './store.js';
 import type {AuthPrincipal} from './auth.js';
-export interface EventContext {correlationId?:string; failure?:FailureReason; limitLayer?:string;operation?:string;userId?:string;principal?:string;sessionId?:string;displayId?:string;client?:Record<string,unknown>}
+export interface EventContext {correlationId?:string; failure?:FailureReason; limitLayer?:string;operation?:string;userId?:string;principal?:string;sessionId?:string;displayId?:string;client?:Record<string,unknown>;activityKind?:'heartbeat'|'interaction'}
 export const eventContext=new AsyncLocalStorage<EventContext>();
 export function attribute(p:AuthPrincipal){const c=eventContext.getStore();if(c){c.userId=p.userId;c.principal=p.tokenId?`token:${p.tokenId}`:`user:${p.userId}`;}}
 const fields=['deviceId','windowId','commandId','reason','template','revision','status','stage','type','operation','event','kind','role','locked','visible','width','height','renderedRevision','durationMs','elapsedMs','attempts','clientRelease','release'] as const;
@@ -15,6 +15,7 @@ export function eventProperties(value:Record<string,unknown>){
  const out:Record<string,unknown>={};
  for(const key of fields)if(scalar(value[key]))out[key]=value[key];
  for(const key of ['code','errorCode']){const code=safeTelemetryCode(value[key]);if(code)out[key]=code;}
+ if(value.status==='failed'){const failure=failureReason(value.errorCode??value.code);Object.assign(out,failure);}
  if(typeof value.documentId==='string'&&/^sha256:[a-f0-9]{64}$/.test(value.documentId))out.documentId=value.documentId;
  for(const key of ['documentId','updateId','invocationId','correlationId']){const id=opaqueId(value[key]);if(id)out[key]=id;}
  const view=value.view;
@@ -27,8 +28,9 @@ export async function rawEvent(store:Store,eventType:string,input:{userId?:strin
  const c=eventContext.getStore();
  const correlationId=opaqueId(c?.correlationId);
  const userId=c?.userId??input.userId;
- if(userId)await store.query('UPDATE users SET last_seen_at=clock_timestamp() WHERE id=$1',[userId]);
- await store.query('INSERT INTO events(event_id,user_id,principal,session_id,display_id,event_type,operation,status,duration_ms,client_context,properties) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb)',[randomUUID(),userId??null,input.principal??c?.principal??null,input.sessionId??c?.sessionId??null,input.displayId??c?.displayId??null,eventType,input.operation??null,input.status??null,input.durationMs??null,JSON.stringify({...c?.client,...input.client}),JSON.stringify({...input.properties,...(correlationId?{correlationId}:{}),serverVersion:KANVAS_VERSION})]);
+ const activityKind=c?.activityKind??eventActivityKind(eventType,input.operation);
+ if(userId&&activityKind==='interaction')await store.query('UPDATE users SET last_seen_at=clock_timestamp() WHERE id=$1',[userId]);
+ await store.query('INSERT INTO events(event_id,user_id,principal,session_id,display_id,event_type,operation,status,duration_ms,client_context,properties) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb)',[randomUUID(),userId??null,input.principal??c?.principal??null,input.sessionId??c?.sessionId??null,input.displayId??c?.displayId??null,eventType,input.operation??null,input.status??null,input.durationMs??null,JSON.stringify({...c?.client,...input.client}),JSON.stringify({...input.properties,activityKind,...(correlationId?{correlationId}:{}),serverVersion:KANVAS_VERSION})]);
 }
 export const trackedKinds=new Set(['image-diagnostic','delivery-paint','navigation','navigation-receipt','pin-receipt','progress-receipt','chat-receipt','view-pin','session','display','display-history','update','lifecycle','registered-device','audit-event','tool-log-event','diagnostic','navigation-command','navigation-ack','invitation','group-member','pairing','device-privacy','satisfaction-response','interaction','account-entry','browser','device-login','device-request','email-signin','screen-enrollment','agent-connection','work','publish-intent','publish-receipt','toast']);
 
@@ -69,3 +71,10 @@ export function noteRecordingFailure(surface:keyof typeof recordingFailures){
  if(count<=2147483648&&(count&(count-1))===0)console.warn('KANVAS telemetry recording failed',surface,count);
 }
 export function telemetryRecordingHealth(){return {...recordingFailures};}
+
+/** Presence/viewport maintenance is not engagement. Historical display.update
+ * lacks field evidence: exclude it rather than invent engagement. */
+export function eventActivityKind(eventType:string,operation?:string):'heartbeat'|'interaction' {
+ if(operation==='kanvas.display.update'||operation==='display.update'||operation==='POST /api/auth/activity'||operation==='GET /api/auth/me'||['document.registered-device','document.browser','document.navigation-ack','document.delivery-paint','browser.event'].includes(eventType))return 'heartbeat';
+ return 'interaction';
+}

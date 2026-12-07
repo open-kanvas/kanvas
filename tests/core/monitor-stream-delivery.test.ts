@@ -150,7 +150,7 @@ describe('monitor stream: a held request is admitted again when it is answered',
         await makePublic(true, 0);
         const m = await member(), anonymous = h.browser();
         const { answer: signedIn } = await hold(m, 'private', stream.id), { answer: open } = await hold(anonymous, 'public', stream.id);
-        success(await o.request('POST', `/api/sessions/${s}/end`, {}));
+        await h.runtime.service.archive.create({userId:o.user!.id},{resource:'session',sessionId:s});
         const secret = await sentinel(stream.url);
         refused(await signedIn, secret, [404, 410]);
         refused(await open, secret, [404]);

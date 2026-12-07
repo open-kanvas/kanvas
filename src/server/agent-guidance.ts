@@ -77,7 +77,7 @@ export const guidanceTools: Definition[] = [
     }
 ];
 type Target=z.infer<typeof target>;
-interface Record {id:string;text:string;revision:number;updatedAt?:string}
+interface Record {id:string;text:string;revision:number;updatedAt?:string;sessionId?:string}
 export class AgentGuidance{
  constructor(private service:KanvasService){}
  private get store(){return this.service.store;}
@@ -96,15 +96,17 @@ export class AgentGuidance{
    const key=await this.key(p,a,true),requestKey=hash(`${p.userId}:guidance:${a.requestId}`),digest=hash(JSON.stringify({kind,a}));
    const prior=await this.store.get<{digest:string;result:unknown}>('guidance-request',requestKey);
    if(prior){if(prior.digest!==digest)throw new AppError('REQUEST_ID_CONFLICT','Request ID already used.',409);return prior.result;}
-   const active=await this.active(key),draftKey=this.draftKey(p,key),draft=await this.store.get<Record>('agent-guidance-draft',draftKey)??{id:draftKey,text:'',revision:0};
+   const active=await this.active(key),draftKey=this.draftKey(p,key),draft=await this.store.get<Record>('agent-guidance-draft',draftKey)??{id:draftKey,text:'',revision:0,...(a.scope==='session'?{sessionId:a.sessionId}:{})};
    if(kind==='draft_edit'){
     this.service.assertRevision((a as z.infer<typeof draftSchema>).expectedDraftRevision,draft.revision);
-    await this.store.put('agent-guidance-draft',{...draft,text:(a as z.infer<typeof draftSchema>).text,revision:draft.revision+1,updatedAt:now()});
+    if(draft.revision===0)await this.store.put('agent-guidance-draft',draft);
+    await this.store.put('agent-guidance-draft',{...draft,...(a.scope==='session'?{sessionId:a.sessionId}:{}),text:(a as z.infer<typeof draftSchema>).text,revision:draft.revision+1,updatedAt:now()});
    }else{
     this.service.assertRevision((a as z.infer<typeof setSchema>).expectedRevision,active.revision);
     if(kind==='draft_save')this.service.assertRevision((a as z.infer<typeof saveSchema>).expectedDraftRevision,draft.revision);
     const value=kind==='draft_save'?draft.text:(a as z.infer<typeof setSchema>).text;
     if(a.scope==='user'&&!value.trim())throw new AppError('INVALID_ARGUMENT','User guidance must be nonempty. Save the default or a replacement.');
+    if(active.revision===0)await this.store.put('agent-guidance',active);
     await this.store.put('agent-guidance',{id:key,text:value,revision:active.revision+1,updatedAt:now()});
    }
    const result=await this.read(p,{scope:a.scope,...(a.groupId?{groupId:a.groupId}:{}),...(a.sessionId?{sessionId:a.sessionId}:{})});
@@ -125,6 +127,7 @@ export class AgentGuidance{
     if(!saved)throw new AppError('NOT_FOUND','Saved prompt not found.',404);
     const activation=a as z.infer<typeof promptActivate>,targetKey=await this.key(p,{scope:'session',sessionId:activation.sessionId},true),active=await this.active(targetKey);
     this.service.assertRevision(a.expectedRevision,active.revision);
+    if(active.revision===0)await this.store.put('agent-guidance',active);
     const next={id:targetKey,text:saved.text,revision:active.revision+1,updatedAt:now()};await this.store.put('agent-guidance',next);result={...next,promptId:a.promptId,boundary:GUIDANCE_BOUNDARY};
    }else{
     this.service.assertRevision(a.expectedRevision,saved?.revision??0);

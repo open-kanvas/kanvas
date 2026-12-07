@@ -1,3 +1,4 @@
+import type {AuthPrincipal} from '../../src/server/auth.js';
 import {afterEach,describe,it,expect} from 'vitest';
 import {startHarness,success,type Harness} from './harness.js';
 let h:Harness;
@@ -25,7 +26,7 @@ describe('settings and guidance recovery history',()=>{
  });
  it('keeps session history owner-only, rejects foreign/scoped/revoked access and rolls history back with state',async()=>{
   h=await startHarness();const o=await h.account(),foreign=await h.account(),s=await o.session(),p={userId:o.user!.id};
-  const call=(n:string,a:unknown,who=p)=>h.runtime.service.execute(n,a,who) as Promise<any>;
+  const call=(n:string,a:unknown,who:AuthPrincipal=p)=>h.runtime.service.execute(n,a,who) as Promise<any>;
   await call('kanvas.settings.update',{sessionId:s.id,config:{theme:'light'}});
   const args={kind:'session-config',targetId:s.id};
   expect((await call('kanvas.history.read',args)).entries[0].value.config.theme).toBe('dark');
@@ -43,7 +44,7 @@ describe('settings and guidance recovery history',()=>{
  });
  it('retains library replacements but does not expose another account library or deleted prompt history',async()=>{
   h=await startHarness();const o=await h.account(),other=await h.account(),p={userId:o.user!.id};
-  const call=(n:string,a:unknown,who=p)=>h.runtime.service.execute(n,a,who) as Promise<any>;
+  const call=(n:string,a:unknown,who:AuthPrincipal=p)=>h.runtime.service.execute(n,a,who) as Promise<any>;
   await call('kanvas.guidance.library.save',{promptId:'p',name:'Prompt',text:'Original',requestId:'save1'});
   await call('kanvas.guidance.library.save',{promptId:'p',name:'Prompt',text:'Edited',requestId:'save2'});
   const args={kind:'guidance-library',targetId:'p'};
@@ -55,7 +56,7 @@ describe('settings and guidance recovery history',()=>{
 });
 it('captures group/context defaults, guidance activation and decision settings with current admin boundaries',async()=>{
  h=await startHarness();const o=await h.account(),p={userId:o.user!.id},outsider=await h.account();
- const call=(n:string,a:unknown,who=p)=>h.runtime.service.execute(n,a,who) as Promise<any>;
+ const call=(n:string,a:unknown,who:AuthPrincipal=p)=>h.runtime.service.execute(n,a,who) as Promise<any>;
  const group=await call('kanvas.group.create',{kind:'team',name:'History team',requestId:'group-create'});
  const groupId=group.id??group.group?.id;expect(groupId).toBeTruthy();
  await call('kanvas.group.update',{groupId,name:'Renamed team'});
@@ -91,7 +92,7 @@ it('does not capture credentials and orders rapid replacements without duplicate
 });
 it('keeps session drafts author-private and denies current non-admin group members',async()=>{
  h=await startHarness();const o=await h.account(),other=await h.account(),p={userId:o.user!.id},q={userId:other.user!.id};
- const call=(n:string,a:unknown,who=p)=>h.runtime.service.execute(n,a,who) as Promise<any>;
+ const call=(n:string,a:unknown,who:AuthPrincipal=p)=>h.runtime.service.execute(n,a,who) as Promise<any>;
  const group=await call('kanvas.group.create',{kind:'team',name:'Private',requestId:'private-team'}),groupId=group.id??group.group?.id;
  await call('kanvas.group.member.set',{groupId,username:other.user!.username,role:'admin'});
  for(const [who,label] of [[p,'owner'],[q,'admin']] as const){

@@ -311,9 +311,9 @@ describe("guidance coverage 7", () => {
             expect(JSON.stringify(submit)).toContain('kanvas_operate');
             expect(viewer.description?.slice(0, 500)).toMatch(/location.*weather|weather.*location/i);
             expect(p.client.getServerVersion()?.description).toMatch(/weather|near-me/);
-            expect(p.client.getInstructions()).toContain('glanceable');
-            expect(p.client.getInstructions()).toContain('kanvas.session.state');
-            expect(p.client.getInstructions()).toContain('never bypasses host approvals');
+            expect(p.client.getInstructions()).toContain('displays supplied content on authorized screens');
+            expect(p.client.getInstructions()).toContain('Discovery lists each operation with its required tool and validated schema');
+            expect(p.client.getInstructions()).toContain('Account, selected-session, scope, consent and revision checks apply independently of client approval preferences');
             const result = await p.call("kanvas.sessions.list");
             expect(value<SessionRecord[]>(result).map(x => x.id)).toEqual([session.id]);
             expect(result.structuredContent?.orientation?.guide).toEqual({ tool: 'kanvas_discover', arguments: { catalog: 'help', action: 'search', query: 'getting-started' } });

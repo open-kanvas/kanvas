@@ -21,3 +21,12 @@ describe('consent-only friction offers on the wire',()=>{
   expect(good.isError).not.toBe(true);expect((good.structuredContent as any).frictionRecovered).toBe(true);expect(h.service.calls).toHaveLength(0);
  },30000);
 });
+
+it.each(['modern','legacy'] as const)('%s canonical aliases recover without duplicating consent offers',async era=>{
+ const h=await harness();running.push(h);const {client}=await h[era](h.service.issue('owner'));
+ const bad=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.navigation.control',arguments:{sessionId:'alpha',displayId:'one',displayIds:['two'],navigation:{action:'zoom',zoom:1.25},requestId:'conflict'}}});
+ expect(bad.isError).toBe(true);expect((bad.structuredContent as any).feedbackOffer).toMatch(/consent/);expect(h.service.calls).toHaveLength(0);
+ const good=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.navigation.control',arguments:{sessionId:'alpha',displayIds:['one'],navigation:{action:'zoom',zoom:1.25},requestId:'normalized'}}});
+ expect(good.isError).not.toBe(true);expect((good.structuredContent as any).feedbackOffer).toBeUndefined();expect((good.structuredContent as any).frictionRecovered).toBe(true);
+ expect(h.service.calls[0].args).toMatchObject({displayId:'one',navigation:{action:'zoom',scale:1.25}});expect(h.service.calls[0].args).not.toHaveProperty('displayIds');expect(h.service.calls[0].args.navigation).not.toHaveProperty('zoom');
+});

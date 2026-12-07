@@ -23,7 +23,7 @@ for(const mode of ['black','white','empty'])for(const kiosk of [false,true])test
  const blank=page.locator('[data-blank-mode="'+mode+'"]');await expect(blank).toBeVisible();await expect(blank).toHaveText('');expect(await blank.locator('*').count()).toBe(0);
  if(mode!=='empty')await expect(blank).toHaveCSS('background-color',mode==='black'?'rgb(0, 0, 0)':'rgb(255, 255, 255)');
  expect(await blank.boundingBox()).toMatchObject({x:0,y:0,width:1280,height:720});await expect.poll(()=>reports.some(r=>r.renderedRevision===2)).toBe(true);
- await page.screenshot({path:'../evidence/lifecycle/blank-'+mode+'-'+kiosk+'.png'});
+ await page.screenshot({path:'../evidence/integration/blank-'+mode+'-'+kiosk+'.png'});
 });
 test('archive event leaves content for home and a new presentation command remains receivable',async({page})=>{
  await setup(page,'black');await page.goto('/view/session-one/display-one');await expect(page.locator('[data-blank-mode]')).toBeVisible();

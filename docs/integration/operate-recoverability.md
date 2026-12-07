@@ -1,6 +1,6 @@
 # Operate effects and recovery audit — December 6 DEV round
 
-Scope: every Operate operation in the baseline a389cb465597f1c47f24681758c1f93477a74f88, plus the new history read. The inventory below is guarded against additions/omissions by a catalog test. This is a source audit, not a claim that every input combination or external client has been exercised.
+Scope: every Operate operation in the baseline a389cb465597f1c47f24681758c1f93477a74f88, plus the new history read, excluding retired session.end (211 total operations: 177 Operate, 11 Delete, 23 Share). The inventory below is guarded against additions/omissions by a catalog test. This is a source audit, not a claim that every input combination or external client has been exercised.
 
 ## Conclusion and minimum truthful path
 
@@ -38,7 +38,6 @@ Example: read {kind:"preferences"}; choose entries[n].value.config; call prefere
 - **control:** transient/navigation/device state can often be set again, but prior state is not a complete undo log and elapsed or external effects cannot be undone.
 - **outcome/access:** consumes approvals, acknowledges/changes workflow outcomes, visibility or access; reversal is not equivalent to recovering original state.
 - **loss/replacement:** explicit replacement/deletion or bounded retention with no complete guaranteed recovery.
-- **retired:** baseline session.end is assigned to the lifecycle worker for removal; integration must remove this audit row when the registry removes it.
 
 All writes retain conservative destructive hints; read hints remain false. The inventory is an explicit audit classification, not an authorization registry or runnable dispatch table.
 
@@ -203,7 +202,6 @@ All writes retain conservative destructive hints; read hints remain false. The i
 | kanvas.display.pip.read | read | Primary read; current authorization still applies. |
 | kanvas.display.pip.update | control | Can issue another control; no complete prior-state/external-effect undo. |
 | kanvas.sessions.list | read | Primary read; current authorization still applies. |
-| kanvas.session.end | retired | Lifecycle worker owns removal; not integrated in this isolated branch. |
 | kanvas.display.register | create | New content/record; limits and delivery caveats apply. |
 | kanvas.display.update | control | Can issue another control; no complete prior-state/external-effect undo. |
 | kanvas.display.capture.request | control | Can issue another control; no complete prior-state/external-effect undo. |

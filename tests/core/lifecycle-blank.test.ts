@@ -14,7 +14,7 @@ describe('retired end, reversible archive and true blank',()=>{
   expect(JSON.stringify(resolveToolCall('discovery','kanvas_operate',{operationId:'kanvas.session.end',arguments:{sessionId:'old'}}))).toContain('retired');
   h=await startHarness();const a=await h.account(),s=await a.session(),p={userId:a.user!.id};
   await expect(h.runtime.service.execute('kanvas.session.end',{sessionId:s.id},p)).rejects.toMatchObject({code:'SESSION_END_RETIRED',status:410});
-  const r=await a.request('POST','/api/sessions/'+s.id+'/end',{});expect(r.status).toBe(410);expect(r.error).toMatchObject({code:'SESSION_END_RETIRED'});expect(r.error?.message).toContain('archive');
+  const r=await a.request('POST','/api/sessions/'+s.id+'/end',{});expect(r.status).toBe(410);expect(r.error).toMatchObject({code:'SESSION_END_RETIRED'});expect(r.error?.message).toContain('archive');expect(r.error?.message).toContain('kanvas_delete');
   expect(await h.runtime.store.get('session',s.id)).not.toHaveProperty('endedAt');
  });
  it.each(['black','white','empty','ready'] as const)('retains and restores history for %s with retry and target boundaries',async mode=>{

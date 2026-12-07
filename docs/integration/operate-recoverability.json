@@ -795,11 +795,6 @@
     "recovery": "Primary read; current authorization still applies."
   },
   {
-    "id": "kanvas.session.end",
-    "category": "retired",
-    "recovery": "Lifecycle worker owns removal; not integrated in this isolated branch."
-  },
-  {
     "id": "kanvas.display.register",
     "category": "create",
     "recovery": "New content/record; limits and delivery caveats apply."

@@ -76,11 +76,11 @@ it('retains the global write limiter and unknown application codes without copyi
  expect((await b.request('GET','/api/auth/me')).status).toBe(500);spy.mockRestore();
  expect((await reason('UNKNOWN_REASON')).properties.reasonKind).toBe('unknown');
  // Unknown non-MCP route has no domain mutations and exercises the real write limiter.
- // Existing MCP parser middleware maps pre-route errors to 400; do not change that behavior here.
+ // Global write throttling must retain its 429 through the MCP parser boundary.
  for(let i=0;i<600;i++)expect((await b.request('POST','/retired-test-route',{})).status).toBe(404);
  expect((await b.request('POST','/retired-test-route',{})).status).toBe(429);
  expect((await reason('RATE_LIMIT')).properties.limitLayer).toBe('write');
- const mcp=await b.request('POST','/mcp/signup',{});expect(mcp.status).toBe(400);
+ const mcp=await b.request('POST','/mcp/signup',{});expect(mcp.status).toBe(429);expect(mcp.headers.get('retry-after')).toBe('60');
  await vi.waitFor(async()=>expect((await events()).filter(e=>e.properties.errorCode==='RATE_LIMIT').length).toBe(2));
  expect((await events()).filter(e=>e.properties.errorCode==='RATE_LIMIT').every(e=>e.properties.limitLayer==='write')).toBe(true);
  expect(JSON.stringify(await events())).not.toContain('SECRET_TOKEN_ABC');

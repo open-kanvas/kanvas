@@ -40,7 +40,7 @@ const messages: Record<string, string> = {
     DEVICE_OFFLINE: 'The selected device is offline. Open Kanvas on it, then retry after it reconnects.',
     SESSION_END_RETIRED: 'Session ending is retired. Use kanvas.archive.create {resource:"session",sessionId} through kanvas_operate; history is preserved.',
     ARCHIVE_FIRST: 'Archive every selected item first. Permanent deletion never archives implicitly; no selected item was deleted.',
-    CONNECTION_ID_REQUIRED: 'Reduced guidance needs an isolated connection identity. Use a legacy MCP session, or send a fresh unique Kanvas-Connection-Id header or kanvas/connectionId tool _meta value on every call from this connection. Never reuse it across connections.',
+    CONNECTION_ID_REQUIRED: 'Reduced guidance needs an isolated connection identity. The client must generate one opaque random ID (16–128 letters, digits, underscores or hyphens) for this connection and send it as Kanvas-Connection-Id or tool _meta["kanvas/connectionId"] on every call. Keep it stable only for this connection, never across connections; it is not a server-issued ID or credential. Legacy MCP sessions supply identity automatically.',
     NAVIGATION_UNAVAILABLE: "This action or page is unavailable for the current view. Read kanvas_operate with operationId:\"kanvas.navigation.read\" and arguments:{\u2026} for supported actions and pageCount. See /docs/navigation.",
     VIEWER_UNAVAILABLE: "Select a connected viewer using kanvas_operate with operationId:\"kanvas.viewers.read\" and arguments:{\u2026}.",
     PRESENTER_REQUIRED: "Select a connected presenterViewerId from kanvas_operate with operationId:\"kanvas.viewers.read\" and arguments:{\u2026} before enabling presenter mode.",
@@ -179,6 +179,7 @@ const OVERVIEW_POINTER = 'kanvas_discover with no arguments returns the document
 
 export function toolFailure(error: unknown, diagnosticId?: string, profile: McpProfile = "discovery", canonicalName?: string): CallToolResult {
     const failure = { ...safeError(error), ...(diagnosticId ? { diagnosticId } : {}) };
+    if(failure.code==='INVALID_VIEW'&&canonicalName==='kanvas.live.push')failure.message='Live push requires an existing number or gauge view, or a line, area, bar or heatmap chart of the same kind. Read kanvas.display.current, then publish a compatible view before sending samples; live push does not create or change chart kinds.';
     const operation = canonicalName ? operationCatalog().find(item => item.id === operationId(canonicalName)) : undefined;
     const operationSchema = (failure.code === 'INVALID_ARGUMENT' ? operation?.detail().inputSchema : undefined) as { properties?: object; required?: string[] } | undefined;
     const templateIds = failure.issues?.flatMap(issue => (issue.hint?.match(/Closest valid template IDs: ([a-z0-9, -]+)\./)?.[1] ?? '').split(', ').filter(Boolean)) ?? [];

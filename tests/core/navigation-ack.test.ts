@@ -15,7 +15,9 @@ describe('bounded per-viewer navigation acknowledgement',()=>{
   const a=await receiver('one'),b=await receiver('two'),n=h.runtime.service.navigation;
   const promise=n.control(p,args());await vi.waitFor(async()=>expect((await n.browserRead(p,s,d,'one')).version).toBe(1));
   await acknowledge('one');let settled=false;void promise.then(()=>settled=true);await new Promise(r=>setTimeout(r,30));expect(settled).toBe(false);
-  await acknowledge('two','failed');const result=await promise;expect(result.delivery[a].status).toBe('applied');expect(result.delivery[b].status).toBe('failed');expect(result.waitedMs).toBeLessThan(1500);
+  await acknowledge('two','failed');const result=await promise;expect(result.delivery[a].status).toBe('applied');expect(result.delivery[b]).toMatchObject({status:'failed',code:'NAVIGATION_FAILED'});
+  const raw=await h.runtime.store.query<{properties:any}>("SELECT properties FROM events WHERE event_type='document.navigation-ack' AND status='failed'");expect(raw.rows.at(-1)?.properties).toMatchObject({errorCode:'NAVIGATION_FAILED',reasonKind:'known'});expect(result.waitedMs).toBeLessThan(1500);
+  await acknowledge('two','failed');expect((await h.runtime.store.query("SELECT count(*)::int AS n FROM events WHERE event_type='document.navigation-ack' AND status='failed'")).rows[0].n).toBe(1);
   const replay=await n.control(p,args());expect(replay.commandId).toBe(result.commandId);expect(replay.delivery[b].status).toBe('failed');
  });
  it('unconfirmed commands accept late genuine acknowledgements without reapplying',async()=>{
@@ -26,7 +28,7 @@ describe('bounded per-viewer navigation acknowledgement',()=>{
  it('a replacement command supersedes the old wait and stale acknowledgements are rejected',async()=>{
   const v=await receiver('replace'),n=h.runtime.service.navigation,pending=n.control(p,args('old'));await vi.waitFor(async()=>expect((await n.browserRead(p,s,d,'replace')).version).toBe(1));
   const old=await n.browserRead(p,s,d,'replace');await n.browserControl(p,s,d,{tabId:'replace',requestId:'new',expectedRevision:1,navigation:{action:'page',page:1}});
-  expect((await pending).delivery[v].status).toBe('superseded');expect(await n.acknowledge(p,s,d,{tabId:'replace',revision:1,commandId:old.commandId,status:'applied'})).toEqual({ignored:true});
+  expect((await pending).delivery[v].status).toBe('superseded');expect(await n.acknowledge(p,s,d,{tabId:'replace',revision:1,commandId:old.commandId,status:'applied'})).toEqual({ignored:true,code:'STALE_COMMAND'});
  });
  it('revocation during the bounded wait rejects the response',async()=>{
   await receiver('revoked');const service=h.runtime.service,n=service.navigation,other=await h.account(),member={userId:other.user!.id};

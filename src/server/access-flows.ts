@@ -399,7 +399,7 @@ export function mountAccessFlows(app: Express, options: AccessFlowOptions): () =
     if (request.status === 'pending' && Date.parse(request.expiresAt) <= Date.now()) {
       request.status = 'expired'; (await store.put('oauth-consent', request));
     }
-    if (request.status !== 'pending') throw new AppError('REQUEST_CLOSED', 'This connection request was already completed or expired. Connect again from your client.', 410);
+    if (request.status !== 'pending') throw new AppError('REQUEST_CLOSED', 'This connection request was already completed, denied or expired. Stop polling this request. Return to your client and start a new Kanvas connection; your existing browser sign-in is unchanged.', 410);
     return request;
   };
   const selectedSessions = async (value: unknown, principal: AuthPrincipal, requestedScopes: string[]): Promise<string[]> => {

@@ -1,6 +1,6 @@
 {
-  "packageVersion": "0.48.0",
-  "lockfileSha256": "d72755979af2f8b8cfa9c3c8e5cf1ae35f4970a8177742e379a3bdb584c4f6fa",
+  "packageVersion": "0.48.1",
+  "lockfileSha256": "9d8fc432e0818911ba58033fffd40f537a49cb6ebe0a0261e9b8af37c45e543c",
   "packages": [
     {
       "path": "node_modules/@babel/code-frame",

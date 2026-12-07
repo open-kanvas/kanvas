@@ -39,8 +39,11 @@
 .account-overview{padding:12px clamp(12px,2vw,24px);padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
 .account-overview>header{margin-bottom:12px}
 .overview-sessions{max-width:none;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:8px;align-items:stretch}
-.overview-session,.overview-session:has(.overview-displays>li:nth-child(2)){position:relative;display:flex;flex-direction:column;gap:.3rem;padding:.5rem;border-radius:8px;min-width:0}
-.overview-session>header,.overview-session:has(.overview-displays>li:nth-child(2))>header{align-self:stretch;min-width:0;overflow:hidden}
+/* Keep this selector ungrouped: CSS minification may merge selector lists into
+   :is(), promoting the :has() specificity to every card and defeating list mode.
+   Home cards render only the first display, so no multi-display override belongs here. */
+.overview-session{position:relative;display:flex;flex-direction:column;gap:.3rem;padding:.5rem;border-radius:8px;min-width:0}
+.overview-session>header{align-self:stretch;min-width:0;overflow:hidden}
 .overview-session h2{font-size:1.125rem;line-height:1.4;height:2.8em;margin:0}
 .overview-session h2 a{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow:hidden;overflow-wrap:anywhere}
 .overview-session header p{font-size:.75rem;line-height:1.4;margin:.1rem 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -57,7 +60,7 @@
 .overview-layout-list{grid-template-columns:minmax(0,1fr)}
 .overview-layout-list .overview-session{display:grid;grid-template-columns:minmax(0,1fr) clamp(88px,18vw,160px) auto;align-items:center;min-height:44px;gap:.5rem .75rem;text-align:left}
 .overview-layout-list .overview-session>header{grid-column:1;grid-row:1;align-self:center}
-.overview-layout-list .overview-display-slot{grid-column:2;grid-row:1;width:100%;justify-self:end}
+.overview-layout-list .overview-display-slot{grid-column:2;grid-row:1;width:100%;max-width:160px;max-height:90px;overflow:hidden;contain:layout paint;justify-self:end}
 .overview-layout-list .overview-card-actions{grid-column:3;grid-row:1;justify-self:end}
 .overview-layout-list .overview-session h2{height:auto;min-height:1.4em}
 .overview-layout-list .overview-session>header{margin:0;padding:0}

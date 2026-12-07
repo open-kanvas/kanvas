@@ -51,7 +51,13 @@ function relevantIssues(issues: readonly Issue[], depth = 0): Issue[] {
 /** Match every discriminator, not merely the first catalog constant. */
 function schemaSelector(root: any) {
   const deref = (node: any): any => typeof node?.$ref === 'string' && node.$ref.startsWith('#/$defs/') ? root.$defs?.[node.$ref.slice(8)] : node;
-  const branches = (node: any): any[] => { const resolved = deref(node); return (resolved?.oneOf ?? resolved?.anyOf)?.flatMap(branches) ?? [resolved]; };
+  const branches = (node: any): any[] => {
+    const resolved = deref(node), alternatives = resolved?.oneOf ?? resolved?.anyOf;
+    // Required-field alternatives (e.g. displayId or displayIds) refine one
+    // object; they are not shape alternatives and must not hide its properties.
+    if(resolved?.properties && alternatives?.every((branch:any)=>!branch.properties&&!branch.$ref&&!branch.type))return [resolved];
+    return alternatives?.flatMap(branches) ?? [resolved];
+  };
   const select = (node: any, value: any): any => {
     const choices = branches(node);
     if (choices.length === 1) return choices[0];

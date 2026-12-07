@@ -38,6 +38,12 @@ export interface CatalogItem extends SearchDocument {
     }) => Record<string, unknown>;
     /** Minimal valid example shown inline on search hits, so the shape is known before a first attempt. */
     readonly example?: () => unknown;
+    readonly callShape?: {
+        requiredInputs:string[];
+        fields:string[];
+        alternatives?:unknown;
+        examples:unknown[];
+    };
     /** Defense in depth: called before ranking, totals, exact lookup or detail. */
     readonly visible?: (context: CatalogContext) => boolean;
 }
@@ -148,7 +154,7 @@ export function operationCatalog(): readonly CatalogItem[] {
         const id = operationId(tool.name), summary = canonical.summary;
         const examples = (discovery?.examples ?? []).map(args => ({ tool: operationTable().get(id)!.tool, arguments: { operationId: id, arguments: structuredClone(args) } }));
         const aliases = canonical.searchAliases;
-        return { id, tool: operationTable().get(id)?.tool, provider: 'kanvas', visible: (context: CatalogContext) => !canonical.serviceAdminOnly || context.serviceAdmin === true, title: `${id.slice(7).replaceAll('.', ' ')}${operationTitles[tool.name] ? ` (${operationTitles[tool.name]})` : ''}`, summary, ...(tool.name==='kanvas.display.register'?{priority:'display create add a second display to the session new display another screen put this on a second screen'}:{}), example: examples.length ? () => examples[0].arguments : undefined, keywords: `${operationExtras[tool.name] ?? ''} ${aliases.join(' ')} ${discovery?.hint ?? ''}`, text: `${canonical.description} ${schemaTerms(tool.inputSchema)}`, detail: () => (() => ({ id, tool: operationTable().get(id)!.tool, operationId: id, title: id.slice(7).replaceAll('.', ' '), requiredInputs: tool.inputSchema.required ?? [], description: discoveryGuidanceText(canonical.description), guidance: discoveryGuidanceText(discovery?.hint ?? ''), inputSchema: profileSchema(tool.inputSchema), annotations: tool.annotations, examples, exampleNotice: 'Examples are valid syntax with illustrative IDs and source data. Substitute live authorized IDs/revisions; examples never grant consent.' }))() };
+        return { id, tool: operationTable().get(id)?.tool, provider: 'kanvas', visible: (context: CatalogContext) => !canonical.serviceAdminOnly || context.serviceAdmin === true, title: `${id.slice(7).replaceAll('.', ' ')}${operationTitles[tool.name] ? ` (${operationTitles[tool.name]})` : ''}`, summary, ...(tool.name==='kanvas.display.register'?{priority:'display create add a second display to the session new display another screen put this on a second screen'}:{}), callShape: {requiredInputs:tool.inputSchema.required??[],fields:Object.keys(tool.inputSchema.properties??{}),...(tool.inputSchema.anyOf?{alternatives:tool.inputSchema.anyOf}:{}),examples}, example: examples.length ? () => examples[0].arguments : undefined, keywords: `${operationExtras[tool.name] ?? ''} ${aliases.join(' ')} ${discovery?.hint ?? ''}`, text: `${canonical.description} ${schemaTerms(tool.inputSchema)}`, detail: () => (() => ({ id, tool: operationTable().get(id)!.tool, operationId: id, title: id.slice(7).replaceAll('.', ' '), requiredInputs: tool.inputSchema.required ?? [], fields: Object.keys(tool.inputSchema.properties??{}), description: discoveryGuidanceText(canonical.description), guidance: discoveryGuidanceText(discovery?.hint ?? ''), inputSchema: profileSchema(tool.inputSchema), annotations: tool.annotations, examples, exampleNotice: 'Examples are valid syntax with illustrative IDs and source data. Substitute live authorized IDs/revisions; examples never grant consent.' }))() };
     });
 }
 export function canonicalForOperation(id: string): string | undefined { return operationTable().get(id)?.id; }
@@ -242,7 +248,7 @@ export function helpCatalog(): readonly CatalogItem[] {
             'This MCP connection exposes kanvas_discover, kanvas_operate, kanvas_delete and kanvas_share. Refresh the connector after upgrades; former callable names are rejected.',
             'Choose catalog operations, templates or help. All help subjects share one catalog without a type filter; IDs provide natural grouping hints.',
             'action:list returns every visible ID and one-line description in plain text, with no default pagination. Only an explicit response-safety continuation can make the response incomplete; follow its cursor.',
-            'action:search ranks natural-language alternatives as concise summaries, default five. It includes bounded examples where available, never full schemas or content. Matching totals and nextCursor show alternatives beyond the top matches.',
+            'action:search ranks natural-language alternatives as concise summaries, default five. Operation summaries include requiredInputs, fields, conditional target alternatives and bounded action examples where available, never full schemas or content. Matching totals and nextCursor show alternatives beyond the top matches.',
             'action:get returns full content for one exact ID. Operations include inputSchema, annotations and executable examples; templates include their complete schema and sample view; help includes focused guidance.',
             'If a host hides discovery parameters, pass catalog/action/id/query anyway, or use kanvas_operate operationId kanvas.discover with nested discovery arguments. Reconnect after an upgrade to refresh tools/list.',
             'Then use the operation’s returned tool with operationId and nested arguments. Discovering a capability, reading an example or possessing an ID is not authorization; preserve actual sources, permissions and revisions.',
@@ -408,7 +414,7 @@ export class DiscoveryCatalog {
         for (const item of ranked.slice(offset, offset + limit)) {
             context.signal?.throwIfAborted();
             const example = withExamples ? item.example?.() : undefined;
-            const summary = { id: item.id, ...(kind === 'tool' ? {tool:operationTable().get(item.id)!.tool} : {}), description: item.summary.replace(/\s+/g, ' ').trim(), ...(example !== undefined && JSON.stringify(example).length <= 1500 ? { example } : {}) };
+            const summary = { id: item.id, ...(kind === 'tool' ? {tool:operationTable().get(item.id)!.tool} : {}), description: item.summary.replace(/\s+/g, ' ').trim(), ...(item.callShape ? {requiredInputs:item.callShape.requiredInputs,fields:item.callShape.fields,...(item.callShape.alternatives?{alternatives:item.callShape.alternatives}:{}),...(withExamples?{examples:item.callShape.examples.filter(example=>JSON.stringify(example).length<=1500)}:{})}:{}), ...(example !== undefined && JSON.stringify(example).length <= 1500 ? { example } : {}) };
             const size = Buffer.byteLength(JSON.stringify(summary)) + 8;
             if (size > SEARCH_RESULT_BYTES)
                 throw new InputError([{ path: 'catalog', problem: 'A catalog summary exceeds the response safety budget; provider must supply a concise summary.' }]);
@@ -418,7 +424,7 @@ export class DiscoveryCatalog {
             results.push(summary);
         }
         const next = offset + results.length;
-        return { catalog, action, ...(action === 'search' ? { query, retrieval: 'local weighted lexical + curated concepts + typo matching' } : {}), total: ranked.length, catalogTotal: all.length, returned: results.length, offset, results, complete: next === ranked.length, nextCursor: next < ranked.length ? `v2:${binding}:${next}` : null, note: action === 'search' ? 'Ranked summaries, each with a minimal valid example where one exists (a template example is a view for kanvas.publish; an operation example is kanvas_operate arguments). Get exact IDs for full details. More matches are available when nextCursor is present.' : 'Complete visible inventory unless an explicit response-size continuation is shown. Get exact IDs for full details.' };
+        return { catalog, action, ...(action === 'search' ? { query, retrieval: 'local weighted lexical + curated concepts + typo matching' } : {}), total: ranked.length, catalogTotal: all.length, returned: results.length, offset, results, complete: next === ranked.length, nextCursor: next < ranked.length ? `v2:${binding}:${next}` : null, note: action === 'search' ? 'Ranked summaries, each with a minimal valid example where one exists (a template example is a view for kanvas.publish; an operation example uses the tool named on its result: kanvas_operate, kanvas_delete or kanvas_share). Get exact IDs for full details. More matches are available when nextCursor is present.' : 'Complete visible inventory unless an explicit response-size continuation is shown. Get exact IDs for full details.' };
     }
 }
 export const discoveryCatalog = new DiscoveryCatalog();
@@ -441,7 +447,10 @@ export function discoveryResult(name: string, raw: unknown, context: CatalogCont
             tool?: string;
             description: string;
             example?: unknown;
-        }[]).map(item => `${item.id}${item.tool ? " [" + item.tool + "]" : ""} — ${item.description}${item.example !== undefined ? ` Example: ${JSON.stringify(item.example)}` : ''}`);
+            requiredInputs?: string[];
+            fields?: string[];
+            alternatives?: unknown;
+        }[]).map(item => `${item.id}${item.tool ? " [" + item.tool + "]" : ""} — ${item.description}${item.requiredInputs ? ' requiredInputs: '+JSON.stringify(item.requiredInputs)+'; fields: '+JSON.stringify(item.fields)+(item.alternatives ? '; alternatives: '+JSON.stringify(item.alternatives) : '') : ''}${item.example !== undefined ? ` Example: ${JSON.stringify(item.example)}` : ''}`);
         const header = `${input.catalog}${input.prefix ? ` (prefix ${input.prefix})` : ''}: ${data.returned} of ${data.total} visible entries${data.complete ? ' (complete)' : ' (INCOMPLETE: response-size safety limit)'}.`;
         const continuation = data.nextCursor ? `Continue with kanvas_discover catalog=${input.catalog} action=list cursor=${data.nextCursor}. No entries are omitted between pages.` : '';
         return { content: [{ type: 'text', text: [header, ...lines, continuation, OVERVIEW_POINTER, 'Use kanvas_discover action=get with catalog and exact id for full detail.', ...(input.catalog === 'operations' ? ['Resolve one intent with action:resolve and explicit context: filter/sort/highlight; navigate/scroll/zoom; patch/edit; publish/target; inspect/interaction. Recorded metrics: kanvas.activity.read and kanvas.analytics.read.'] : [])].filter(Boolean).join('\n') }] };

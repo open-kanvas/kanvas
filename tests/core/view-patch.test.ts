@@ -136,6 +136,17 @@ describe('revision-bound partial view patches', () => {
   beforeEach(async () => { f = new Fixture(); (await f.seed()); });
   afterEach(async () => { (await f.store.close()); });
 
+  it('maps replace/add to bounded set without bypassing protected paths or retry identity',async()=>{
+    await f.seed({version:1,template:'fact',data:{text:'original'}});
+    const request={sessionId:'session',displayId:'display',requestId:'replace-alias',operations:[{op:'replace',path:'/data/text',value:'changed'}]};
+    const result=await f.engine.patch(owner,request);
+    expect((await f.read()).view!.data.text).toBe('changed');
+    expect(await f.engine.patch(owner,{...request,operations:[{op:'set',path:'/data/text',value:'changed'}]})).toEqual(result);
+    const before=await f.read();
+    for(const path of ['/title','/data/__proto__/polluted','/data/missing/child'])await expect(f.engine.patch(owner,{...request,requestId:randomUUID(),operations:[{op:'add',path,value:'blocked'}]})).rejects.toBeDefined();
+    expect(await f.read()).toEqual(before);
+  });
+
   it('progresses timeline stable IDs atomically with retained visuals, retries, history and CAS',async()=>{
     const events=[{id:'testing',title:'User testing',start:'2026-03-01',visual:{kind:'image',url:'https://example.com/testing.png',alt:'Testing'}},{id:'prototype',title:'Prototype',start:'2026-02-01',visual:{kind:'image',url:'https://example.com/prototype.png',alt:'Prototype'}}];
     await f.seed({version:1,template:'timeline',data:{events}});
@@ -525,12 +536,17 @@ describe("view patch coverage 2", () => {
         const publish = async (template: any, data: any) => { const result = await o.submit(s, [d], { version: 1, template, data }); expect(result.update.status).toBe('prepared'); return result.detail.displays.find(x => x.id === d)!; };
         const current = async () => (await o.detail(s)).displays.find(x => x.id === d)!;
         const definition = { name: 'Team list', schema: { type: 'object', properties: { title: { type: 'string' }, items: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } } }, required: ['title', 'items'] }, html: '<article><h1>{{title}}</h1><ul>{{#each items}}<li>{{name}}</li>{{/each}}</ul></article>', css: 'article {padding: 24px; color: white;} h1 {font-size: 48px;}' };
-        it('revision omission is valid across all advertised numeric revision/version guards; stale errors include retry value', async () => {
+        it('revision guards retain their operation contract; stale errors include retry value', async () => {
             for (const tool of CANONICAL_TOOLS) {
                 const schema = z.toJSONSchema(tool.schema, { unrepresentable: 'any', io: 'input' }) as any;
                 for (const key of ['expectedRevision', 'expectedVersion', 'expectedDraftRevision', 'expectedDeckRevision', 'expectedRevisions'])
-                    if (schema.properties?.[key])
-                        expect(schema.required ?? [], tool.name + ' ' + key).not.toContain(key);
+                    if (schema.properties?.[key]) {
+                        // Decision answer/withdraw intentionally require a current revision;
+                        // aliases must never weaken these pre-existing safety guards.
+                        if (key === 'expectedRevision' && ['kanvas.decision.answer', 'kanvas.decision.withdraw'].includes(tool.name))
+                            expect(schema.required ?? [], tool.name + ' ' + key).toContain(key);
+                        else expect(schema.required ?? [], tool.name + ' ' + key).not.toContain(key);
+                    }
             }
             await publish('checklist', { items: [{ id: 'a', title: 'Task', checked: false }] });
             const display = await current(), checklistId = display.view!.data.checklistId;

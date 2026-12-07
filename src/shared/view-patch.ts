@@ -24,10 +24,10 @@ export const viewPatchOperationSchema = z.discriminatedUnion('op', [
   sequenceOperationSchema,
   z.object({op:z.literal('roster'),action:z.enum(['add','remove','update']),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),shift:itemId,person:itemId.optional(),value:z.object({code:z.string().min(1).max(8).nullable().optional(),note:z.string().max(200).nullable().optional()}).strict().optional()}).strict().describe('Target one roster assignment by date+shift+optional person. add/remove/update; value code/note, null clears. Atomic and revision-bound.'),
   z.object({
-    op: z.literal('set'), path,
+    op: z.enum(['set','replace','add']).describe('replace/add are aliases of set, not RFC 6902 array insertion; parent must exist.'), path,
     value: z.unknown().refine(value => value !== undefined, 'Supply a JSON value.')
       .describe('Set value; parent must exist.'),
-  }).strict(),
+  }).strict().transform(value=>({...value,op:'set' as const})),
   z.object({ op: z.literal('remove'), path }).strict(),
   z.object({
     op: z.literal('appendText'), path,

@@ -1,3 +1,4 @@
+import {withArgumentAliases} from './argument-aliases.js';
 import {operationPolicy} from './operation-policy.js';
 import {decisionTools} from '../decisions.js';
 import {pictureTools} from '../picture-in-picture.js';
@@ -162,7 +163,7 @@ export const CANONICAL_TOOLS: readonly Definition[] = definitions.map(forgiving)
       const description = optional.includes('expectedRevision') ? tool.description.replace(/Requires expectedRevision/gi, 'Optional expectedRevision').replace(/(?:requires?|supply|uses?) (?:the )?current (?:display )?(?:expectedRevision|revision)/gi, 'may use an explicit revision guard') : tool.description;
       return { ...tool, description: description + ` Concurrency: ${requirements} Supplying a stale guard rejects the call; omitting optional guards does not waive authorization or other preconditions. After a conflict, inspect the operation-specific error and read current authorized state before retrying; current-value fields vary by operation.` };
     })
-    .map(tool => Object.hasOwn(SESSION_CONTINUITY_TOOL_GUIDANCE, tool.name) ? { ...tool, description: `${tool.description} ${SESSION_CONTINUITY_TOOL_GUIDANCE[tool.name as keyof typeof SESSION_CONTINUITY_TOOL_GUIDANCE]}` } : tool);
+    .map(tool => Object.hasOwn(SESSION_CONTINUITY_TOOL_GUIDANCE, tool.name) ? { ...tool, description: `${tool.description} ${SESSION_CONTINUITY_TOOL_GUIDANCE[tool.name as keyof typeof SESSION_CONTINUITY_TOOL_GUIDANCE]}` } : tool).map(withArgumentAliases);
 
 export const CANONICAL_TOOL_NAMES = CANONICAL_TOOLS.map(tool => tool.name);
 
@@ -173,7 +174,7 @@ export function canonicalToolDefinitions(): Tool[] {
     return withToolDiscovery({
       name: tool.name,
       description: tool.description,
-      inputSchema: { ...json, ...tool.jsonSchemaExtras, type: 'object' } as Tool['inputSchema'],
+      inputSchema: { ...json, ...tool.jsonSchemaExtras, ...(json.anyOf && tool.jsonSchemaExtras?.anyOf ? {anyOf:json.anyOf,allOf:[{anyOf:tool.jsonSchemaExtras.anyOf}]} : {}), type: 'object' } as Tool['inputSchema'],
       annotations: {
         readOnlyHint: tool.readOnly ?? false,
         destructiveHint: tool.destructive ?? false,

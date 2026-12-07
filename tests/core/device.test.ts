@@ -395,7 +395,8 @@ describe("device coverage 8", () => {
         await expect(service.devices.rename(p, { deviceId: d.id, expectedVersion: 0, role: 'stale' })).rejects.toThrow();
         await expect(service.devices.rename({ userId: other.user!.id }, { deviceId: d.id, location: 'Other' })).rejects.toThrow();
         const listing: any = await service.execute("kanvas.devices.read", {}, p);
-        expect(listing.publishRecipe.view.data.devices.find((x: any) => x.id === d.id)).toMatchObject({ location: 'Office', role: 'Dashboard' });
+        expect(listing.publishRecipe).toMatchObject({tool:'kanvas_operate',arguments:{operationId:'kanvas.publish'}});
+        expect(listing.publishRecipe.arguments.arguments.view.data.devices.find((x: any) => x.id === d.id)).toMatchObject({ location: 'Office', role: 'Dashboard' });
         expect((await service.devices.open(p, d.id)).sessionId).toBe(s.id);
         await service.devices.rename(p, { deviceId: d2.id, location: 'Office' });
         await expect(service.devices.present(p, { match: { location: 'Office' }, sessionId: s.id, displayId: display.id, requestId: 'ambiguous' })).rejects.toThrow(/exactly one/);

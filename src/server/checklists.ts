@@ -1,3 +1,4 @@
+import {aliasObject} from './mcp/argument-aliases.js';
 import {z} from 'zod';
 import type {KanvasService} from './domain.js';
 import type {AuthPrincipal} from './auth.js';
@@ -16,7 +17,18 @@ const placement={index:z.number().int().min(0).max(CHECKLIST_MAX_ITEMS).optional
 export const CHECKLIST_RETAINED_REVISIONS=20;
 const newItem=z.strictObject({id:shape.id,title:shape.title,reference:shape.reference,subtasks:shape.subtasks,summary:shape.summary,detail:shape.detail,source:shape.source,checked:z.boolean().optional(),status:shape.status,tags:shape.tags,fields:shape.fields,...placement});
 const text=(max:number)=>z.string().max(max).nullable().optional();
-const change=z.strictObject({item:ref,title:shape.title.optional(),reference:text(200),summary:text(500),detail:text(TASK_DETAIL_MAX),source:text(500),checked:z.boolean().optional(),status:text(40),tags:shape.tags,fields:z.record(z.string().max(40),z.string().max(200).nullable()).optional(),...placement});
+const canonicalChange=z.strictObject({item:ref,title:shape.title.optional(),reference:text(200),summary:text(500),detail:text(TASK_DETAIL_MAX),source:text(500),checked:z.boolean().optional(),status:text(40),tags:shape.tags,fields:z.record(z.string().max(40),z.string().max(200).nullable()).optional(),...placement});
+const change=aliasObject(z.strictObject({...canonicalChange.shape,
+ item:ref.optional(),id:ref.optional().describe('Alias of item; use one field or identical references.'),
+ note:text(TASK_DETAIL_MAX).describe('Alias of detail; conflicting values are rejected.'),
+}).meta({anyOf:[{required:['item']},{required:['id']}]}),'detail','note').transform((value,ctx)=>{
+ const {id,...result}=value;
+ if(id!==undefined){
+  if(result.item!==undefined&&result.item!==id){ctx.addIssue({code:'custom',path:['id'],message:'Conflicting id and item.'});return z.NEVER;}
+  result.item=id;
+ }
+ return result;
+}).pipe(canonicalChange);
 const dataShape=checklistDataSchema.shape;
 export const checklistReadSchema=z.strictObject({sessionId:sessionKey,checklistId:identifier.optional(),revision:revision.optional(),item:ref.optional(),status:z.array(z.string().max(40)).max(12).optional(),tags:z.array(z.string().max(30)).max(12).optional(),done:z.boolean().optional(),sort:dataShape.sort,offset:z.number().int().min(0).max(CHECKLIST_MAX_ITEMS).default(0),limit:z.number().int().min(1).max(CHECKLIST_MAX_ITEMS).default(50)});
 export const checklistUpdateSchema=z.strictObject({sessionId:sessionKey,checklistId:identifier,expectedRevision:revision.optional(),requestId:identifier,
@@ -50,7 +62,7 @@ export const checklistTools: Definition[] = [
         searchAliases: ["task list", "task-list", "tasklist", "tasks", "kanvas.checklist.read"]
     },
     {
-        name: "kanvas.checklist.update", summary: "Change tasks, subtasks, expansion, sorting, or filters when maintaining a saved checklist by stable identity.", idempotent: true, schema: checklistUpdateSchema, description: 'Saves the durable list and refreshes matching unheld displays only. Held displays keep their content and revision; release hold and call checklist.show to catch up. Identical retries never publish skipped displays. Returns durable updateId/requestId receipts; delivery waits up to the configurable 2-second default, and late acknowledgements remain recoverable through kanvas.update.status. Change a saved checklist by item (add, items, check, uncheck, remove, highlight, expand, collapse, collapseAll, sort, filter, columns, showNumber, showReference). Position additions/edited items with index, before or after (id or number; one positioning field). undo:true restores the exact previous state; restoreRevision restores one of the last 20 revisions. Read revision to inspect it. Undo/restore cannot be combined with other changes. subtasks:[{item,add,items,check,uncheck,remove,highlight}] addresses stable subtask ids within a parent; unnamed items stay untouched and numbers never change. expand/collapse accept item ids or numbers; collapseAll closes every item. A changed highlight opens only its new item; explicit expansion in the same update is applied afterward. Create one by publishing a checklist view.',
+        name: "kanvas.checklist.update", summary: "Change tasks, subtasks, expansion, sorting, or filters when maintaining a saved checklist by stable identity.", idempotent: true, schema: checklistUpdateSchema, description: 'Saves the durable list and refreshes matching unheld displays only. Held displays keep their content and revision; release hold and call checklist.show to catch up. Identical retries never publish skipped displays. Returns durable updateId/requestId receipts; delivery waits up to the configurable 2-second default, and late acknowledgements remain recoverable through kanvas.update.status. items accepts id as an alias of item and note as an alias of detail; conflicting aliases are rejected. highlight remains a top-level item ID/number, not an item field. Change a saved checklist by item (add, items, check, uncheck, remove, highlight, expand, collapse, collapseAll, sort, filter, columns, showNumber, showReference). Position additions/edited items with index, before or after (id or number; one positioning field). undo:true restores the exact previous state; restoreRevision restores one of the last 20 revisions. Read revision to inspect it. Undo/restore cannot be combined with other changes. subtasks:[{item,add,items,check,uncheck,remove,highlight}] addresses stable subtask ids within a parent; unnamed items stay untouched and numbers never change. expand/collapse accept item ids or numbers; collapseAll closes every item. A changed highlight opens only its new item; explicit expansion in the same update is applied afterward. Create one by publishing a checklist view.',
         domain: "checklist",
         requiredScope: "publish",
         discovery: {"group":"content","hint":"Change single items of a saved checklist: add, edit fields, check, uncheck, remove, highlight, sort, filter. Never republish the list.","examples":[{"sessionId":"session-id","checklistId":"checklist-id","requestId":"check-7","check":[7],"highlight":8}]},

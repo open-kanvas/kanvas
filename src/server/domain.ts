@@ -712,7 +712,7 @@ export class KanvasService implements McpService {
                     windows: (await asyncMap(windows.slice(0, 40), async (w) => ({ id: w.id, ...(w.name ? { name: w.name.slice(0, 120) } : {}), connected: Boolean(w.connected), ...(w.lastSeenAt ? { lastSeenAt: w.lastSeenAt } : {}), ...(await place(w.current)) }))) };
             })) };
         const parsed = devicesViewDataSchema.safeParse(data);
-        return parsed.success ? { tool: "kanvas.publish", note: 'Choose the target session and display. The view lists only this account’s own devices and windows.', view: { version: 1, template: 'devices', title: 'Devices and windows', showTitle: true, data: parsed.data } } : undefined;
+        return parsed.success ? { tool: "kanvas_operate", note: 'Choose the target session and display. The view lists only this account’s own devices and windows.', arguments: {operationId: 'kanvas.publish', arguments: {view: { version: 1, template: 'devices', title: 'Devices and windows', showTitle: true, data: parsed.data }}} } : undefined;
     }
     /** One canonical size per display: the largest connected screen that is in
      * the foreground (any connected screen when none is). It changes only when

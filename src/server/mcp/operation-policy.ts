@@ -1,4 +1,4 @@
-/** Placement and potential effects are separate. Owner accepted truthful hints
+/** Per-operation effects stay conservative; the owner selected aggregate Operate false on Dec 7. Placement and potential effects are separate. Owner accepted truthful hints
  * on 2026-12-06 without moving any operation. Official destructiveHint:false
  * means only additive updates, not reversible or authorized writes.
  * Preserve declared destructive effects; conservatively retain the SDK's true

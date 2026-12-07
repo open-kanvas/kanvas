@@ -110,7 +110,7 @@ export function discoveryToolDefinitions(): Tool[] {
             inputSchema.properties = { ...inputSchema.properties, catalog: { type: 'string', enum: ['operations', 'templates', 'help'] }, action: { type: 'string', enum: ['overview', 'resolve', 'list', 'search', 'get'] } };
             inputSchema.required = [];
         }
-        return { name, title: toolTitles[name], description: descriptions[name], inputSchema, annotations: { readOnlyHint: read, destructiveHint: !read, idempotentHint: read, openWorldHint: name === 'kanvas_share' || name === 'kanvas_operate' } };
+        return { name, title: toolTitles[name], description: descriptions[name], inputSchema, annotations: { readOnlyHint: read, destructiveHint: !read && name !== 'kanvas_operate', idempotentHint: read, openWorldHint: name === 'kanvas_share' || name === 'kanvas_operate' } };
     });
 }
 function schemaTerms(value: unknown): string {

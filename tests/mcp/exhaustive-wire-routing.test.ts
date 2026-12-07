@@ -36,7 +36,7 @@ it.each(['modern','legacy'])('%s rejects all wrong group envelopes and foreign a
  const listed=(await c.listTools()).tools;expect(listed.map((x:any)=>x.name)).toEqual(tools);
  expect(listed.map((x:any)=>x.annotations)).toEqual([
   {readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
-  {readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:true},
+  {readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:true},
   {readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false},
   {readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:true},
  ]);

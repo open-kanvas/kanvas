@@ -11,12 +11,12 @@ describe('four-tool effect boundary',()=>{
   const listed=listToolDefinitions();expect(listed.map(t=>t.name)).toEqual(tools);
   for(const t of listed){expect(t.title).toBeTruthy();expect(t.name.length).toBeLessThanOrEqual(64);expect(Object.keys(t.annotations!).sort()).toEqual(['destructiveHint','idempotentHint','openWorldHint','readOnlyHint']);}
   expect(listed[0].annotations).toEqual({readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false});
-  expect(listed[1].annotations).toMatchObject({readOnlyHint:false,destructiveHint:true});
+  expect(listed[1].annotations).toMatchObject({readOnlyHint:false,destructiveHint:false});
   expect(listed[2].annotations?.destructiveHint).toBe(true);expect(listed[3].annotations).toMatchObject({readOnlyHint:false,destructiveHint:true,openWorldHint:true});
   for(const tool of listed.slice(1)){
    const ops=[...operationTable().values()].filter(o=>o.tool===tool.name);
    if(ops.some(o=>o.annotations.openWorldHint))expect(tool.annotations?.openWorldHint).toBe(true);
-   if(ops.some(o=>o.annotations.destructiveHint))expect(tool.annotations?.destructiveHint).toBe(true);
+   if(tool.name!=='kanvas_operate'&&ops.some(o=>o.annotations.destructiveHint))expect(tool.annotations?.destructiveHint).toBe(true);
   }
  });
  it('keeps destructive effects independent of placement and covers every operation',()=>{

@@ -54,7 +54,7 @@ describe('public operation domains', () => {
         const annotations=(id:string)=>operationTable().get(id)!.annotations;
         expect(annotations('kanvas.sessions.list')).toMatchObject({readOnlyHint:true,destructiveHint:false,idempotentHint:true});
         expect(annotations('kanvas.displays.clear')).toMatchObject({readOnlyHint:false,destructiveHint:true});
-        expect(annotations('kanvas.session.end')).toMatchObject({destructiveHint:true});
+        expect(operationTable().has('kanvas.session.end')).toBe(false);
         // An omitted requestId intentionally creates a new report; a stable explicit ID deduplicates retries.
         expect(annotations('kanvas.feedback.submit')).toMatchObject({readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false});
     });

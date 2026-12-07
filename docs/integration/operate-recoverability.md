@@ -13,11 +13,11 @@ Concrete counterexamples beyond retired session.end:
 - monitoring.stop cancels work; monitoring.update replaces configuration and resets health. Missed samples and previously delivered external requests cannot be recovered.
 - toast/decision/pointing cleanup expires or removes transient state. Decision outcomes cannot be made never-happened; ordinary decision retention is bounded.
 
-Two options if a new policy decision is required:
-1. **Recommended minimal path:** keep truthful conservative destructiveHint:true for mixed Operate, ship the recovery history and concise effects description, then test actual client permission controls after DEV deployment. Keep existing placements and authorization.
-2. Redesign/repartition Operate so *every* reachable mutation is genuinely additive (including indirect effects), moving non-additive control/replacement/access actions to another existing group or a newly approved surface. This is a broader compatibility/product decision, not a flag-only fix.
+## Superseding owner policy decision — 2026-12-07
 
-The old 0.47 annotation approval is historical context, not approval of this new round or permission to promote it. No blanket false flags are applied here.
+The owner explicitly chose aggregate kanvas_operate.destructiveHint:false for this DEV release despite the semantic exceptions above. This supersedes the earlier recommendation to retain aggregate true. Delete/Share and per-operation conservative effect metadata remain unchanged; no operation repartition occurs in this round. Future repartition/redesign requires a separate decision. Runtime authorization, scopes, confirmations, CAS, revocation and archive-first safeguards are unchanged.
+
+This flag choice is not evidence of additive-only behavior or full recoverability, and does not guarantee any external client's approval UX. Actual Claude behavior remains acceptance testing after DEV deployment. The previous 0.47 acceptance does not authorize main/PROD promotion of 0.48.
 
 ## Settings and guidance history
 
@@ -39,7 +39,7 @@ Example: read {kind:"preferences"}; choose entries[n].value.config; call prefere
 - **outcome/access:** consumes approvals, acknowledges/changes workflow outcomes, visibility or access; reversal is not equivalent to recovering original state.
 - **loss/replacement:** explicit replacement/deletion or bounded retention with no complete guaranteed recovery.
 
-All writes retain conservative destructive hints; read hints remain false. The inventory is an explicit audit classification, not an authorization registry or runnable dispatch table.
+Per-operation writes retain conservative destructive hints; read hints remain false. The aggregate Operate false is the explicit owner-selected exception described above. The inventory is an explicit audit classification, not an authorization registry or runnable dispatch table.
 
 | Operation | Classification | Recovery limit |
 |---|---|---|

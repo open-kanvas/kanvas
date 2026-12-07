@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { KanvasService } from './domain.js';
 import { type AuthPrincipal } from './auth.js';
-import { AppError, id, now, required } from './store.js';
+import { AppError, id, now, required, type Store } from './store.js';
 import type { SessionRecord } from '../shared/types.js';
 const identifier=z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 export const archiveListSchema=z.object({sessionId:identifier.optional()}).strict();
@@ -15,18 +15,7 @@ interface Target {id:string;sessionId?:string;name?:string;view?:unknown;revisio
 export class Archive {
  constructor(readonly service:KanvasService){}
  /** Startup-only compatibility migration. No content, report or audit row is removed. */
- async migrateEnded(){return this.service.store.atomic(async()=>this.service.store.transaction(async()=>{
-   let migrated=0;
-   for(const session of await this.service.store.list<SessionRecord>('session',undefined,true)){
-     if(!session.endedAt)continue;
-     session.legacyEndedAt??=session.endedAt;session.archivedAt??=session.endedAt;delete session.endedAt;
-     await this.service.store.put('session',session);
-     await this.service.monitoring.cancelSession(session.id);
-     await this.service.accounts.audit('session.ended-migrated-to-archive',{sessionId:session.id,details:{legacyEndedAt:session.legacyEndedAt}});
-     migrated++;
-   }
-   return {migrated};
- }));}
+ async migrateEnded(){return migrateEndedSessions(this.service.store,this.service.monitoring,this.service.accounts);}
  private kind(resource:string){return resource==='view'?'display-history':resource;}
  private async owner(p:AuthPrincipal,sessionId:string){
    await this.service.fullAccount(p,'publish');await this.service.auth.assertCurrent(p,'publish',sessionId);
@@ -118,4 +107,19 @@ export class Archive {
      }
    }else{await store.delete('display-history',target.id);}
  }
+}
+
+/** Exact-field migration shared by startup and the guarded timer-free prestart runner. */
+export async function migrateEndedSessions(store:Store,monitoring:Pick<KanvasService['monitoring'],'cancelSession'>,accounts:Pick<KanvasService['accounts'],'audit'>){
+ return store.atomic(async()=>store.transaction(async()=>{
+  let migrated=0;
+  // Do not use normal compatibility reads: they intentionally hide retired config fields.
+  const rows=await store.query<{value:string}>('SELECT value FROM documents WHERE kind=$1 ORDER BY rowid',['session']);
+  for(const row of rows.rows){const session=JSON.parse(row.value) as SessionRecord;if(!session.endedAt)continue;
+   session.legacyEndedAt??=session.endedAt;session.archivedAt??=session.endedAt;delete session.endedAt;
+   await store.put('session',session);await monitoring.cancelSession(session.id);
+   await accounts.audit('session.ended-migrated-to-archive',{sessionId:session.id,details:{legacyEndedAt:session.legacyEndedAt}});migrated++;
+  }
+  return {migrated};
+ }));
 }

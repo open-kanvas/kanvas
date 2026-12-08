@@ -324,8 +324,16 @@ export class SessionReports {
         input=reportsUpdateSchema.parse(input);
         return this.store.atomic(async()=>{
             const reports: ReportReceipt[]=[];
-            for(const item of input.reports){
-                const result=await this.update(principal,{...item,status:input.status,note:input.note});
+            for(const [index,item] of input.reports.entries()){
+                let result: ReportRecord|ReportReceipt;
+                try { result=await this.update(principal,{...item,status:input.status,note:input.note}); }
+                catch(error){
+                    // Single-report advice says the optional guard may be omitted; bulk
+                    // revisions are mandatory. Name the stale item by position only.
+                    if(error instanceof AppError&&error.code==='REVISION_CONFLICT'&&'currentRevision' in error&&Number.isSafeInteger(error.currentRevision))
+                        throw Object.assign(new AppError('REVISION_CONFLICT',`Revision conflict at reports[${index}]: its current revision is ${error.currentRevision}. The whole batch rolled back; read current revisions and resubmit every item with its current expectedRevision.`,409),{currentRevision:error.currentRevision});
+                    throw error;
+                }
                 reports.push(this.receipt(result));
             }
             return {atomic:true,updatedCount:reports.length,reports};

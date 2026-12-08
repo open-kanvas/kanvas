@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {viewSchema,leafViewSchema} from '../shared/view-schemas.js';
-import {feedbackSubmitSchema,errorReportSchema,reportsReadSchema,reportUpdateSchema} from '../shared/reports.js';
+import {feedbackSubmitSchema,errorReportSchema,reportsReadSchema,reportUpdateSchema,reportsUpdateSchema,reportPatchSchema} from '../shared/reports.js';
 import {AppError} from './store.js';
 import {COUNTDOWN_TARGET_TIME_RULE,timerValidationRule} from '../shared/timer.js';
 
@@ -17,7 +17,9 @@ function fields(value: unknown, names = publicFields): void {
   for (const child of Object.values(value)) fields(child, names);
 }
 fields(z.toJSONSchema(viewSchema, { unrepresentable: 'any' }));
-for (const schema of [feedbackSubmitSchema, errorReportSchema, reportsReadSchema, reportUpdateSchema]) fields(z.toJSONSchema(schema, { unrepresentable: 'any', io: 'input' }));
+// Every report operation's schema-owned names, including bulk review items and
+// author patches. Received values and unknown keys stay private.
+for (const schema of [feedbackSubmitSchema, errorReportSchema, reportsReadSchema, reportUpdateSchema, reportsUpdateSchema, reportPatchSchema]) fields(z.toJSONSchema(schema, { unrepresentable: 'any', io: 'input' }));
 
 const toolFields = new WeakMap<z.ZodType, Set<string>>();
 function fieldsFor(schema?: z.ZodType): Set<string> {

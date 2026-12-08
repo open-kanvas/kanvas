@@ -27,6 +27,8 @@ test('0.49 production split fitting, real publish telemetry and missing viewport
    const g=await geometry();expect(g.every(p=>p.maxY>1)).toBe(true);
    const scroll=await frames.evaluateAll(es=>es.map(e=>{const s=(e as HTMLIFrameElement).contentDocument!.querySelector<HTMLElement>('.table-scroll')!;s.scrollTop=s.scrollHeight;return {rows:s.querySelectorAll('tbody tr').length,tabIndex:s.tabIndex,scrollTop:s.scrollTop};}));
    expect(scroll.every(p=>p.rows===100&&p.tabIndex===0&&p.scrollTop>0)).toBe(true);
+   // Presence and navigation telemetry are independent asynchronous reports; require fresh exact dimensions, not their arrival order.
+   await expect.poll(async()=>{const observed=await call('kanvas.update.status',{sessionId,requestId});return observed.delivery[displayId].paneFit.some((h:any)=>h.viewportSource==='reported'&&h.viewport.width===size.width&&h.viewport.height===size.height);}).toBe(true);
    const status=await call('kanvas.update.status',{sessionId,requestId});
    expect(status.delivery[displayId].paneFit.some((h:any)=>h.viewportSource==='reported'&&h.viewport.width===size.width&&h.viewport.height===size.height)).toBe(true);
    const navigation=await call('kanvas.navigation.read',{sessionId,displayId});expect(navigation.capabilities.fit).toBe(true);

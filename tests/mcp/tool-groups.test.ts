@@ -20,8 +20,8 @@ describe('four-tool effect boundary',()=>{
   }
  });
  it('keeps destructive effects independent of placement and covers every operation',()=>{
-  const ops=[...operationTable().values()];expect(ops).toHaveLength(211);expect(operationTable().has('kanvas.session.end')).toBe(false);expect(operationTable().get('kanvas.history.read')).toMatchObject({tool:'kanvas_operate',annotations:{readOnlyHint:true,destructiveHint:false}});
-  expect(ops.filter(o=>o.tool==='kanvas_operate')).toHaveLength(177);
+  const ops=[...operationTable().values()];expect(ops).toHaveLength(212);expect(operationTable().has('kanvas.session.end')).toBe(false);expect(operationTable().get('kanvas.history.read')).toMatchObject({tool:'kanvas_operate',annotations:{readOnlyHint:true,destructiveHint:false}});
+  expect(ops.filter(o=>o.tool==='kanvas_operate')).toHaveLength(178);
   expect(ops.filter(o=>o.tool==='kanvas_delete')).toHaveLength(11);
   expect(ops.filter(o=>o.tool==='kanvas_share')).toHaveLength(23);
   for(const op of ops){

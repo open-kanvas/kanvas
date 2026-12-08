@@ -429,11 +429,13 @@ export async function createApp(options: AppOptions = {}) {
     app.post('/api/feedback', operation("kanvas.feedback.submit", bodyObject));
     app.post('/api/error-reports', operation("kanvas.error.report", bodyObject));
     app.get('/api/reports', operation("kanvas.reports.read", req => ({ ...req.query, ...(req.query.allAccounts ? { allAccounts: req.query.allAccounts === 'true' } : {}), ...(req.query.limit ? { limit: Number(req.query.limit) } : {}) })));
+    app.post('/api/reports/review', operation("kanvas.reports.update", bodyObject));
     app.patch('/api/reports/:reportId', operation("kanvas.report.update", req => ({ ...bodyObject(req), reportId: String(req.params.reportId) })));
     app.post('/api/sessions/:id/feedback', operation("kanvas.feedback.submit", sessionArgs));
     app.post('/api/sessions/:id/error-reports', operation("kanvas.error.report", sessionArgs));
     app.get('/api/sessions/:id/reports', operation("kanvas.reports.read", req => ({
         ...sessionArgs(req),
+        ...Object.fromEntries(['fields','reportId','createdBefore','createdAfter','title'].filter(key=>req.query[key]!==undefined).map(key=>[key,req.query[key]])),
         ...(req.query.status !== undefined ? { status: req.query.status } : {}),
         ...(req.query.kind !== undefined ? { kind: req.query.kind } : {}),
         ...(req.query.afterId !== undefined ? { afterId: req.query.afterId } : {}),

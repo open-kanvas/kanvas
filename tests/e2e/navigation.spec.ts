@@ -326,13 +326,13 @@ test('zoom fills the physical viewport, reading stays readable, and actual DOM i
  for(const scale of [1.6,2,2.5,1]){
 
   // Use a persisted real observation's tab ID through the isolated test DB, never credentials.
-  const store=new Store(testDatabase(process.env.KANVAS_E2E_RUN_ID!));let tab:string;try{await store.ready;const viewers=await store.list<any>('viewer',s);tab=viewers.find(v=>v.displayId===d.id)!.tabId;}finally{await store.close();}
+  const store=new Store(testDatabase(process.env.KANVAS_E2E_RUN_ID!),undefined,true);let tab:string;try{await store.ready;const viewers=await store.list<any>('viewer',s);tab=viewers.find(v=>v.displayId===d.id)!.tabId;}finally{await store.close();}
   const result=await sessionApi<any>(page,`/api/sessions/${s}/displays/${d.id}/navigation`,'POST',{tabId:tab,requestId:crypto.randomUUID(),expectedRevision:revision,navigation:{action:'zoom',scale}});expect(result.status).toBe(200);
   await expect.poll(async()=>page.locator('.viewer-candidate .render-surface').evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,zoom:getComputedStyle(el).zoom}))).toMatchObject({zoom:String(scale)});
   const box=await page.locator('.viewer-candidate .render-surface').boundingBox(),viewport=page.viewportSize()!;expect(box!.width).toBeGreaterThan(viewport.width*.95);expect(box!.height).toBeGreaterThan(viewport.height*.85);
  }
  const inspected=await sessionApi<any>(page,`/api/sessions/${s}/displays/${d.id}/inspect`,'POST',{detail:'dom',maxNodes:8,maxDepth:3});expect(inspected.status).toBe(200);const dom=inspected.data.observations.find((x:any)=>x.domAvailable)?.dom;expect(dom).toBeTruthy();expect(dom.theme).toBe('dark');expect(dom.elements.length).toBeLessThanOrEqual(8);expect(dom.css).toContain('font-size');expect(dom.html).not.toContain('csrf');expect(dom.truncated).toBe(true);
- const store=new Store(testDatabase(process.env.KANVAS_E2E_RUN_ID!));try{await store.ready;await expect.poll(async()=> (await store.list<any>('delivery-paint',s)).length).toBeGreaterThan(0);const rows=await store.list<any>('delivery-paint',s);expect(rows[0]).toMatchObject({revision:revision,paintConfirmed:true,request:expect.any(Object)});expect(rows[0].receiveToPaintMs).toBeGreaterThanOrEqual(0);}finally{await store.close();}
+ const store=new Store(testDatabase(process.env.KANVAS_E2E_RUN_ID!),undefined,true);try{await store.ready;await expect.poll(async()=> (await store.list<any>('delivery-paint',s)).length).toBeGreaterThan(0);const rows=await store.list<any>('delivery-paint',s);expect(rows[0]).toMatchObject({revision:revision,paintConfirmed:true,request:expect.any(Object)});expect(rows[0].receiveToPaintMs).toBeGreaterThanOrEqual(0);}finally{await store.close();}
 });
 });
 

@@ -57,10 +57,11 @@ export const browserAuthTools: readonly Definition[] = [
 ];
 
 /** App sign-ins are normal browser sign-ins, not another authentication system. */
-export const appAuthTools:readonly Definition[]=browserAuthTools.map(tool=>({...tool,
- name:tool.name.replace('browser.auth','app.auth'),
- summary:tool.name.endsWith('.list')?'List native app full-account sign-ins and their model metadata.':'Revoke selected or all native app sign-ins, including push and share capabilities.',
- description:tool.name.endsWith('.list')?'List native app sign-ins attached to normal full-account browser authentication. Metadata identifies apps; it is not authentication or verified hardware. Returns public management IDs, never cookies.':'Revoke one app browserSessionId or all app sign-ins with confirm:true and requestId. Immediately invalidates normal browser authentication plus bound native push, notification actions and sharing. Does not revoke ordinary browsers or OAuth clients.',
- searchAliases:['native','app sign-in','Android','Google TV',tool.name.replace('browser.auth','app.auth')],
- discovery:{group:'access',hint:'Normal full-account app sign-ins; list or revoke app access, notifications and sharing.',examples:tool.discovery?.examples}
-}));
+export const appAuthTools:readonly Definition[]=[
+ {...browserAuthTools[0],name:'kanvas.app.auth.list',schema:browserListSchema,
+ summary:'List native app full-account sign-ins when reviewing app access and its unverified model metadata separately from browsers.',
+ description:'List native app sign-ins attached to normal full-account browser authentication. Metadata identifies apps; it is not authentication or verified hardware. Returns public management IDs, never cookies.'},
+ {...browserAuthTools[1],name:'kanvas.app.auth.revoke',schema:browserRevokeSchema,
+ summary:'Revoke selected or all native app sign-ins when confirmed app access, push notifications, and sharing should end.',
+ description:'Revoke one app browserSessionId or all app sign-ins with confirm:true and requestId. Immediately invalidates normal browser authentication plus bound native push, notification actions and sharing. Does not revoke ordinary browsers or OAuth clients.'}
+].map(tool=>({...tool,searchAliases:['native','app sign-in','Android','Google TV',tool.name],discovery:{group:'access',hint:'Normal full-account app sign-ins; list or revoke app access, notifications and sharing.',examples:tool.discovery?.examples}}));

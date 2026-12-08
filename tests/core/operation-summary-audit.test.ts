@@ -20,7 +20,7 @@ function authoredDefinitions() {
     const visit = (node: ts.Node) => {
       if (ts.isObjectLiteralExpression(node)) {
         const properties = node.properties.filter(ts.isPropertyAssignment);
-        const property = (key: string) => properties.find(p => p.name.getText(source).replace(/['"]/g, '') === key)?.initializer;
+        const property = (key: string) => properties.find(p => p.name.getText(source).replace(/['"]/g, '') === key)?.initializer ?? node.properties.find(p => ts.isShorthandPropertyAssignment(p) && p.name.text === key);
         const name = property('name');
         if (name && ts.isStringLiteral(name) && name.text.startsWith('kanvas.') && property('schema') && property('description')) {
           const summary = property('summary');

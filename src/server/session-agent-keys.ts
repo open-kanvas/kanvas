@@ -139,7 +139,7 @@ export class SessionAgentKeys{
  }
 }
 export const sessionAgentKeyTools:Definition[]=[
- ['create',createSchema,'Create a revocable session agent key with an explicitly required lifetime in seconds. Secret returned once; self-contained content only.'],
- ['list',listSchema,'List active restricted agent keys for an owned session without returning secrets.'],
- ['revoke',revokeSchema,'Revoke a session agent key; published content remains.'],
-].map(([action,schema,description])=>({name:'kanvas.session.key.'+action,summary:String(description),description:String(description),schema:schema as z.ZodType,domain:'session',requiredScope:action==='list'?'read':'publish',readOnly:action==='list',idempotent:true,discovery:{group:'sessions',hint:String(description),examples:[{sessionId:'session-id',...(action==='create'?{name:'Build agent',lifetimeSeconds:172800,requestId:'key-1'}:action==='revoke'?{keyId:'key-id'}:{})}]},searchAliases:['session agent key','subagent']}));
+ {name:"kanvas.session.key.create", schema:createSchema, description:'Create a revocable session agent key with an explicitly required lifetime in seconds. Secret returned once; self-contained content only.', summary:"Create a revocable session agent key when delegating self-contained work with an explicitly bounded lifetime."},
+ {name:"kanvas.session.key.list", schema:listSchema, description:'List active restricted agent keys for an owned session without returning secrets.', summary:"List active restricted agent keys when reviewing delegated access to an owned session without exposing secrets."},
+ {name:"kanvas.session.key.revoke", schema:revokeSchema, description:'Revoke a session agent key; published content remains.', summary:"Revoke a session agent key when ending delegated access while preserving its previously published content."}
+].map(({name,schema,description,summary})=>{const action=name.slice(19);return {name,summary,description,schema:schema as z.ZodType,domain:'session',requiredScope:action==='list'?'read':'publish',readOnly:action==='list',idempotent:true,discovery:{group:'sessions',hint:String(description),examples:[{sessionId:'session-id',...(action==='create'?{name:'Build agent',lifetimeSeconds:172800,requestId:'key-1'}:action==='revoke'?{keyId:'key-id'}:{})}]},searchAliases:['session agent key','subagent']};});

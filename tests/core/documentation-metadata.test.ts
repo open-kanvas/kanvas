@@ -33,8 +33,11 @@ it('ordinary guidance context and read-only resolver proposals are distinguished
  expect(parseDiscoveryInput('kanvas_operate',input).arguments).toEqual({});
  expect(input.arguments).toEqual({});
  const description=discoveryToolDefinitions().find(t=>t.name==='kanvas_discover')!.description!;
- expect(description).toContain('Service-scoped analytics includes recorded HTTP average duration');
- expect(description).toContain('account activity analytics counts events');
+ expect(description).toContain('It never runs account read operations or mutations.');
+ const analytics=CANONICAL_TOOLS.find(t=>t.name==='kanvas.analytics.read')!.description;
+ expect(analytics).toContain('byDateAndType matrix (date, type, events)');
+ expect(analytics).toContain('Service scope is restricted to deployment-configured service administrators');
+ expect(analytics).not.toContain('recorded latency');
  expect(description).not.toContain('Activity and analytics operations expose recorded latency');
 });
 it('activity and topology responses describe indefinite storage versus the bounded read projection',async()=>{

@@ -43,7 +43,11 @@ describe('full publications preserve compatible, authoritative participation', (
     success(await viewer.request('POST', `${path()}/applied`, { revision: initial.revision }));
     expect((await current()).delivery).toMatchObject({ status: 'applied', revision: initial.revision });
     const edited = success(await edit(close(initial.view!).data, initial.revision));
-    expect(edited.delivery).toMatchObject({ status: 'pending', revision: edited.revision });
+    // Edit responses retain the display observation separately from the per-display
+    // publication receipt. This fixture sends ACKs but has no connected receiver.
+    expect((edited as DisplayRecord & {displayDelivery: unknown}).displayDelivery).toMatchObject({ status: 'pending', revision: edited.revision });
+    expect(edited.delivery).toMatchObject({ [displayId]: { status: 'offline', revision: edited.revision } });
+    expect((await current()).delivery).toMatchObject({ status: 'pending', revision: edited.revision });
     expect(edited.appliedRevision).toBe(initial.revision);
     success(await viewer.request('POST', `${path()}/applied`, { revision: edited.revision }));
     expect((await current()).delivery).toMatchObject({ status: 'applied', revision: edited.revision });

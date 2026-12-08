@@ -21,7 +21,8 @@ const access = new Set([
 const external = new Set([
  'kanvas.link.open','kanvas.monitoring.start','kanvas.monitoring.update',
  'kanvas.icons.search','kanvas.fonts.list','kanvas.display.snapshot','kanvas.notifications.send',
- 'kanvas.publish','kanvas.display.edit','kanvas.view.patch','kanvas.display.navigate',
+ // Publish targets the selected Kanvas displays; this hint does not grant network access.
+ 'kanvas.display.edit','kanvas.view.patch','kanvas.display.navigate',
  'kanvas.pin.recall','kanvas.presentation.cue','kanvas.presentation.navigate',
  'kanvas.account.templates.publish','kanvas.display.pip.update','kanvas.video.control',
  'kanvas.window.present','kanvas.device.present','kanvas.connection.redirect',

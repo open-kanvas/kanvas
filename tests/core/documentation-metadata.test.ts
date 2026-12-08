@@ -11,7 +11,7 @@ it('concurrency prose names only actual guards and their schema optionality',()=
  let checked=0;const seen=new Set<string>();
  for(const tool of CANONICAL_TOOLS){
   // Alias transforms are ZodPipe wrappers; concurrency belongs to the final canonical object.
-  let schema=tool.schema;while(schema instanceof z.ZodPipe)schema=schema.out;
+  let schema:unknown=tool.schema;while(schema instanceof z.ZodPipe)schema=schema.out;
   const shape=schema instanceof z.ZodObject?schema.shape:undefined;
   const guards=shape?Object.keys(shape).filter(key=>/^expected(?:.*Revision(?:s)?|Version)$/.test(key)):[];
   const suffix=tool.description.split(' Concurrency: ')[1];

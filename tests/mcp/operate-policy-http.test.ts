@@ -23,6 +23,7 @@ it.each(['modern','legacy'] as const)('%s exposes matching Operate annotations i
   expect(entry.tool).toBe(op.tool);expect(entry.annotations).toEqual(op.annotations);
   const summary=data.operations.find((x:any)=>x.id===op.id);
   expect(summary.tool).toBe(op.tool);expect(summary.annotations).toEqual(entry.annotations);
+  if(op.id==='kanvas.publish')expect(entry.annotations.openWorldHint).toBe(false);
   expect(entry.annotations.destructiveHint,op.id).toBe(op.tool!=='kanvas_operate');
  }
  expect(h.service.calls).toEqual([]);

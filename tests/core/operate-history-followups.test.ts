@@ -24,13 +24,15 @@ it('restores saved planner items and committed export; subsequent edits use rest
  }
  await expect(svc.navigate(p,{...nav,expectedRevisions:{[d.id]:committed.revision},requestId:'stale'})).rejects.toMatchObject({code:'REVISION_CONFLICT'});
  const restored=await svc.navigate(p,nav);expect(await svc.navigate(p,nav)).toMatchObject({id:restored.id});
- const saved=await read();expect(saved.items).toEqual(committed.items);expect(saved.status).toBe('committed');expect(saved.ics).toBe(committed.ics);
+ const saved=await read();expect(saved.items).toEqual(committed.items);expect(saved.status).toBe('committed');
+ if(!('ics' in saved && 'ics' in committed))throw new Error('Expected both committed ICS exports');
+ expect(saved.ics).toEqual(expect.stringContaining('BEGIN:VCALENDAR'));expect(saved.ics).toBe(committed.ics);
  expect((await h.runtime.store.get<any>('display',d.id)).view.data.items).toEqual(committed.items);
  expect(await svc.history.frames(await svc.display(p,s.id,d.id))).toEqual(frames.map(f=>({...f,current:f.revision===committed.revision})));
  await svc.planners.edit(p,{sessionId:s.id,displayId:d.id,expectedRevision:saved.revision,requestId:'edit-restored',upsertItems:[{...items[0],title:'New edit after restore'}]});
  expect((await read()).items).toEqual([{...items[0],title:'New edit after restore'},items[1]]);
  // A new edit appends without discarding the old forward revision.
- expect((await svc.history.frames(await svc.display(p,s.id,d.id))).some(f=>f.view?.data.items?.[0]?.title==='Changed appointment')).toBe(true);
+ expect((await svc.history.frames(await svc.display(p,s.id,d.id))).some(f=>{const items=f.view?.data.items;return Array.isArray(items)&&items[0]?.title==='Changed appointment';})).toBe(true);
  const member=await h.account();success(await owner.request('POST','/api/sessions/'+s.id+'/members',{username:member.user!.username,role:'editor'}));
  success(await owner.request('DELETE','/api/sessions/'+s.id+'/members/'+member.user!.id));
  await expect(svc.navigate({userId:member.user!.id},{...nav,requestId:'removed-member'})).rejects.toBeDefined();

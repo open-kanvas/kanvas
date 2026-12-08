@@ -126,7 +126,7 @@ test.describe("navigation coverage 2", () => {
         const call = async <T = any>(name: string, operation: string, args: Record<string, unknown> = {}) => { const r = await client.callTool(operationRequest({ name, arguments: { operation, ...args } })); expect(r.isError, `${name} ${operation}: ${JSON.stringify((r.structuredContent as any)?.error ?? {}).slice(0, 600)}`).not.toBe(true); return (r.structuredContent as {
             data: T;
         }).data; };
-        const current = () => waitForDisplay(page, s, d.id, x => x.revision > 0 && x.appliedRevision === x.revision), show = async (view: ViewSpec) => { await publishPrepared(page, s, [d.id], view); return current(); };
+        const current = () => waitForDisplay(page, s, d.id, x => x.revision > 0 && x.appliedRevision === x.revision), show = async (view: ViewSpec) => { await publishPrepared(page, s, [d.id], view); const applied=await current(); expect((await sessionDetail(v,s)).displays.find(x=>x.id===d.id)?.revision).toBe(applied.revision); return applied; };
         const nav = async (navigation: unknown) => { const before = await current(); return call("kanvas_operate", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: before.revision, requestId: randomUUID(), navigation }); };
         return { account, s, d, v, call, client, current, show, nav };
     }

@@ -22,8 +22,11 @@ test('0.49 production split fitting, real publish telemetry and missing viewport
   const geometry=()=>frames.evaluateAll(es=>es.map(e=>{const f=e as HTMLIFrameElement;return {width:f.clientWidth,height:f.clientHeight,scale:Number(f.dataset.fitScale),maxX:Number(f.dataset.fitOverflowX),maxY:Number(f.dataset.fitOverflowY),measured:f.dataset.fitMeasured,fitWidth:Number(f.dataset.fitWidth),fitHeight:Number(f.dataset.fitHeight)};}));
   for(const size of [{width:960,height:540},{width:390,height:844},{width:1920,height:1080}]){
    await viewer.setViewportSize(size);
-   const requestId=randomUUID();const published=await call('kanvas.publish',{sessionId,displayId,requestId,view:view(100)});const revision=published.revisions[displayId];
+   const requestId=randomUUID();await call('kanvas.publish',{sessionId,displayId,requestId,view:view(100)});
+   await expect.poll(async()=>Number.isInteger((await call('kanvas.update.status',{sessionId,requestId})).revisions[displayId])).toBe(true);
+   const revision=(await call('kanvas.update.status',{sessionId,requestId})).revisions[displayId];
    await expect(viewer.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision',String(revision));
+   expect((await sessionDetail(viewer,sessionId)).displays.find(d=>d.id===displayId)?.revision).toBe(revision);
    await expect.poll(async()=>{const g=await geometry();return g.length===4&&g.every(p=>p.measured==='true'&&p.fitWidth===p.width&&p.fitHeight===p.height&&p.scale>=.65&&p.scale<=1);}).toBe(true);
    const viewport=await viewer.locator('.viewer-candidate .browsing-root').evaluate(e=>({width:e.clientWidth,height:e.clientHeight}));
    await expect.poll(async()=>{const n=await call('kanvas.navigation.read',{sessionId,displayId});return n.viewers.some((v:any)=>v.viewport?.width===viewport.width&&v.viewport?.height===viewport.height&&v.viewport.contentOverflowsViewport===true);}).toBe(true);
@@ -46,17 +49,18 @@ test('0.49 production split fitting, real publish telemetry and missing viewport
 test('0.49 production native appearance follows host and table links remain user initiated',async({page},info)=>{
  await page.addInitScript(()=>{
   if(window.top!==window)return;(window as any).__appearance=[];
-  window.KanvasNative={onmessage:null,postMessage(data:string){const r=JSON.parse(data);if(r.type==='window-appearance')(window as any).__appearance.push(r.payload.background);queueMicrotask(()=>this.onmessage?.({data:JSON.stringify({id:r.id,...(r.type==='window-appearance'?{result:{applied:true}}:r.type==='shares'?{result:{items:[]}}:{error:'Fixture: native identity unavailable'})})}));}};
+  window.KanvasNative={onmessage:null,postMessage(data:string){const r=JSON.parse(data);if(r.type==='window-appearance')(window as any).__appearance.push({background:r.payload.background,elements:[...document.querySelectorAll('main,.viewer-shell,.account-overview')].map(e=>({cls:e.className,bg:getComputedStyle(e).backgroundColor,w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height,hidden:!!e.closest('[aria-hidden="true"]')}))});queueMicrotask(()=>this.onmessage?.({data:JSON.stringify({id:r.id,...(r.type==='window-appearance'?{result:{applied:true}}:r.type==='shares'?{result:{items:[]}}:{error:'Fixture: native identity unavailable'})})}));}};
  });
  await register(page);const preferences=(await sessionApi<any>(page,'/api/preferences')).data;expect((await sessionApi(page,'/api/preferences','PATCH',{expectedRevision:preferences.revision,config:{theme:'system'}})).status).toBe(200);const sessionId=await createSession(page,'ALL7 host appearance',false),display=await createDisplay(page,sessionId,'Phone'),displayId=display.id;
- const appearance=()=>page.evaluate(()=>(window as any).__appearance.at(-1));
- await page.goto('/');await expect(page.locator('.account-overview')).toHaveClass(/theme-dark/);await expect.poll(appearance).toBe('#151515');
+ const appearance=()=>page.evaluate(()=>(window as any).__appearance.at(-1)?.background);
+ const diagnostics=async()=>writeFile(info.outputPath('049-appearance-diagnostic.json'),JSON.stringify(await page.evaluate(()=>({history:(window as any).__appearance,elements:[...document.querySelectorAll('main,.viewer-shell,.account-overview')].map(e=>({cls:e.className,bg:getComputedStyle(e).backgroundColor,w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height,hidden:!!e.closest('[aria-hidden="true"]')}))})),null,2));
+ await page.goto('/');await expect(page.locator('.account-overview')).toHaveClass(/theme-dark/);try{await expect.poll(appearance).toBe('#151515');}finally{await diagnostics();}
  const detail=await sessionDetail(page,sessionId);expect((await sessionApi(page,'/api/sessions/'+sessionId+'/config','PATCH',{expectedRevision:detail.session.configRevision,config:{theme:'light'}})).status).toBe(200);
  await publishPrepared(page,sessionId,[displayId],{version:1,template:'table',data:{columns:['链接','内容'],rows:[{'链接':'https://example.com/path?q=1','内容':'中文 <b>literal</b>'},{'链接':'javascript:alert(1)','内容':'unsafe text'},{'链接':'https://user:pass@example.com','内容':'credential URL'}]}});
  await page.goto('/view/'+sessionId+'/'+displayId);await expect(page.locator('.viewer-candidate .table-scroll')).toBeVisible();await expect.poll(appearance).toBe('#f9f9f9');
  const links=page.locator('.viewer-candidate .table-scroll a');await expect(links).toHaveCount(1);await expect(links).toHaveAttribute('href','https://example.com/path?q=1');await expect(links).toHaveAttribute('rel','noopener');await expect(page.locator('.viewer-candidate')).toContainText('中文 <b>literal</b>');await expect(page.locator('.viewer-candidate b')).toHaveCount(0);
  for(const mode of ['black','white']){const result=await sessionApi(page,'/api/sessions/'+sessionId+'/clear','POST',{displayIds:[displayId],requestId:randomUUID(),mode});expect(result.status).toBeLessThan(300);await expect(page.locator('[data-blank-mode="'+mode+'"]')).toBeVisible();await expect.poll(appearance).toBe(mode==='black'?'#000000':'#ffffff');}
- await page.goto('/');await expect(page.locator('.account-overview')).toHaveClass(/theme-dark/);await expect.poll(appearance).toBe('#151515');await page.emulateMedia({colorScheme:'light'});await expect.poll(appearance).toBe('#f9f9f9');await page.screenshot({path:info.outputPath('049-native-home.png')});
+ await page.goto('/');await expect(page.locator('.account-overview')).toHaveClass(/theme-dark/);try{await expect.poll(appearance).toBe('#151515');}finally{await diagnostics();}await page.emulateMedia({colorScheme:'light'});await expect.poll(appearance).toBe('#f9f9f9');await page.screenshot({path:info.outputPath('049-native-home.png')});
 });
 
 test('0.49 production MCP summaries, atomic report CAS and database default quotas',async({page,baseURL},info)=>{

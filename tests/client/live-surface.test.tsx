@@ -64,7 +64,7 @@ describe('fit modes preserve readable content and intrinsic interaction', () => 
     expect(liveSurfaceLayout({ ...samples.document, data: { text: 'x'.repeat(1500), layout: 'reading' } }).mode).toBe('reading');
   });
 
-  it('keeps submitted actions, poll choices, form fields and checklist responses', () => {
+  it('keeps submitted actions, poll choices, form fields and saved checklist disclosure', () => {
     const action = renderToStaticMarkup(<Renderer view={{ ...fact, showControls: false, actions: [{ id: 'answer', kind: 'input', label: 'Send answer' }] } as SurfaceView} actionable onAction={async () => {}} />);
     expect(action).toContain('Send answer');
     expect(action).toContain('<input');
@@ -75,7 +75,10 @@ describe('fit modes preserve readable content and intrinsic interaction', () => 
     expect(poll).toContain('poll-option');
     expect(poll).toContain('Results are hidden');
     const checklist = renderToStaticMarkup(<Renderer view={{ ...samples.checklist, showControls: false } as SurfaceView} actionable onRespond={async () => {}} />);
-    expect(checklist).toContain('role="checkbox"');
+    expect(checklist).toContain('data-navigation-scroll');
+    expect(checklist).toContain('class="task-box" role="img"');
+    expect(checklist).not.toContain('role="checkbox"');
+    expect(checklist).toContain('class="task-detail-toggle"');
     expect(checklist).not.toContain('View-only checklist');
   });
 
@@ -83,7 +86,10 @@ describe('fit modes preserve readable content and intrinsic interaction', () => 
     const quote = renderToStaticMarkup(<Renderer view={{ ...samples.quote, showCaption: false } as SurfaceView} />);
     expect(quote).toContain(String(samples.quote.data.attribution));
     const checklist = renderToStaticMarkup(<Renderer view={{ ...samples.checklist, showControls: false } as SurfaceView} />);
-    expect(checklist).toContain('View-only checklist');
+    expect(checklist).toContain('data-navigation-scroll');
+    expect(checklist).toContain('class="task-box" role="img"');
+    expect(checklist).not.toContain('role="checkbox"');
+    expect(checklist).not.toContain('View-only checklist');
   });
 
   it('keeps actual slide navigation but omits an idle 1/1 counter', () => {

@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createBackup } from './sqlite-snapshot.js';
 import { Store } from '../src/server/postgres-store.js';
+import { DATABASE_SCHEMA_VERSION } from '../src/server/database-migrations.js';
 import { databaseOptions, type DatabaseOptions } from '../src/server/database-config.js';
 
 export const importTables = [
@@ -16,7 +17,7 @@ export const importTables = [
   { name:'requests', columns:['session_id','principal','request_id','digest','result_id','kind'], keys:['session_id','principal','request_id'] },
   { name:'request_metrics', columns:['rowid','hour','category','status','requests','duration_ms'], keys:['rowid'] },
 ] as const;
-export interface ImportReceipt { format:1; sourceSchemaVersion:1; targetSchemaVersion:2; tables: Record<string,{rows:number;verified:boolean}>; verified:boolean; importedAt:string }
+export interface ImportReceipt { format:1; sourceSchemaVersion:1; targetSchemaVersion:typeof DATABASE_SCHEMA_VERSION; tables: Record<string,{rows:number;verified:boolean}>; verified:boolean; importedAt:string }
 
 function fingerprint(rows: Record<string,unknown>[], columns: readonly string[]): string {
   const digest=createHash('sha256');
@@ -45,7 +46,7 @@ export async function importSqlite(sourcePath:string, options:DatabaseOptions):P
     }
     store=new Store(options);await store.ready;
     const target=store,db=sqlite;
-    const receipt:ImportReceipt={format:1,sourceSchemaVersion:1,targetSchemaVersion:2,tables:{},verified:false,importedAt:new Date().toISOString()};
+    const receipt:ImportReceipt={format:1,sourceSchemaVersion:1,targetSchemaVersion:DATABASE_SCHEMA_VERSION,tables:{},verified:false,importedAt:new Date().toISOString()};
     await target.transaction(async()=>{
       const lock=await target.query<{locked:boolean}>('SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS locked',[`kanvas:runtime:${target.schema}`]);
       if(!lock.rows[0].locked)throw new Error('Stop the target application before importing.');

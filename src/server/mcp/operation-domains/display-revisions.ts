@@ -9,7 +9,7 @@ import {id,requestId,name,revision,displayIds,record,exactlyOne} from '../operat
 export const displayRevisionsOperations: readonly Definition[] = [
 {
         name: "kanvas.display.history", summary: "List retained display views and navigation position when locating earlier content without retrieving its source prompts.",
-        description: "List all retained display views with revision IDs and back/forward position. Returns metadata, not source prompts. No per-display eviction; publishing after back preserves forward history. Fixed1000-view session cap refuses new publications; start a new session. Navigation consumes no slot. Use kanvas_operate with operationId:\"kanvas.display.navigate\" and arguments:{\u2026} to restore without resubmitting source.",
+        description: "List all retained display views with revision IDs and back/forward position. Returns metadata, not source prompts. No per-display eviction; publishing after back preserves forward history. The owner’s database-backed tier/override view limit refuses new publications without deleting existing views; ask for a higher quota or start a new session. Navigation consumes no slot. Use kanvas_operate with operationId:\"kanvas.display.navigate\" and arguments:{\u2026} to restore without resubmitting source.",
         schema: z.strictObject({ sessionId: id, displayId: id }), readOnly: true,
         domain: "display-revisions",
         requiredScope: "read",

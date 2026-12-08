@@ -64,7 +64,7 @@ describe('September 17 source-driven work views', () => {
         expect(display.view!.data.messages).toEqual([first, args.messages[0]]);
     });
     it('offers recent fifty and older sessions read-only, and renames only with owner/config-revision authority', async () => {
-        process.env.KANVAS_MAX_SESSIONS_PER_ACCOUNT = '100';
+        await h.runtime.store.query("UPDATE account_tiers SET session_limit=100 WHERE id='trial'");
         for (let i = 0; i < 51; i++)
             await b.session(`Source session ${i}`);
         const records = () => h.runtime.store.query('SELECT kind,id,session_id,value FROM documents ORDER BY rowid');

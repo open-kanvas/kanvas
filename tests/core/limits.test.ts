@@ -69,6 +69,7 @@ describe("limits contracts",()=>{
  beforeEach(async()=>{h=await startHarness();owner=await h.account();sessionId=(await owner.session()).id;displayId=(await owner.display(sessionId)).id;});
  afterEach(async()=>{await h?.close();});
  it('rejects the 1001st publication without evicting stored views',async()=>{
+  await h.runtime.store.put('account-tier',{id:owner.user!.id,tier:'free'});
   const p={userId:owner.user!.id};await owner.submit(sessionId,[displayId],fact('First'));
   await h.runtime.store.query(`INSERT INTO documents(kind,id,session_id,value) SELECT 'display-history','capacity-'||n,$1::text,json_build_object('id','capacity-'||n,'sessionId',$1::text,'displayId',$2::text,'revision',n,'view',json_build_object('version',1,'template','fact','data',json_build_object('text','retained')),'createdAt','2026-11-05T00:00:00Z','reason','fixture')::text FROM generate_series(1,999) n`,[sessionId,displayId]);
   const display=await h.runtime.service.display(p,sessionId,displayId);display.revision++;display.view=fact('Too many');
@@ -105,7 +106,7 @@ describe("limits coverage 2", () => {
         it('43bcc861: limit errors name the limit, the usage and what can be done, from the enforcing values', async () => {
             const usage = await h.runtime.service.sessionUsage(p.userId);
             expect(usage.limit).toBe(10);
-            process.env.KANVAS_MAX_SESSIONS_PER_ACCOUNT = String(usage.active + 1);
+            await h.runtime.store.query("UPDATE account_tiers SET session_limit=$1 WHERE id='trial'",[usage.active+1]);
             const extra = await h.runtime.service.createSession(p, 'Fills the last slot');
             let refused: unknown;
             try {
@@ -117,9 +118,9 @@ describe("limits coverage 2", () => {
             const error = safeError(refused), limit = usage.active + 1;
             expect(error.code).toBe('SESSION_LIMIT_REACHED');
             expect(error.limit).toMatchObject({ limit, used: limit, resource: 'sessions', paidPlans: false, contact: 'kanvas@open-kanvas.ai' });
-            expect(error.message).toBe(`You've reached the free limit of ${limit} sessions on this account, so a new session can't be created. You can keep using your existing sessions, or archive one you no longer need to free up a slot. Need more? Paid plans aren't available yet. Email kanvas@open-kanvas.ai to request a higher limit.`);
-            expect(limitMessage('SESSION_LIMIT_REACHED', 20)).toContain('free limit of 20 sessions');
-            expect(limitMessage('VIEW_LIMIT_REACHED', 1000)).toMatch(/free limit of 1000 views in this session/);
+            expect(error.message).toBe(`You've reached the trial tier limit of ${limit} sessions on this account, so a new session can't be created. You can keep using your existing sessions, or archive one you no longer need to free up a slot. Need more? Paid plans aren't available yet. Email kanvas@open-kanvas.ai to request a higher limit.`);
+            expect(limitMessage('SESSION_LIMIT_REACHED', 20)).toContain('trial tier limit of 20 sessions');
+            expect(limitMessage('VIEW_LIMIT_REACHED', 1000)).toMatch(/trial tier limit of 1000 views in this session/);
             // Archiving really frees the slot the message promises; restoring takes one again.
             await call("kanvas.archive.create", { resource: 'session', sessionId: extra.id });
             const replacement = await h.runtime.service.createSession(p, 'Fits after archiving');

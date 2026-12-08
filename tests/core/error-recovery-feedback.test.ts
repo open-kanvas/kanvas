@@ -8,7 +8,7 @@ import {parseDiscoveryInput} from '../../src/server/mcp/discovery.js';
 import {AppError} from '../../src/server/store.js';
 import {startHarness, type Harness} from './harness.js';
 
-const pointer='If you have not loaded the overview in this conversation, call discover with no arguments once to get every operation and template name.';
+const pointer='kanvas_discover with no arguments returns the documentation overview and operation/tool map.';
 const result=(error:unknown,operation?:string)=>toolFailure(error,undefined,'discovery',operation).structuredContent as any;
 function issues(schema:z.ZodType,input:unknown){const parsed=schema.safeParse(input);if(parsed.success)throw Error('Expected rejection');return validationIssues(parsed.error,'input',input,false,schema);}
 describe('f1ffebf8 precise secret-safe validation recovery',()=>{

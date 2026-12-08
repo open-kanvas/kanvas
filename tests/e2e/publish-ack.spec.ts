@@ -11,7 +11,7 @@ test('publish, patch and narrow task updates return actual browser acknowledgeme
  const call=async(operationId:string,args:Record<string,unknown>)=>{const result=await client.callTool({name:'kanvas_operate',arguments:{operationId,arguments:args}});expect(result.isError).not.toBe(true);return result.structuredContent as any;};
  try{
   const first=await call('kanvas.publish',{sessionId,displayIds:[displayId],requestId:'ack-submit',view:{version:1,template:'fact',data:{text:'Real browser acknowledgement'}}});
-  expect(first.data.delivery[displayId]).toMatchObject({status:'applied',revision:1});expect(first.rhythm).toMatch(/^On screen/);expect(first.firstContact).toBeUndefined();expect(first.orientation).toBeUndefined();
+  expect(first.data.delivery[displayId]).toMatchObject({status:'applied',revision:1});expect(first.rhythm).toMatch(/^On screen/);expect(first.firstContact).toBeUndefined();expect(first.orientation.guide).toEqual({tool:'kanvas_discover',arguments:{catalog:'help',action:'search',query:'getting-started'}});expect(first.orientation.viewerLink).toContain('Accepted/prepared is not browser-applied');
   await expect(viewer.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision','1');
   const patch=await call('kanvas.view.patch',{sessionId,displayId,requestId:'ack-patch',expectedRevision:1,operations:[{op:'set',path:'/data/text',value:'Confirmed patch'}]});
   expect(patch.data.delivery[displayId]).toMatchObject({status:'applied',revision:2});await expect(viewer.locator('.viewer-candidate')).toContainText('Confirmed patch');

@@ -252,7 +252,7 @@ async function photo(viewer:Page,info:TestInfo,label:string){
 
 test('long documents start with the supplied content and scroll to the exact last paragraph',async({page},info)=>{
   const {s,d,viewer}=await setup(page,info),text='Opening heading\n\n'+Array.from({length:45},(_,i)=>`Supplied paragraph ${i+1}. The exact value is 123.4500. Clear reading preserves every sentence, rather than shrinking it into a fact card.`).join('\n\n')+'\n\nThe final supplied paragraph.';
-  await publishPrepared(page,s,[d.id],{version:1,template:'document',title:'A supplied article',data:{text,layout:'reading',headings:[{start:0,end:15,level:2}]}});await ready(page,s,d.id,'document');
+  await publishPrepared(page,s,[d.id],{version:1,template:'document',title:'A supplied article',showTitle:false,data:{text,layout:'reading',headings:[{start:0,end:15,level:2}]}});await ready(page,s,d.id,'document');
   await expect(viewer.locator('.view-heading')).toHaveCount(0);
   await expect(viewer.locator('.document-article h2')).toHaveText('Opening heading');
   await expect(viewer.locator('.document-article h2')).toBeInViewport({ratio:1});

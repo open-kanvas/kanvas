@@ -12,7 +12,10 @@ test('0.49 production split fitting, real publish telemetry and missing viewport
  const view=(rows:number)=>({version:1,template:'split-screen',data:{rows:2,columns:2,divider:'none',panes:['a','b','c','d'].map(id=>({id,view:{version:1,template:'table',showTitle:false,data:{columns:['Value','Meaning'],rows:Array.from({length:rows},(_,i)=>({Value:String(i),Meaning:'保留内容 '+i+' https://example.com/'})),pageSize:100}}}))}});
  const receipts:any[]=[];
  try{
-  const missing=await call('kanvas.publish',{sessionId,displayId,requestId:randomUUID(),view:view(8)});
+  const missingRequest=randomUUID();await call('kanvas.publish',{sessionId,displayId,requestId:missingRequest,view:view(8)});
+  // Offline acceptance can precede preparation. Observe this same request, never resubmit.
+  await expect.poll(async()=>{const status=await call('kanvas.update.status',{sessionId,requestId:missingRequest});return status.delivery[displayId].paneFit?.[0]?.panes.length??0;}).toBe(4);
+  const missing=await call('kanvas.update.status',{sessionId,requestId:missingRequest});
   expect(missing.delivery[displayId].paneFit[0]).toMatchObject({viewportSource:'device-type-fallback',device:'unknown'});receipts.push({missing:missing.delivery[displayId]});
   const viewer=await openViewer(page,sessionId,displayId);await waitForDisplay(page,sessionId,displayId,d=>d.online&&d.appliedRevision===d.revision);
   const frames=viewer.locator('.viewer-candidate iframe.split-pane');
@@ -45,15 +48,15 @@ test('0.49 production native appearance follows host and table links remain user
   if(window.top!==window)return;(window as any).__appearance=[];
   window.KanvasNative={onmessage:null,postMessage(data:string){const r=JSON.parse(data);if(r.type==='window-appearance')(window as any).__appearance.push(r.payload.background);queueMicrotask(()=>this.onmessage?.({data:JSON.stringify({id:r.id,...(r.type==='window-appearance'?{result:{applied:true}}:r.type==='shares'?{result:{items:[]}}:{error:'Fixture: native identity unavailable'})})}));}};
  });
- await register(page);const sessionId=await createSession(page,'ALL7 host appearance',false),display=await createDisplay(page,sessionId,'Phone'),displayId=display.id;
+ await register(page);const preferences=(await sessionApi<any>(page,'/api/preferences')).data;expect((await sessionApi(page,'/api/preferences','PATCH',{expectedRevision:preferences.revision,config:{theme:'system'}})).status).toBe(200);const sessionId=await createSession(page,'ALL7 host appearance',false),display=await createDisplay(page,sessionId,'Phone'),displayId=display.id;
  const appearance=()=>page.evaluate(()=>(window as any).__appearance.at(-1));
- await page.goto('/');await expect(page.locator('.account-overview')).toBeVisible();await expect.poll(appearance).toBe('#151515');
+ await page.goto('/');await expect(page.locator('.account-overview')).toHaveClass(/theme-dark/);await expect.poll(appearance).toBe('#151515');
  const detail=await sessionDetail(page,sessionId);expect((await sessionApi(page,'/api/sessions/'+sessionId+'/config','PATCH',{expectedRevision:detail.session.configRevision,config:{theme:'light'}})).status).toBe(200);
  await publishPrepared(page,sessionId,[displayId],{version:1,template:'table',data:{columns:['链接','内容'],rows:[{'链接':'https://example.com/path?q=1','内容':'中文 <b>literal</b>'},{'链接':'javascript:alert(1)','内容':'unsafe text'},{'链接':'https://user:pass@example.com','内容':'credential URL'}]}});
  await page.goto('/view/'+sessionId+'/'+displayId);await expect(page.locator('.viewer-candidate .table-scroll')).toBeVisible();await expect.poll(appearance).toBe('#f9f9f9');
  const links=page.locator('.viewer-candidate .table-scroll a');await expect(links).toHaveCount(1);await expect(links).toHaveAttribute('href','https://example.com/path?q=1');await expect(links).toHaveAttribute('rel','noopener');await expect(page.locator('.viewer-candidate')).toContainText('中文 <b>literal</b>');await expect(page.locator('.viewer-candidate b')).toHaveCount(0);
  for(const mode of ['black','white']){const result=await sessionApi(page,'/api/sessions/'+sessionId+'/clear','POST',{displayIds:[displayId],requestId:randomUUID(),mode});expect(result.status).toBeLessThan(300);await expect(page.locator('[data-blank-mode="'+mode+'"]')).toBeVisible();await expect.poll(appearance).toBe(mode==='black'?'#000000':'#ffffff');}
- await page.goto('/');await expect(page.locator('.account-overview')).toBeVisible();await expect.poll(appearance).toBe('#151515');await page.emulateMedia({colorScheme:'light'});await expect.poll(appearance).toBe('#f9f9f9');await page.screenshot({path:info.outputPath('049-native-home.png')});
+ await page.goto('/');await expect(page.locator('.account-overview')).toHaveClass(/theme-dark/);await expect.poll(appearance).toBe('#151515');await page.emulateMedia({colorScheme:'light'});await expect.poll(appearance).toBe('#f9f9f9');await page.screenshot({path:info.outputPath('049-native-home.png')});
 });
 
 test('0.49 production MCP summaries, atomic report CAS and database default quotas',async({page,baseURL},info)=>{

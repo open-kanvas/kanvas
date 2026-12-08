@@ -1,3 +1,4 @@
+import {paneOverflow} from './split-pane-fit';
 import {afterPaint} from '../after-paint.js';
 import { readingDefaults, textScale } from '../../shared/reading';
 import { textSizeMode } from '../../shared/live-surface';
@@ -175,11 +176,11 @@ export function BrowsingProvider({view,sessionId,displayId,revision,config,enabl
   useEffect(()=>{
     const el=root.current;if(!el||!enabled||local)return;
     let stopped=false,inFlight=false;
-    const measure=async()=>{if(stopped||inFlight||busy.current||!el.isConnected)return;const scroll=scrollElement(el);if(!scroll.clientWidth||!scroll.clientHeight)return;inFlight=true;
-      try{await api(`${displayPath(sessionId,displayId)}/navigation/viewport`,{method:'POST',body:{tabId,revision,version:Math.max(0,version.current),width:scroll.clientWidth,height:scroll.clientHeight,maxX:Math.max(0,scroll.scrollWidth-scroll.clientWidth),maxY:Math.max(0,scroll.scrollHeight-scroll.clientHeight)}});}catch{/* Unknown remains unknown until a fresh measurement succeeds. */}finally{inFlight=false;}
+    const measure=async()=>{if(stopped||inFlight||busy.current||!el.isConnected)return;const scroll=scrollElement(el);if(!scroll.clientWidth||!scroll.clientHeight)return;const panes=paneOverflow(el);if(panes.pending)return;inFlight=true;
+      try{await api(`${displayPath(sessionId,displayId)}/navigation/viewport`,{method:'POST',body:{tabId,revision,version:Math.max(0,version.current),width:scroll.clientWidth,height:scroll.clientHeight,maxX:Math.max(panes.maxX,scroll.scrollWidth-scroll.clientWidth),maxY:Math.max(panes.maxY,scroll.scrollHeight-scroll.clientHeight)}});}catch{/* Unknown remains unknown until a fresh measurement succeeds. */}finally{inFlight=false;}
     };
-    const frame=requestAnimationFrame(()=>void measure()),timer=setInterval(()=>void measure(),2000);
-    return()=>{stopped=true;cancelAnimationFrame(frame);clearInterval(timer);};
+    const changed=()=>void measure();el.addEventListener('kanvas-pane-fit',changed);const frame=requestAnimationFrame(()=>void measure()),timer=setInterval(()=>void measure(),2000);
+    return()=>{stopped=true;el.removeEventListener('kanvas-pane-fit',changed);cancelAnimationFrame(frame);clearInterval(timer);};
   },[enabled,local,revision,state.page,viewKey,sessionId,displayId,tabId]);
   useEffect(()=>()=>{if(!enabled)return;const css=CSS as typeof CSS&{highlights?:Map<string,unknown>};css.highlights?.delete('kanvas-search');css.highlights?.delete('kanvas-highlight');},[enabled]);
   // An old request may still be draining after publication. It must not turn

@@ -70,13 +70,15 @@ describe('count-up renderer semantics', () => {
     }
   });
 
-  it('preserves the down-counting completed/paused behavior and keeps outer chrome opt-in', () => {
+  it('preserves the down-counting completed/paused behavior and inherits titles while keeping controls opt-in', () => {
     const down = countdownDownDataSchema.parse({ endsAt: startedAt, completeText: 'Welcome back' });
     const complete = renderToStaticMarkup(<CountdownRenderer data={down} serverNow="2030-01-01T12:00:00.100Z" />);
     expect(complete).toContain('countdown-complete'); expect(complete).toContain('>Welcome back<');
     const view = { version: 1 as const, template: 'countdown' as const, title: 'Stored heading', source: { title: 'Stored source' }, data: { ...up, pausedElapsedSeconds: 42 } };
     const defaultHtml = renderToStaticMarkup(<Renderer view={view} />);
-    expect(defaultHtml).toContain('Time since launch'); expect(defaultHtml).not.toContain('class="view-heading"');
+    expect(defaultHtml).toContain('Time since launch'); expect(defaultHtml).toContain('class="view-heading"');
+    expect(defaultHtml).toContain('Stored heading');
+    expect(renderToStaticMarkup(<Renderer view={{...view,showTitle:false}} />)).not.toContain('class="view-heading"');
     expect(defaultHtml).not.toContain('<details');
     const requested = renderToStaticMarkup(<Renderer view={{ ...view, showTitle: true, showControls: true }} />);
     expect(requested).toContain('class="view-heading"'); expect(requested).not.toContain('view-information');

@@ -74,7 +74,7 @@ const split=(data:Record<string,unknown>)=>({version:1,template:'split-screen',d
 describe("help contracts",()=>{
  it('ee486423: help describes what the server does now',()=>{
   const guidance=JSON.stringify(HELP['agent-guidance']);
-  expect(guidance).toMatch(/unchanged:true/);expect(guidance).toMatch(/clientDetails\.guidance/);expect(guidance).not.toMatch(/Every authorized MCP tool response[^.]*carries agentGuidance/);
+  expect(guidance).toContain('first-contact and changed guidance');expect(guidance).toContain('clientDetails:{guidance:');expect(guidance).toContain('documentation discovery and its fallback never read or include saved account guidance');expect(guidance).not.toMatch(/Every authorized MCP tool response[^.]*carries agentGuidance/);
   expect(JSON.stringify(displayGuidance('split-screen'))).toMatch(/1-4 rows by 1-4 columns/);expect(JSON.stringify(displayGuidance('split-screen'))).not.toMatch(/Two, four or six|selectable panes/);
   expect(HELP_TOPICS).toContain('message-board');expect(JSON.stringify(HELP['message-board'])).toMatch(/PUBLIC/);
   expect(JSON.stringify(HELP['shared-pointing'])).toMatch(/on in every session/i);expect(JSON.stringify(HELP['monitor-streams'])).toMatch(/monitor-stream template/);

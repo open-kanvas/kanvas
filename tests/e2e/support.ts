@@ -101,7 +101,9 @@ class BrowserDiagnostics {
     // Remove only this diagnostic handler, never another fixture's routes; do
     // not use ignoreErrors or turn teardown failures into browser exemptions.
     await Promise.all(this.routeRegistrations);
-    await Promise.all([...this.geometryRoutes].map(([page,handler])=>page.unroute(this.geometryPattern,handler)));
+    // Explicitly closed popup/peer pages cannot accept new routes. Still drain
+    // every tracked callback below; do not suppress failures from closed pages.
+    await Promise.all([...this.geometryRoutes].filter(([page])=>!page.isClosed()).map(([page,handler])=>page.unroute(this.geometryPattern,handler)));
     await Promise.all(this.routeChecks);
     await Promise.all(this.responseChecks);
     // A publication can overtake an already-sent scroll or paint acknowledgement.

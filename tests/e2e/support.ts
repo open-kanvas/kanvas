@@ -103,6 +103,16 @@ class BrowserDiagnostics {
     await Promise.all(this.routeRegistrations);
     // Explicitly closed popup/peer pages cannot accept new routes. Still drain
     // every tracked callback below; do not suppress failures from closed pages.
+    // Drain before changing server interception: removing its last handler
+    // auto-continues in-flight routes in Playwright, racing our real fulfill.
+    // JavaScript callbacks cannot interleave between this empty-queue check
+    // and issuing each unroute. Drain again for requests already dispatched.
+    let drainedRoutes = 0;
+    while (drainedRoutes < this.routeChecks.length) {
+      const pending = this.routeChecks.slice(drainedRoutes);
+      drainedRoutes += pending.length;
+      await Promise.all(pending);
+    }
     await Promise.all([...this.geometryRoutes].filter(([page])=>!page.isClosed()).map(([page,handler])=>page.unroute(this.geometryPattern,handler)));
     await Promise.all(this.routeChecks);
     await Promise.all(this.responseChecks);

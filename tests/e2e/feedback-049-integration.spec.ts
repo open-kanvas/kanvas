@@ -63,6 +63,11 @@ test('0.49 production MCP summaries, atomic report CAS and database default quot
  try{
   const health=await(await page.request.get('/healthz')).json();expect(health.version).toBe('0.49.0');
   const account=await call('kanvas.account.details',{});expect(account).toMatchObject({tier:'trial',limits:{sessions:10,retainedViewsPerSession:100},quotaExempt:false});
+  const limited=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Disposable read-only guard',scopes:['read']});expect(limited.status).toBe(201);
+  const reader=new Client({name:'all7-read-guard',version:'1'});await reader.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL),{requestInit:{headers:{Authorization:'Bearer '+limited.data!.token}}}));
+  try{const denied=await reader.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.feedback.submit',arguments:{sessionId,requestId:randomUUID(),title:'Denied write',description:'Must not persist'}}});expect(denied.isError).toBe(true);}finally{await reader.close();}
+  const wrong=await client.callTool({name:'kanvas_delete',arguments:{operationId:'kanvas.feedback.submit',arguments:{sessionId,requestId:randomUUID(),title:'Wrong dispatcher',description:'Must not persist'}}});expect(wrong.isError).toBe(true);
+  expect((await call('kanvas.reports.read',{sessionId,fields:'summary',limit:200})).totalCount).toBe(0);
   const originals=[];for(const title of ['ALL7 report one','ALL7 report two'])originals.push(await call('kanvas.feedback.submit',{sessionId,requestId:randomUUID(),title,description:'原文 retained '+title}));
   const listed=await call('kanvas.reports.read',{sessionId,fields:'summary',limit:200,title:'ALL7 report'});expect(listed).toMatchObject({totalCount:2,hasMore:false});
   for(const r of listed.reports)expect(Object.keys(r).sort()).toEqual(['createdAt','id','kind','revision','status','title','updatedAt']);
@@ -73,6 +78,6 @@ test('0.49 production MCP summaries, atomic report CAS and database default quot
   for(const r of batch.reports)expect(Object.keys(r).sort()).toEqual(['id','revision','status','updatedAt']);
   const full=await call('kanvas.reports.read',{sessionId,fields:'full',limit:20});expect(full.reports.every((r:any)=>r.revision===1&&r.status==='investigating'&&r.history.length===1&&r.description==='原文 retained '+r.title)).toBe(true);
   const error=await raw('kanvas.window.overview',{});expect(error.isError).toBe(true);expect((error.structuredContent as any).error.callShape.requiredInputs).toEqual(['windowId']);
-  await writeFile(info.outputPath('049-report-roundtrip.json'),JSON.stringify({version:health.version,quota:account.limits,summaries:listed,atomicBatch:batch,fullTextPreserved:true,failedBatchUnchanged:true,scope:'disposable registered test account; no real report mutations'},null,2));
+  await writeFile(info.outputPath('049-report-roundtrip.json'),JSON.stringify({version:health.version,quota:account.limits,summaries:listed,atomicBatch:batch,fullTextPreserved:true,failedBatchUnchanged:true,readOnlyAndWrongDispatcherWritesDenied:true,scope:'disposable registered test account; no real report mutations'},null,2));
  }finally{await client.close();}
 });

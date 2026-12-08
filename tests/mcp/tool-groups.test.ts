@@ -19,15 +19,9 @@ describe('four-tool effect boundary',()=>{
    if(tool.name!=='kanvas_operate'&&ops.some(o=>o.annotations.destructiveHint))expect(tool.annotations?.destructiveHint).toBe(true);
   }
  });
-<<<<<<< HEAD
- it('keeps destructive effects independent of placement and covers every operation',()=>{
+it('applies the owner-selected Operate policy without changing Delete or Share',()=>{
   const ops=[...operationTable().values()];expect(ops).toHaveLength(212);expect(operationTable().has('kanvas.session.end')).toBe(false);expect(operationTable().get('kanvas.history.read')).toMatchObject({tool:'kanvas_operate',annotations:{readOnlyHint:true,destructiveHint:false}});
   expect(ops.filter(o=>o.tool==='kanvas_operate')).toHaveLength(178);
-=======
- it('applies the owner-selected Operate policy without changing Delete or Share',()=>{
-  const ops=[...operationTable().values()];expect(ops).toHaveLength(211);expect(operationTable().has('kanvas.session.end')).toBe(false);expect(operationTable().get('kanvas.history.read')).toMatchObject({tool:'kanvas_operate',annotations:{readOnlyHint:true,destructiveHint:false}});
-  expect(ops.filter(o=>o.tool==='kanvas_operate')).toHaveLength(177);
->>>>>>> d355b88ad25c2cd05f96c7ed8f4eba0749ecf554
   expect(ops.filter(o=>o.tool==='kanvas_delete')).toHaveLength(11);
   expect(ops.filter(o=>o.tool==='kanvas_share')).toHaveLength(23);
   for(const op of ops){

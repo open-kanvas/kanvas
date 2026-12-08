@@ -66,7 +66,7 @@ describe('source-preserving templates and regional display', () => {
     });
 });
 it('exposes each operation’s required inputs and full runtime schema through the four-tool discovery facade', () => {
-    expect(discoveryToolDefinitions()).toHaveLength(2);
+    expect(discoveryToolDefinitions().map(tool=>tool.name)).toEqual(['kanvas_discover','kanvas_operate','kanvas_delete','kanvas_share']);
     const canonical = canonicalToolDefinitions();
     for (const item of operationCatalog()) {
         const detail = item.detail(), definition = canonical.find(x => operationId(x.name) === item.id)!;

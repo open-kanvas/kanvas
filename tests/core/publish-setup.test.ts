@@ -20,15 +20,16 @@ describe('publish-first orchestration through the real service and PostgreSQL', 
     it('atomically creates one display/locator/update on concurrent identical first calls, then continues only via its scoped target', async () => {
         const h = await server(), b = await h.account(), p = principal(b), request = input();
         const home = (await h.runtime.store.list<DisplayRecord>('display'));
-        expect(home).toHaveLength(1);
-        expect(home[0].view?.template).toBe('overview');
+        expect(home).toHaveLength(0); // Account home creates no session or display.
+        expect(await count(h, 'session')).toBe(0);
+        expect(await count(h, 'update')).toBe(0);
         const receipts = await Promise.all(Array.from({ length: 4 }, async () => (await show(h, p, request))));
         const first = receipts[0];
         for (const receipt of receipts)
             expect(receipt).toMatchObject({ id: first.id, sessionId: first.sessionId, targetRef: first.targetRef, createdSession: true, status: 'accepted' });
-        expect((await count(h, 'session'))).toBe(2);
-        expect((await count(h, 'display'))).toBe(2);
-        expect((await count(h, 'update'))).toBe(2);
+        expect((await count(h, 'session'))).toBe(1);
+        expect((await count(h, 'display'))).toBe(1);
+        expect((await count(h, 'update'))).toBe(1);
         expect(first.targets[0]).toMatchObject({ displayId: first.displayIds[0], viewerUrl: expect.stringContaining(`/view/${first.sessionId}/`), shortUrl: expect.stringContaining('/s/') });
         const settled = await b.settle(first.sessionId, request.requestId);
         expect(settled.update.status).toBe('prepared');
@@ -39,9 +40,8 @@ describe('publish-first orchestration through the real service and PostgreSQL', 
         expect((await count(h, 'pairing'))).toBe(0);
         const next = await show(h, p, input({ targetRef: first.targetRef, view: fact('Second exact sentence.') }));
         expect(next).toMatchObject({ sessionId: first.sessionId, displayIds: first.displayIds, createdSession: false });
-        expect(first.sessionId).not.toBe(home[0].sessionId);
-        expect((await h.runtime.store.get('display', home[0].id))).toEqual(home[0]);
-        expect((await count(h, 'session'))).toBe(2);
+        expect((await h.runtime.store.list<DisplayRecord>('display')).map(d => d.id)).toEqual(first.displayIds);
+        expect((await count(h, 'session'))).toBe(1);
         await expect(show(h, p, { ...request, view: fact('Changed retry') })).rejects.toMatchObject({ code: 'REQUEST_ID_CONFLICT' });
     });
     it('requires one expiring choice for ambiguity, scopes the choice, and isolates separately identified conversations', async () => {
@@ -51,7 +51,7 @@ describe('publish-first orchestration through the real service and PostgreSQL', 
         expect(a.sessionId).not.toBe(c.sessionId);
         const same = await Promise.all([show(h, p, input({ contextId: 'chat-a' })), show(h, p, input({ contextId: 'chat-a' }))]);
         expect(same.every(r => r.sessionId === a.sessionId)).toBe(true);
-        expect((await count(h, 'session'))).toBe(3);
+        expect((await count(h, 'session'))).toBe(2);
         const args = input(), before = (await count(h, 'update'));
         const choice = await show(h, p, args) as unknown as {
             status: string;
@@ -63,7 +63,7 @@ describe('publish-first orchestration through the real service and PostgreSQL', 
         expect(choice.status).toBe('needs_target');
         expect(choice.candidates.map(x => x.sessionId).sort()).toEqual([a.sessionId, c.sessionId].sort());
         expect((await count(h, 'update'))).toBe(before);
-        expect((await count(h, 'session'))).toBe(3);
+        expect((await count(h, 'session'))).toBe(2);
         const other = await h.account();
         await expect(show(h, principal(other), { ...args, resolution: { ref: choice.resolutionRef, sessionId: a.sessionId } })).rejects.toMatchObject({ code: 'TARGET_CHOICE_EXPIRED' });
         const selected = { ...args, resolution: { ref: choice.resolutionRef, sessionId: c.sessionId, displayIds: c.displayIds } };
@@ -89,7 +89,7 @@ describe('publish-first orchestration through the real service and PostgreSQL', 
         const first = await show(h, scoped, input({ sessionId: s.id }));
         expect(first.createdSession).toBe(false);
         expect(first.createdDisplays).toHaveLength(1);
-        expect((await count(h, 'session'))).toBe(2);
+        expect((await count(h, 'session'))).toBe(1);
         await expect(show(h, p, input({ targetRef: first.targetRef }))).rejects.toMatchObject({ code: 'NOT_FOUND' });
         const reader = (await h.runtime.auth.issueToken(b.user!.id, 'Read', ['read'], [s.id])).token;
         await expect(show(h, { userId: b.user!.id, tokenId: reader.id, scopes: reader.scopes }, input({ sessionId: s.id }))).rejects.toMatchObject({ code: 'FORBIDDEN' });
@@ -99,7 +99,7 @@ describe('publish-first orchestration through the real service and PostgreSQL', 
         (await h.runtime.service.updateDisplay(p, s.id, d.id, { held: true, expectedRevision: d.revision }));
         const held = await show(h, p, input({ sessionId: s.id, displayIds: [d.id, second.id] }));
         expect(held.status).toBe('held');
-        expect((await count(h, 'display'))).toBe(3);
+        expect((await count(h, 'display'))).toBe(2);
         (await h.runtime.store.put('token', { ...selected, revoked: true }));
         await expect(show(h, scoped, input({ targetRef: first.targetRef }))).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
     });
@@ -109,15 +109,15 @@ describe('publish-first orchestration through the real service and PostgreSQL', 
         const events: unknown[] = [];
         const stop = h.runtime.service.onEvent(e => events.push(e));
         await expect(show(h, p, input({ view: { version: 1, template: 'fact', data: {} } }))).rejects.toBeDefined();
-        expect((await count(h, 'session'))).toBe(1);
-        expect((await count(h, 'display'))).toBe(1);
+        expect((await count(h, 'session'))).toBe(0);
+        expect((await count(h, 'display'))).toBe(0);
         expect(events).toHaveLength(0);
         const alias = vi.spyOn(h.runtime.service.experience, 'alias').mockImplementation(() => { throw new AppError('ALIAS_CAPACITY', 'Injected capacity failure'); });
         const request = input();
         await expect(show(h, p, request)).rejects.toMatchObject({ code: 'ALIAS_CAPACITY' });
         expect((await count(h, 'publish-setup'))).toBe(0);
-        expect((await count(h, 'update'))).toBe(1);
-        expect((await count(h, 'session'))).toBe(1);
+        expect((await count(h, 'update'))).toBe(0);
+        expect((await count(h, 'session'))).toBe(0);
         expect(events).toHaveLength(0);
         expect(preparer.calls).toHaveLength(0);
         expect((await h.runtime.store.list('session'))).toEqual(home.sessions);
@@ -158,7 +158,7 @@ describe('publish-first orchestration through the real service and PostgreSQL', 
         const failed = await show(recovery, principal(owner), live);
         expect(failed).toMatchObject({ id: running.id, sessionId: running.sessionId, status: 'failed', targetRef: running.targetRef });
         expect(after.calls).toHaveLength(0);
-        expect((await count(recovery, 'session'))).toBe(2);
+        expect((await count(recovery, 'session'))).toBe(1);
     });
     it('keeps created resources publishable through explicit targets when setup is disabled', async () => {
         const h = await server(), b = await h.account(), p = principal(b), first = await show(h, p, input());
@@ -168,7 +168,7 @@ describe('publish-first orchestration through the real service and PostgreSQL', 
         await expect(show(rollback, p, input())).rejects.toMatchObject({ code: 'PUBLISH_SETUP_DISABLED' });
         const explicit = await show(rollback, p, input({ sessionId: first.sessionId, displayIds: first.displayIds }));
         expect(explicit.status).toBe('accepted');
-        expect((await count(rollback, 'session'))).toBe(2);
+        expect((await count(rollback, 'session'))).toBe(1);
     });
     it('navigates ordinary slides without a run, retaining content and retry/revision/hold controls, and preserves appearance defaults', async () => {
         const h = await server(), b = await h.account(), p = principal(b);

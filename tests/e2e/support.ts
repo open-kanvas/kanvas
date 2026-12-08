@@ -30,22 +30,20 @@ class BrowserDiagnostics {
       try { pathname = new URL(message.location().url).pathname; } catch { /* Non-URL console locations are retained. */ }
       this.errors.push({ page, kind: 'console', pathname, message: message.text().slice(0, 600) });
     });
-    // Geometry retirement aborts a request after its 409 body is available but
-    // before requestfinished. Observe only this exact error at response time,
-    // with a bounded body read. Each proved response permits one console event;
-    // the independent newer revision requirement below remains mandatory.
-    page.on('response', response => {
-      const request=response.request(),pathname=new URL(response.url()).pathname;
-      if(response.status()!==409||request.method()!=='POST'||!/^\/api\/sessions\/[^/]+\/displays\/[^/]+\/remote-pointer\/geometry\/[^/]+$/.test(pathname))return;
-      this.responseChecks.push((async()=>{
-        let timer:ReturnType<typeof setTimeout>|undefined;
-        try{
-          const payload=await Promise.race([response.json(),new Promise<undefined>(resolve=>{timer=setTimeout(()=>resolve(undefined),1000);})]);
-          const revision=request.postDataJSON()?.revision;
-          this.geometryProofs.push({pathname,revision,payload});
-          if(payload?.error?.code==='REVISION_CONFLICT'&&Number.isInteger(revision)&&Number.isInteger(payload.error.currentRevision)&&payload.error.currentRevision>revision)this.staleRevisions.push({page,pathname,revision});
-        }catch(error){this.geometryProofs.push({pathname,error:String(error)});/* No body proof means no diagnostic exemption. */}finally{clearTimeout(timer);}
-      })());
+    // Observe the real upstream response before browser cancellation can discard
+    // its body. No response/status/body mutation: route.fetch goes to the exact
+    // application endpoint and route.fulfill passes that same response through.
+    // Each exact conflict still needs an independent newer revision read.
+    void page.route('**/api/sessions/*/displays/*/remote-pointer/geometry/*',async route=>{
+      const request=route.request();if(request.method()!=='POST'){await route.continue();return;}
+      const pathname=new URL(request.url()).pathname;
+      const response=await route.fetch({maxRetries:0,timeout:15000});
+      if(response.status()===409){
+        const payload=await response.json(),revision=request.postDataJSON()?.revision;
+        this.geometryProofs.push({pathname,revision,payload});
+        if(payload?.error?.code==='REVISION_CONFLICT'&&Number.isInteger(revision)&&Number.isInteger(payload.error.currentRevision)&&payload.error.currentRevision>revision)this.staleRevisions.push({page,pathname,revision});
+      }
+      await route.fulfill({response});
     });
     // A response event only means headers arrived. Viewer reloads can cancel
     // the body; do not leave teardown awaiting JSON for an unfinished request.

@@ -8,8 +8,10 @@ export function opaqueBackground(value:string):string|undefined {
 }
 export function installNativeAppearance(){
  if(!window.KanvasNative||window.top!==window)return()=>{};
- let frame=0,stopped=false,last='';
- const sync=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{
+ let frame=0,paintFrame=0,stopped=false,last='';
+ // Theme class mutations can expose the previous computed colour in the first frame.
+ // Sample after a paint boundary, and resample on explicit painted/transition receipts.
+ const sync=()=>{cancelAnimationFrame(frame);cancelAnimationFrame(paintFrame);frame=requestAnimationFrame(()=>{paintFrame=requestAnimationFrame(()=>{
   if(stopped)return;
   const visible=(e:HTMLElement)=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0&&!e.closest('[aria-hidden="true"]');
   const shell=Array.from(document.querySelectorAll<HTMLElement>('.viewer-shell')).find(visible);
@@ -21,8 +23,8 @@ export function installNativeAppearance(){
   background??=matchMedia('(prefers-color-scheme: dark)').matches?'#151515':'#f9f9f9';
   if(background===last)return;last=background;
   void nativeCall('window-appearance',{background}).catch(()=>{/* Older wrappers remain usable. */});
- });};
+ });});};
  const observer=new MutationObserver(sync);observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','data-blank-mode','aria-hidden']});
- const media=matchMedia('(prefers-color-scheme: dark)');media.addEventListener('change',sync);window.addEventListener('pageshow',sync);window.addEventListener('focus',sync);sync();
- return()=>{stopped=true;cancelAnimationFrame(frame);observer.disconnect();media.removeEventListener('change',sync);window.removeEventListener('pageshow',sync);window.removeEventListener('focus',sync);};
+ const media=matchMedia('(prefers-color-scheme: dark)');media.addEventListener('change',sync);window.addEventListener('pageshow',sync);window.addEventListener('focus',sync);window.addEventListener('kanvas:painted',sync);document.addEventListener('transitionend',sync);sync();
+ return()=>{stopped=true;cancelAnimationFrame(frame);cancelAnimationFrame(paintFrame);observer.disconnect();media.removeEventListener('change',sync);window.removeEventListener('pageshow',sync);window.removeEventListener('focus',sync);window.removeEventListener('kanvas:painted',sync);document.removeEventListener('transitionend',sync);};
 }

@@ -42,7 +42,7 @@ export const feedbackOperations: readonly Definition[] = [
         searchAliases: ["kanvas.report.update"]
     },
     {
-        name: "kanvas.reports.update", summary: "Review up to 100 reports atomically with one status and note and each report’s expectedRevision.",
+        name: "kanvas.reports.update", summary: "Review up to 100 reports atomically when applying one status and note with checked revisions.",
         description: "Supply reports:[{reportId,expectedRevision}], status and note. Each report is independently authorized exactly like report.update. All items commit together; any missing/unauthorized report or stale revision rolls back the entire batch, with no partial success. Duplicate IDs are rejected. Returns atomic:true, updatedCount and slim receipts (with redaction warnings when needed). Read current revisions before retrying; never mark resolved without verified evidence. No automatic closure or authority is granted.",
         schema: reportsUpdateSchema, domain: "feedback", requiredScope: "publish",
         discovery: {group:"feedback",hint:"Atomic review, at most 100 unique reports; every expectedRevision required. Any failure rolls back all items.",examples:[{reports:[{reportId:"report-id",expectedRevision:0}],status:"investigating",note:"Review begun; fix not yet verified."}]},

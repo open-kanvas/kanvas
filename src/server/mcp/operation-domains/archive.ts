@@ -28,7 +28,7 @@ export const archiveOperations: readonly Definition[] = [
         searchAliases: ['kanvas.archive.restore']
     },
     {
-        name: 'kanvas.archive.delete', summary: 'Permanently delete already archived owned sessions, displays, or retained views.',
+        name: 'kanvas.archive.delete', summary: 'Permanently delete already archived owned sessions, displays, or retained views when the owner explicitly requests removal.',
         description: 'Owner-only irreversible deletion of already archived items. Refuses any non-archived target with an archive-first error; never archives implicitly. Batch retained views use targetIds (1–100 distinct IDs in one session), validated atomically before removal. Shared content is deleted for everyone.',
         schema: archiveDeleteSchema, destructive: true, domain: 'archive', requiredScope: 'publish',
         discovery: {group:'sessions',hint:'Archive first, then permanently delete. Restore remains available until deletion.',examples:[{sessionId:'session-id',resource:'view',targetId:'view-id'}]},

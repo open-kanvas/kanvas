@@ -46,10 +46,11 @@ describe('countdown time and meaningful state', () => {
     expect(complete).toContain('data-seconds="0"'); expect(complete).toContain('>Welcome back<');
   });
 
-  it('leaves outer metadata off while honouring explicit title/source/control flags', () => {
+  it('inherits supplied titles while honoring explicit title and control flags', () => {
     const view = { version: 1 as const, template: 'countdown' as const, title: 'Stored metadata', source: { title: 'Stored source' }, data: countdownDownDataSchema.parse({ endsAt, label: 'Main timer', pausedRemainingSeconds: 42 }) };
     const defaultHtml = renderToStaticMarkup(<Renderer view={view} />);
-    expect(defaultHtml).toContain('Main timer'); expect(defaultHtml).not.toContain('class="view-heading"');
+    expect(defaultHtml).toContain('Main timer'); expect(defaultHtml).toContain('<h1>Stored metadata</h1>');
+    expect(renderToStaticMarkup(<Renderer view={{ ...view, showTitle: false }} />)).not.toContain('class="view-heading"');
     expect(defaultHtml).not.toContain('<details');
     const optedIn = renderToStaticMarkup(<Renderer view={{ ...view, showTitle: true, showControls: true }} />);
     expect(optedIn).toContain('class="view-heading"'); expect(optedIn).not.toContain('view-information'); expect(optedIn).toContain('Timer details');

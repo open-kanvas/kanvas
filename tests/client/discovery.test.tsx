@@ -24,7 +24,13 @@ import type { TemplateId } from '../../src/shared/types';
 describe("discovery coverage 1", () => {
 
 describe("discovery contracts",()=>{
-  it('surfaces consent-based friction feedback before discovery, consistently across accepted configuration labels',()=>{
-    for(const profile of ['domains','twelve','legacy'] as const){const active=mcpProfile(profile);for(const text of [profileInstructions(active),profileDescription(active),JSON.stringify(profileGuide('feedback',guideFor('feedback'),active))]){expect(text).toContain('file only on request or consent');expect(text).toContain('Never include private content or credentials');expect(text).toContain('do not nag');}}
+  it('keeps factual initialization separate from explicit consent-based feedback guidance across configuration labels',()=>{
+    for(const profile of ['domains','twelve','legacy'] as const){
+      const active=mcpProfile(profile);expect(active).toBe('discovery');
+      const instructions=profileInstructions(active);expect(instructions).toContain('Exactly four tools');expect(instructions).toContain('consent and revision checks apply independently');expect(instructions).not.toContain('file only on request or consent');
+      expect(profileDescription(active)).toBe(profileDescription('discovery'));
+      const text=JSON.stringify(profileGuide('feedback',guideFor('feedback'),active));
+      expect(text).toContain('file only on request or consent');expect(text).toContain('Never include private content or credentials');expect(text).toContain('do not nag');
+    }
   });});
 });

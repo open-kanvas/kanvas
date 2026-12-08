@@ -2,13 +2,22 @@ import {paneScale,SPLIT_MIN_SCALE} from '../../shared/split-fit';
 /** Fit the real pane-local layout, including internal scrolling regions. Never inspect supplied frames. */
 export function installPaneFit(frame:HTMLIFrameElement,onPaint:()=>void){
  const doc=frame.contentDocument;if(!doc)return()=>{};
- let raf=0,paint=0,alive=true;
- const fit=()=>{delete frame.dataset.fitMeasured;cancelAnimationFrame(paint);cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{
+ let raf=0,paint=0,alive=true,dirty=false,lastWidth=0,lastHeight=0,lastScale=1;
+ // Coalesce responsive updates: SVG mutations must not cancel every paint.
+ const fit=()=>{
+  if(!alive)return;
+  delete frame.dataset.fitMeasured;dirty=true;
+  if(raf||paint)return;
+  raf=requestAnimationFrame(()=>{
+  raf=0;dirty=false;
   if(!alive||!frame.clientWidth||!frame.clientHeight)return;
   const root=doc.body.firstElementChild as HTMLElement|null;if(!root)return;
   const width=frame.clientWidth,height=frame.clientHeight;
-  root.style.zoom='1';root.style.width=width+'px';root.style.height=height+'px';
-  let w=width,h=height;
+  // Same-size child reflows retain their current coordinate space. Resetting
+  // zoom with an SVG still sized for the expanded layout creates a 1/.65 loop.
+  // Real pane resizing starts a new fit; otherwise scale converges downward.
+  let scale=width===lastWidth&&height===lastHeight?lastScale:1;
+  root.style.zoom=String(scale);root.style.width=width/scale+'px';root.style.height=height/scale+'px';
   // Visible glyph ink can exceed a line box without clipping. Count viewport
   // crossings and clipped/scrolling regions, not every descendant's scrollHeight.
   const overflow=(scale:number)=>{
@@ -22,8 +31,7 @@ export function installPaneFit(frame:HTMLIFrameElement,onPaint:()=>void){
    }
    return {x:Math.max(0,x),y:Math.max(0,y)};
   };
-  const natural=overflow(1);w+=natural.x;h+=natural.y;
-  let scale=paneScale(width,height,w,h);
+  const natural=overflow(scale);scale=Math.max(SPLIT_MIN_SCALE,scale*paneScale(width,height,width+natural.x,height+natural.y));
   // Reflow can reveal more overflow (container units and wrapped text). Bounded convergence.
   for(let pass=0;pass<3;pass++){
    root.style.zoom=String(scale);root.style.width=width/scale+'px';root.style.height=height/scale+'px';
@@ -31,7 +39,13 @@ export function installPaneFit(frame:HTMLIFrameElement,onPaint:()=>void){
    const next=Math.max(SPLIT_MIN_SCALE,scale*Math.min(width/(width+x),height/(height+y)));if(scale-next<.005)break;scale=next;
   }
   root.style.zoom=String(scale);root.style.width=width/scale+'px';root.style.height=height/scale+'px';frame.dataset.fitScale=String(scale);frame.dataset.fitWidth=String(width);frame.dataset.fitHeight=String(height);
-  cancelAnimationFrame(paint);paint=requestAnimationFrame(()=>{if(!alive)return;const {x,y}=overflow(scale);frame.dataset.fitOverflowX=String(Math.max(0,x));frame.dataset.fitOverflowY=String(Math.max(0,y));frame.dataset.fitMeasured='true';onPaint();frame.dispatchEvent(new Event('kanvas-pane-fit',{bubbles:true}));});
+  lastWidth=width;lastHeight=height;lastScale=scale;
+  paint=requestAnimationFrame(()=>{
+   paint=0;if(!alive)return;
+   if(frame.clientWidth!==width||frame.clientHeight!==height){fit();return;}
+   const {x,y}=overflow(scale);frame.dataset.fitOverflowX=String(Math.max(0,x));frame.dataset.fitOverflowY=String(Math.max(0,y));frame.dataset.fitMeasured='true';onPaint();frame.dispatchEvent(new Event('kanvas-pane-fit',{bubbles:true}));
+   if(dirty)fit();
+  });
  });};
  const resize=new ResizeObserver(fit);resize.observe(frame);
  const mutation=new MutationObserver(fit);mutation.observe(doc.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','src','width','height']});

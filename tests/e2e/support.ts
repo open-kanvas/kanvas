@@ -49,7 +49,7 @@ class BrowserDiagnostics {
     };
     const trackedHandler=(route:Route)=>{const pending=geometryHandler(route);this.routeChecks.push(pending);return pending;};
     this.geometryRoutes.set(page,trackedHandler);
-    this.routeRegistrations.push(page.route(this.geometryPattern,trackedHandler));
+    this.routeRegistrations.push(page.route(this.geometryPattern,trackedHandler).then(() => {}));
     // A response event only means headers arrived. Viewer reloads can cancel
     // the body; do not leave teardown awaiting JSON for an unfinished request.
     // These reads establish narrow diagnostic exemptions, not app success.

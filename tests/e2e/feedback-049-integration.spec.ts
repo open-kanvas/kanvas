@@ -23,7 +23,7 @@ test('0.49 production split fitting, real publish telemetry and missing viewport
   for(const size of [{width:960,height:540},{width:390,height:844},{width:1920,height:1080}]){
    await viewer.setViewportSize(size);
    const requestId=randomUUID();await call('kanvas.publish',{sessionId,displayId,requestId,view:view(100)});
-   await expect.poll(async()=>Number.isInteger((await call('kanvas.update.status',{sessionId,requestId})).revisions[displayId])).toBe(true);
+   await expect.poll(async()=>{const status=await call('kanvas.update.status',{sessionId,requestId});await writeFile(info.outputPath('049-update-diagnostic.json'),JSON.stringify(status,null,2));return Number.isInteger(status.revisions[displayId]);}).toBe(true);
    const revision=(await call('kanvas.update.status',{sessionId,requestId})).revisions[displayId];
    await expect(viewer.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision',String(revision));
    expect((await sessionDetail(viewer,sessionId)).displays.find(d=>d.id===displayId)?.revision).toBe(revision);
@@ -48,12 +48,13 @@ test('0.49 production split fitting, real publish telemetry and missing viewport
 
 test('0.49 production native appearance follows host and table links remain user initiated',async({page},info)=>{
  await page.addInitScript(()=>{
-  if(window.top!==window)return;(window as any).__appearance=[];
+  if(window.top!==window)return;(window as any).__appearance=[];(window as any).__observers=[];
+  const Original=window.MutationObserver;window.MutationObserver=class extends Original{constructor(callback:MutationCallback){const record:any={calls:[],disconnected:false};(window as any).__observers.push(record);super((mutations,observer)=>{record.calls.push(mutations.slice(0,4).map(m=>({type:m.type,attr:m.attributeName,cls:(m.target as Element).className})));callback(mutations,observer);});}disconnect(){super.disconnect();}};
   window.KanvasNative={onmessage:null,postMessage(data:string){const r=JSON.parse(data);if(r.type==='window-appearance')(window as any).__appearance.push({background:r.payload.background,elements:[...document.querySelectorAll('main,.viewer-shell,.account-overview')].map(e=>({cls:e.className,bg:getComputedStyle(e).backgroundColor,w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height,hidden:!!e.closest('[aria-hidden="true"]')}))});queueMicrotask(()=>this.onmessage?.({data:JSON.stringify({id:r.id,...(r.type==='window-appearance'?{result:{applied:true}}:r.type==='shares'?{result:{items:[]}}:{error:'Fixture: native identity unavailable'})})}));}};
  });
  await register(page);const preferences=(await sessionApi<any>(page,'/api/preferences')).data;expect((await sessionApi(page,'/api/preferences','PATCH',{expectedRevision:preferences.revision,config:{theme:'system'}})).status).toBe(200);const sessionId=await createSession(page,'ALL7 host appearance',false),display=await createDisplay(page,sessionId,'Phone'),displayId=display.id;
  const appearance=()=>page.evaluate(()=>(window as any).__appearance.at(-1)?.background);
- const diagnostics=async()=>writeFile(info.outputPath('049-appearance-diagnostic.json'),JSON.stringify(await page.evaluate(()=>({history:(window as any).__appearance,elements:[...document.querySelectorAll('main,.viewer-shell,.account-overview')].map(e=>({cls:e.className,bg:getComputedStyle(e).backgroundColor,w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height,hidden:!!e.closest('[aria-hidden="true"]')}))})),null,2));
+ const diagnostics=async()=>writeFile(info.outputPath('049-appearance-diagnostic.json'),JSON.stringify(await page.evaluate(()=>({history:(window as any).__appearance,observers:(window as any).__observers,elements:[...document.querySelectorAll('main,.viewer-shell,.account-overview')].map(e=>({cls:e.className,bg:getComputedStyle(e).backgroundColor,w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height,hidden:!!e.closest('[aria-hidden="true"]')}))})),null,2));
  await page.goto('/');await expect(page.locator('.account-overview')).toHaveClass(/theme-dark/);try{await expect.poll(appearance).toBe('#151515');}finally{await diagnostics();}
  const detail=await sessionDetail(page,sessionId);expect((await sessionApi(page,'/api/sessions/'+sessionId+'/config','PATCH',{expectedRevision:detail.session.configRevision,config:{theme:'light'}})).status).toBe(200);
  await publishPrepared(page,sessionId,[displayId],{version:1,template:'table',data:{columns:['链接','内容'],rows:[{'链接':'https://example.com/path?q=1','内容':'中文 <b>literal</b>'},{'链接':'javascript:alert(1)','内容':'unsafe text'},{'链接':'https://user:pass@example.com','内容':'credential URL'}]}});

@@ -1,6 +1,6 @@
 # Operate effects and recovery audit — December 6 DEV round
 
-Scope: every Operate operation in the baseline a389cb465597f1c47f24681758c1f93477a74f88, plus the new history read, excluding retired session.end (211 total operations: 177 Operate, 11 Delete, 23 Share). The inventory below is guarded against additions/omissions by a catalog test. This is a source audit, not a claim that every input combination or external client has been exercised.
+Scope: every Operate operation in the baseline a389cb465597f1c47f24681758c1f93477a74f88, plus history read and atomic reports.update, excluding retired session.end (212 total operations: 178 Operate, 11 Delete, 23 Share). The inventory below is guarded against additions/omissions by a catalog test. This is a source audit, not a claim that every input combination or external client has been exercised.
 
 ## Conclusion and minimum truthful path
 

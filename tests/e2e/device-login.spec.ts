@@ -50,3 +50,39 @@ test('six letters fit one viewport and one agent-approved login persists across 
  }finally{await screen.close();}
 });
 });
+
+test('concurrent tabs and reload retain one pending request and recover a background approval',async({page,browser})=>{
+ await register(page);
+ const owner=(await sessionApi<any>(page,'/api/auth/me')).data.user.id;
+ const screen=await browser.newContext({baseURL:new URL(page.url()).origin,userAgent:'Android WebView KanvasNative/1',viewport:page.viewportSize()!});
+ try {
+  const [receiver,peer]=await Promise.all([screen.newPage(),screen.newPage()]);
+  const letters=async(p:Page)=>{await expect(p.locator('.login-letters strong')).toHaveCount(6);return (await p.locator('.login-letters strong').allTextContents()).join('');};
+  await Promise.all([receiver.goto('/'),peer.goto('/')]);
+  const [code,other]=await Promise.all([letters(receiver),letters(peer)]);
+  expect(code===other,'both newly opened tabs display the same challenge').toBe(true);
+  await peer.close(); await receiver.reload();
+  expect(await letters(receiver)===code,'reload retains the pending request').toBe(true);
+  const review=await sessionApi<any>(page,'/api/login/lookup','POST',{code});
+  expect(review.status).toBe(200);expect(review.data.nativeApp).toBe(true);
+  const cdp=await screen.newCDPSession(receiver);
+  await cdp.send('Page.setWebLifecycleState',{state:'frozen'});
+  const statusOnResume=receiver.waitForResponse(r=>new URL(r.url()).pathname==='/api/login/status'&&r.status()===200);
+  await cdp.send('Page.setWebLifecycleState',{state:'active'});await receiver.bringToFront();await statusOnResume;
+  expect(await letters(receiver)===code,'foreground retains the pending request').toBe(true);
+  // Rotate via the real status endpoint. A review of the original letters is
+  // still eligible during the existing grace period, even with new letters up.
+  const fixtures=new Store(testDatabase(process.env.KANVAS_E2E_RUN_ID!));
+  try{await fixtures.ready;const row=(await fixtures.list<any>('device-login')).find(x=>x.code===code)!;row.expiresAt=Date.now()-1;await fixtures.put('device-login',row);}finally{await fixtures.close();}
+  await expect.poll(async()=>await letters(receiver)!==code).toBe(true);
+  await cdp.send('Page.setWebLifecycleState',{state:'frozen'});
+  const decision=await sessionApi(page,'/api/login/decide','POST',{code,approvalToken:review.data.approvalToken,approve:true,confirm:true,scope:'account'});
+  expect(decision.status).toBe(200);
+  // Discard the suspended renderer. Its timers cannot claim on our behalf.
+  await receiver.close();const resumed=await screen.newPage();await resumed.goto('/');
+  await expect(resumed.locator('main.account-overview')).toBeVisible();
+  expect((await sessionApi<any>(resumed,'/api/auth/me')).data.user.id===owner).toBe(true);
+  let inits=0;resumed.on('request',req=>{if(new URL(req.url()).pathname==='/api/login/request')inits++;});
+  await resumed.reload();await expect(resumed.locator('main.account-overview')).toBeVisible();expect(inits).toBe(0);
+ } finally {await screen.close();}
+});

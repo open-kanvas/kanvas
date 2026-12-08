@@ -54,7 +54,8 @@ it('retains immutable transition and invocation IDs and rejects unknown code pay
 });
 it('records real login and auth limiter decisions with their layers',async()=>{
  h=await startHarness();const b=h.browser();
- for(let i=0;i<10;i++)expect((await b.request('POST','/api/login/request',{})).status).toBe(200);
+ // Creation is rate-limited; proof-bound recovery is not a new allocation.
+ for(let i=0;i<10;i++)expect((await h.browser().request('POST','/api/login/request',{})).status).toBe(200);
  expect((await b.request('POST','/api/login/request',{})).status).toBe(429);
  expect((await reason('RATE_LIMITED')).properties.limitLayer).toBe('login-create');
  for(let i=0;i<30;i++)expect((await b.request('POST','/api/auth/login',{})).status).toBe(401);

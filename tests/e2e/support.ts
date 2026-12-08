@@ -29,16 +29,31 @@ class BrowserDiagnostics {
       try { pathname = new URL(message.location().url).pathname; } catch { /* Non-URL console locations are retained. */ }
       this.errors.push({ page, kind: 'console', pathname, message: message.text().slice(0, 600) });
     });
+    // Geometry retirement aborts a request after its 409 body is available but
+    // before requestfinished. Observe only this exact error at response time,
+    // with a bounded body read. Each proved response permits one console event;
+    // the independent newer revision requirement below remains mandatory.
+    page.on('response', response => {
+      const request=response.request(),pathname=new URL(response.url()).pathname;
+      if(response.status()!==409||request.method()!=='POST'||!/^\/api\/sessions\/[^/]+\/displays\/[^/]+\/remote-pointer\/geometry\/[^/]+$/.test(pathname))return;
+      this.responseChecks.push((async()=>{
+        let timer:ReturnType<typeof setTimeout>|undefined;
+        try{
+          const payload=await Promise.race([response.json(),new Promise<undefined>(resolve=>{timer=setTimeout(()=>resolve(undefined),1000);})]);
+          const revision=request.postDataJSON()?.revision;
+          if(payload?.error?.code==='REVISION_CONFLICT'&&Number.isInteger(revision)&&Number.isInteger(payload.error.currentRevision)&&payload.error.currentRevision>revision)this.staleRevisions.push({page,pathname,revision});
+        }catch{/* No body proof means no diagnostic exemption. */}finally{clearTimeout(timer);}
+      })());
+    });
     // A response event only means headers arrived. Viewer reloads can cancel
     // the body; do not leave teardown awaiting JSON for an unfinished request.
     // These reads establish narrow diagnostic exemptions, not app success.
     page.on('requestfinished', request => {
       const pathname = new URL(request.url()).pathname;
       const displayPath = /^\/api\/sessions\/[^/]+\/displays\/[^/]+\/(navigation|applied)$/.exec(pathname);
-      const geometryPath = /^\/api\/sessions\/[^/]+\/displays\/[^/]+\/remote-pointer\/geometry\/[^/]+$/.test(pathname);
       const gridPath = /^\/api\/sessions\/[^/]+\/displays\/[^/]+\/grid$/.test(pathname);
       const sessionRead = /^\/api\/sessions\/[^/]+$/.test(pathname) && request.method() === 'GET';
-      if (!displayPath && !sessionRead && !gridPath && !geometryPath) return;
+      if (!displayPath && !sessionRead && !gridPath) return;
       this.responseChecks.push((async () => {
         const response = await request.response();
         if (!response) return;
@@ -59,9 +74,6 @@ class BrowserDiagnostics {
             grids.set(gridPath, grid); this.gridReads.set(page, grids);
           }
           this.revisionReads.set(page, reads);
-        } else if (geometryPath && response.status() === 409 && request.method() === 'POST' && payload.error?.code === 'REVISION_CONFLICT') {
-          const revision = request.postDataJSON()?.revision;
-          if (Number.isInteger(revision)) this.staleRevisions.push({page,pathname,revision});
         } else if (gridPath && response.status() === 409 && response.request().method() === 'GET' && payload.error?.code === 'INVALID_VIEW') {
           this.retiredGridReads.push({ page, pathname });
         } else if (displayPath && response.ok() && Number.isInteger(payload.data?.revision)) {
@@ -118,7 +130,7 @@ class BrowserDiagnostics {
       if (this.offlinePages.has(error.page) && (error.pathname.startsWith('/api/sessions/')||error.pathname==='/api/device-privacy/status') && /net::ERR_(INTERNET_DISCONNECTED|NETWORK_CHANGED|CONNECTION_CLOSED|FAILED)/.test(error.message)) return false;
       return true;
     }).map(({ kind, pathname, message }) => ({ kind, pathname, message }));
-    expect(unexpected, 'No application exceptions or unexpected browser console errors; conflict proof '+JSON.stringify({stale:this.staleRevisions.map(({page,pathname,revision})=>({pathname,revision,reads:[...(this.revisionReads.get(page)??[])]}))})).toEqual([]);
+    expect(unexpected, 'No application exceptions or unexpected browser console errors').toEqual([]);
   }
 }
 

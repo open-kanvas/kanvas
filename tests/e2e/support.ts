@@ -130,7 +130,7 @@ class BrowserDiagnostics {
       if (this.offlinePages.has(error.page) && (error.pathname.startsWith('/api/sessions/')||error.pathname==='/api/device-privacy/status') && /net::ERR_(INTERNET_DISCONNECTED|NETWORK_CHANGED|CONNECTION_CLOSED|FAILED)/.test(error.message)) return false;
       return true;
     }).map(({ kind, pathname, message }) => ({ kind, pathname, message }));
-    expect(unexpected, 'No application exceptions or unexpected browser console errors').toEqual([]);
+    expect(unexpected, 'No application exceptions or unexpected browser console errors; exact proof '+JSON.stringify({stale:this.staleRevisions.map(({page,pathname,revision})=>({pathname,revision,reads:[...(this.revisionReads.get(page)??[])]})),checks:this.responseChecks.length})).toEqual([]);
   }
 }
 

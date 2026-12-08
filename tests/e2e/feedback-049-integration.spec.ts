@@ -53,3 +53,26 @@ test('0.49 production native appearance follows host and table links remain user
  for(const mode of ['black','white']){const result=await sessionApi(page,'/api/sessions/'+sessionId+'/clear','POST',{displayIds:[displayId],requestId:randomUUID(),mode});expect(result.status).toBeLessThan(300);await expect(page.locator('[data-blank-mode="'+mode+'"]')).toBeVisible();await expect.poll(appearance).toBe(mode==='black'?'#000000':'#ffffff');}
  await page.goto('/');await expect(page.locator('.account-overview')).toBeVisible();await expect.poll(appearance).toBe('#151515');await page.emulateMedia({colorScheme:'light'});await expect.poll(appearance).toBe('#f9f9f9');await page.screenshot({path:info.outputPath('049-native-home.png')});
 });
+
+test('0.49 production MCP summaries, atomic report CAS and database default quotas',async({page,baseURL},info)=>{
+ await register(page);const sessionId=await createSession(page,'Disposable report contract',false);
+ const issued=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Disposable report contract',scopes:['read','publish']});expect(issued.status).toBe(201);
+ const client=new Client({name:'all7-reports-bundle',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL),{requestInit:{headers:{Authorization:'Bearer '+issued.data!.token}}}));
+ const raw=async(operationId:string,args:Record<string,unknown>)=>client.callTool({name:'kanvas_operate',arguments:{operationId,arguments:args}});
+ const call=async(operationId:string,args:Record<string,unknown>)=>{const r=await raw(operationId,args);expect(r.isError,JSON.stringify(r.structuredContent)).not.toBe(true);return (r.structuredContent as any).data;};
+ try{
+  const health=await(await page.request.get('/healthz')).json();expect(health.version).toBe('0.49.0');
+  const account=await call('kanvas.account.details',{});expect(account).toMatchObject({tier:'trial',limits:{sessions:10,retainedViewsPerSession:100},quotaExempt:false});
+  const originals=[];for(const title of ['ALL7 report one','ALL7 report two'])originals.push(await call('kanvas.feedback.submit',{sessionId,requestId:randomUUID(),title,description:'原文 retained '+title}));
+  const listed=await call('kanvas.reports.read',{sessionId,fields:'summary',limit:200,title:'ALL7 report'});expect(listed).toMatchObject({totalCount:2,hasMore:false});
+  for(const r of listed.reports)expect(Object.keys(r).sort()).toEqual(['createdAt','id','kind','revision','status','title','updatedAt']);
+  const pairs=listed.reports.map((r:any)=>({reportId:r.id,expectedRevision:r.revision}));
+  const bad=await raw('kanvas.reports.update',{reports:[pairs[0],{...pairs[1],expectedRevision:999}],status:'investigating',note:'Disposable failed CAS'});expect(bad.isError).toBe(true);
+  const unchanged=await call('kanvas.reports.read',{sessionId,fields:'full',limit:20});expect(unchanged.reports.every((r:any)=>r.revision===0&&r.status==='open'&&r.history.length===0)).toBe(true);
+  const batch=await call('kanvas.reports.update',{reports:pairs,status:'investigating',note:'Disposable verified batch'});expect(batch).toMatchObject({atomic:true,updatedCount:2});
+  for(const r of batch.reports)expect(Object.keys(r).sort()).toEqual(['id','revision','status','updatedAt']);
+  const full=await call('kanvas.reports.read',{sessionId,fields:'full',limit:20});expect(full.reports.every((r:any)=>r.revision===1&&r.status==='investigating'&&r.history.length===1&&r.description==='原文 retained '+r.title)).toBe(true);
+  const error=await raw('kanvas.window.overview',{});expect(error.isError).toBe(true);expect((error.structuredContent as any).error.callShape.requiredInputs).toEqual(['windowId']);
+  await writeFile(info.outputPath('049-report-roundtrip.json'),JSON.stringify({version:health.version,quota:account.limits,summaries:listed,atomicBatch:batch,fullTextPreserved:true,failedBatchUnchanged:true,scope:'disposable registered test account; no real report mutations'},null,2));
+ }finally{await client.close();}
+});

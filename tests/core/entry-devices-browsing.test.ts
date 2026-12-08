@@ -27,7 +27,7 @@ describe('live entry and registered-device authority', () => {
         expect(after.homeUrl).toEqual(start.homeUrl);
         expect((await a.request('POST', '/mcp/signup', {})).status).toBe(410);
         const catalog = listToolDefinitions('discovery');
-        expect(catalog).toHaveLength(2);
+        expect(catalog.map(tool=>tool.name)).toEqual(['kanvas_discover','kanvas_operate','kanvas_delete','kanvas_share']);
         expect(JSON.stringify(catalog)).not.toContain('signup.begin');
         expect(resolveToolCall('discovery', 'kanvas_operate', { operationId: 'kanvas.signup.begin', arguments: { email: 'not-sent@example.com' } })).toHaveProperty('error');
         const snapshot = (await h.runtime.store.list('display'));

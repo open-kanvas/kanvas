@@ -3,7 +3,7 @@ import {startHarness,type Harness} from './harness.js';
 import {discoveryResult} from '../../src/server/mcp/discovery.js';
 let h:Harness;const disconnects:Array<()=>unknown>=[];
 afterEach(async()=>{for(const disconnect of disconnects.splice(0))await disconnect();await h?.close();});
-it('overview reads current account state without creating anything or leaking private templates, sessions, guidance or offline screens',async()=>{
+it('explicit account reads stay authorized while documentation excludes saved guidance and session state',async()=>{
  h=await startHarness();const a=await h.account(),b=await h.account(),service=h.runtime.service,pa={userId:a.user!.id},pb={userId:b.user!.id};
  const own=await a.session('My current topic'),other=await b.session('FOREIGN SESSION SECRET');
  const online=await a.display(own.id,'Laptop'),offline=await a.display(own.id,'Offline TV'),foreign=await b.display(other.id,'FOREIGN SCREEN');
@@ -19,7 +19,9 @@ it('overview reads current account state without creating anything or leaking pr
  const overviewContext=await service.discoveryOverview(pa);
  const result=discoveryResult('kanvas_discover',{}, {principal:pa,overviewContext,privateTemplates:await service.customTemplateCatalog(pa),serviceAdmin:await service.discoveryIsAdmin(pa)});
  const elapsed=performance.now()-at;
- const text=JSON.stringify(result);expect(text).toContain('MY PRIVATE TEMPLATE');expect(text).toContain('MY SAVED GUIDANCE');expect(text).toContain('My current topic');expect(text).not.toContain('FOREIGN');expect(text).not.toContain(offline.id);
+ const text=JSON.stringify(result);expect(text).toContain('MY PRIVATE TEMPLATE');expect(text).not.toContain('MY SAVED GUIDANCE');expect(text).not.toContain('My current topic');expect(text).not.toContain(online.id);
+ expect((result.structuredContent as any).data.accountReads).toEqual({screens:'kanvas.devices.read',recentSessions:'kanvas.sessions.list',guidance:'kanvas.guidance.read',tool:'kanvas_operate'});
+ expect(overviewContext.recentSessions.map(x=>x.id)).toContain(own.id);expect(text).not.toContain('FOREIGN');expect(text).not.toContain(offline.id);
  expect(overviewContext.screens).toEqual([expect.objectContaining({displayId:online.id,name:'Laptop',connected:true})]);
  expect(await fingerprint()).toBe(before);
  expect(elapsed).toBeLessThan(1000);console.info('overview fixture latency ms',Math.round(elapsed));

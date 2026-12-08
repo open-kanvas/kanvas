@@ -10,7 +10,9 @@ afterEach(async()=>{await h?.close();h=undefined;});
 it('concurrency prose names only actual guards and their schema optionality',()=>{
  let checked=0;const seen=new Set<string>();
  for(const tool of CANONICAL_TOOLS){
-  const shape=tool.schema instanceof z.ZodObject?tool.schema.shape:undefined;
+  // Alias transforms are ZodPipe wrappers; concurrency belongs to the final canonical object.
+  let schema=tool.schema;while(schema instanceof z.ZodPipe)schema=schema.out;
+  const shape=schema instanceof z.ZodObject?schema.shape:undefined;
   const guards=shape?Object.keys(shape).filter(key=>/^expected(?:.*Revision(?:s)?|Version)$/.test(key)):[];
   const suffix=tool.description.split(' Concurrency: ')[1];
   if(!guards.length){expect(suffix,tool.name).toBeUndefined();continue;}
@@ -25,7 +27,7 @@ it('concurrency prose names only actual guards and their schema optionality',()=
 });
 it('ordinary guidance context and read-only resolver proposals are distinguished without filling arguments',()=>{
  expect(ACTIVE_CONTEXT_HELP).toContain('For ordinary calls, context only scopes guidance');
- expect(ACTIVE_CONTEXT_HELP).toContain('Resolve may use explicitly supplied authorized context to propose session arguments');
+ expect(ACTIVE_CONTEXT_HELP).toContain('Resolve may copy explicitly supplied context into proposed arguments without verifying it, but never executes a call');
  const input={operationId:'kanvas.display.current',arguments:{},activeContext:{sessionId:'context-session'}};
  expect(guidanceContext('kanvas_operate',input)).toEqual({sessionId:'context-session'});
  expect(parseDiscoveryInput('kanvas_operate',input).arguments).toEqual({});

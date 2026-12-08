@@ -10,8 +10,8 @@ const additionalContracts = ['web', 'account-template'] as const;
 const allIds = [...TEMPLATE_IDS, ...additionalContracts];
 
 describe('authored template summary audit', () => {
-  it('covers all 113 built-ins and the two additional supported contracts exactly once', () => {
-    expect(TEMPLATE_IDS).toHaveLength(113);
+  it('covers all 112 built-ins and the two additional supported contracts exactly once', () => {
+    expect(TEMPLATE_IDS).toHaveLength(112);
     expect(new Set(allIds).size).toBe(allIds.length);
     expect(Object.keys(TEMPLATE_CONCEPTS).sort()).toEqual([...allIds].sort());
     const schemaIds = [...leafViewSchema.options.map(option => option.shape.template.value), 'presentation', 'split-screen'];
@@ -62,5 +62,5 @@ describe('authored template summary audit', () => {
 
 
 it('publishes the approved display labels without changing template IDs',()=>{
- expect(templateNames).toMatchObject({vocabulary:'Kanvas glossary','device-preview':'Responsive viewport preview',transcription:'Transcript',translation:'Bilingual text',countdown:'Timer','now-playing':'Now-playing information',qa:'Audience responses',overview:'Content and session overview'});
+ expect(templateNames).toMatchObject({vocabulary:'Kanvas glossary','device-preview':'Responsive viewport preview',transcription:'Transcript',translation:'Bilingual text',countdown:'Timer','now-playing':'Now-playing information',qa:'Audience responses',overview:'Session content gallery'});
 });

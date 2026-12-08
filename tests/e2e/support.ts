@@ -18,7 +18,6 @@ class BrowserDiagnostics {
   private gridReads = new Map<Page, Map<string, { gridRevision: number; replacementRevision: number }>>();
   private retiredGridReads: Array<{ page: Page; pathname: string }> = [];
   private responseChecks: Promise<void>[] = [];
-  private geometryProofs: unknown[] = [];
 
   watch(page: Page) {
     if (this.seen.has(page)) return;
@@ -40,7 +39,6 @@ class BrowserDiagnostics {
       const response=await route.fetch({maxRetries:0,timeout:15000});
       if(response.status()===409){
         const payload=await response.json(),revision=request.postDataJSON()?.revision;
-        this.geometryProofs.push({pathname,revision,payload});
         if(payload?.error?.code==='REVISION_CONFLICT'&&Number.isInteger(revision)&&Number.isInteger(payload.error.currentRevision)&&payload.error.currentRevision>revision)this.staleRevisions.push({page,pathname,revision});
       }
       await route.fulfill({response});
@@ -130,7 +128,7 @@ class BrowserDiagnostics {
       if (this.offlinePages.has(error.page) && (error.pathname.startsWith('/api/sessions/')||error.pathname==='/api/device-privacy/status') && /net::ERR_(INTERNET_DISCONNECTED|NETWORK_CHANGED|CONNECTION_CLOSED|FAILED)/.test(error.message)) return false;
       return true;
     }).map(({ kind, pathname, message }) => ({ kind, pathname, message }));
-    expect(unexpected, 'No application exceptions or unexpected browser console errors; exact proof '+JSON.stringify({stale:this.staleRevisions.map(({page,pathname,revision})=>({pathname,revision,reads:[...(this.revisionReads.get(page)??[])]})),checks:this.responseChecks.length,geometry:this.geometryProofs})).toEqual([]);
+    expect(unexpected, 'No application exceptions or unexpected browser console errors').toEqual([]);
   }
 }
 

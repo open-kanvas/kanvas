@@ -883,5 +883,10 @@
     "id": "kanvas.history.read",
     "category": "read",
     "recovery": "Authorized paged prior settings/guidance values; no implicit restore."
+  },
+  {
+    "id": "kanvas.reports.update",
+    "category": "loss/replacement",
+    "recovery": "Atomic report status/note batch with per-item current authority and CAS; retained report history, not a general undo."
   }
 ]

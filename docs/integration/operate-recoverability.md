@@ -228,3 +228,4 @@ Every Operate operation now has destructiveHint:false, matching its tool as expl
 | kanvas.asset.import | create | New content/record; limits and delivery caveats apply. |
 | kanvas.asset.export | read | Primary read; current authorization still applies. |
 | kanvas.history.read | read | Authorized paged prior settings/guidance values; no implicit restore. |
+| kanvas.reports.update | loss/replacement | Atomic report status/note batch with per-item current authority and CAS; retained report history, not a general undo. |

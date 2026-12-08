@@ -20,14 +20,14 @@ describe('compact account overview',()=>{
   const target=vi.fn(async()=>({entry:{view:fact}}));
   const service={
    publicUrl:'https://example.test',fullAccount:vi.fn(),sessions:async()=>sessions,access:async(_:unknown,id:string)=>{checked.add(id);},
-   store:{list:async(kind:string,id:string)=>{if(kind==='display'){expect(checked.has(id)).toBe(true);return id==='s'?displays:[];}return [];},query:async(sql:string)=>({rows:sql.includes('members')?[{n:'1'}]:[]}),get:async()=>undefined},
+   store:{list:async(kind:string,id:string)=>{if(kind==='display'){expect(checked.has(id)).toBe(true);return id==='s'?displays:[];}return [];},query:async(sql:string,args?:unknown[])=>{if(sql.includes('FROM account_tiers')){expect(args).toEqual(['trial']);return {rows:[{id:'trial',session_limit:10,views_per_session_limit:100}]};}return {rows:sql.includes('members')?[{n:'1'}]:[]};},get:async()=>undefined},
    agents:{creators:async()=>new Map()},history:{frames,target},
    experience:{receiving:{viewers:async(id:string)=>id==='s'?[{id:'v1',deviceId:'same'},{id:'v2',deviceId:'same'},{id:'v3'}]:[]},existingAlias:async()=>undefined,defaults:async()=>({config:{},overview:{showDetails:true}})},
   };
   const result=await accountOverview(service as any,{userId:'owner'});
   expect(result.sessions[0]).toMatchObject({displayCount:2,viewCount:3,connectedDeviceCount:2});
   expect(result.sessions[1]).toMatchObject({displayCount:0,viewCount:0,connectedDeviceCount:0});
-  expect(result.overview).not.toHaveProperty('showDetails');
+  expect(result.overview).not.toHaveProperty('showDetails');expect(result.tier).toBe('trial');
   expect(frames).toHaveBeenCalledTimes(2);expect(target).toHaveBeenCalledTimes(2);
   expect(target).toHaveBeenNthCalledWith(1,displays[0],undefined,2);
  });

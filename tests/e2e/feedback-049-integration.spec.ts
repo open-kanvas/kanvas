@@ -22,7 +22,8 @@ test('0.49 production split fitting, real publish telemetry and missing viewport
    const requestId=randomUUID();const published=await call('kanvas.publish',{sessionId,displayId,requestId,view:view(100)});const revision=published.revisions[displayId];
    await expect(viewer.locator('.viewer-shell')).toHaveAttribute('data-rendered-revision',String(revision));
    await expect.poll(async()=>{const g=await geometry();return g.length===4&&g.every(p=>p.measured==='true'&&p.fitWidth===p.width&&p.fitHeight===p.height&&p.scale>=.65&&p.scale<=1);}).toBe(true);
-   await expect.poll(async()=>{const n=await call('kanvas.navigation.read',{sessionId,displayId});return n.viewers.some((v:any)=>v.viewport?.width===size.width&&v.viewport?.height===size.height&&v.viewport.contentOverflowsViewport===true);}).toBe(true);
+   const viewport=await viewer.locator('.viewer-candidate .browsing-root').evaluate(e=>({width:e.clientWidth,height:e.clientHeight}));
+   await expect.poll(async()=>{const n=await call('kanvas.navigation.read',{sessionId,displayId});return n.viewers.some((v:any)=>v.viewport?.width===viewport.width&&v.viewport?.height===viewport.height&&v.viewport.contentOverflowsViewport===true);}).toBe(true);
    const g=await geometry();expect(g.every(p=>p.maxY>1)).toBe(true);
    const scroll=await frames.evaluateAll(es=>es.map(e=>{const s=(e as HTMLIFrameElement).contentDocument!.querySelector<HTMLElement>('.table-scroll')!;s.scrollTop=s.scrollHeight;return {rows:s.querySelectorAll('tbody tr').length,tabIndex:s.tabIndex,scrollTop:s.scrollTop};}));
    expect(scroll.every(p=>p.rows===100&&p.tabIndex===0&&p.scrollTop>0)).toBe(true);

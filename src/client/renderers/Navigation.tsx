@@ -9,7 +9,7 @@ import { ApiError, api, displayPath, errorMessage, requestId } from '../api';
 
 import { viewerTabId } from '../window-identity';
 export { viewerTabId } from '../window-identity';
-interface Browsing {/** Window zoom multiplied by the session text size: what the surface is actually scaled by. */surfaceScale?:number;registerInternal:(handler:(direction:-1|1)=>boolean)=>()=>void;readingDefaults?:NavigationState['reading'];canSaveReadingDefaults?:boolean;hasPosition:boolean;state:NavigationState;canNavigate:boolean;canZoomPane:boolean;send:(action:NavigationAction)=>void;seedPage:(page:number)=>void}
+interface Browsing {/** Window zoom multiplied by the session text size: what the surface is actually scaled by. */surfaceScale?:number;registerInternal:(handler:(direction:-1|1)=>boolean)=>()=>void;readingDefaults?:NavigationState['reading'];canSaveReadingDefaults?:boolean;hasPosition:boolean;state:NavigationState;canNavigate:boolean;send:(action:NavigationAction)=>void;seedPage:(page:number)=>void}
 const NavigationContext=createContext<Browsing|null>(null);
 export const useNavigation=()=>useContext(NavigationContext);
 
@@ -39,8 +39,8 @@ function textRanges(root:HTMLElement,query:string){
 }
 export type PublicNavigation=Pick<NavigationSnapshot,'revision'|'version'|'state'>;
 export interface PositionalNavigation{step:(direction:-1|1)=>void;home:()=>void;end:()=>void;overview:()=>void}
-export function BrowsingProvider({view,sessionId,displayId,revision,config,enabled,children,local=false,initialPage=0,positional,remoteNavigation,contentIdentity}:{view:ViewSpec;sessionId:string;displayId:string;revision:number;config?:SessionConfig;enabled:boolean;children:ReactNode;local?:boolean;initialPage?:number;positional?:PositionalNavigation;remoteNavigation?:PublicNavigation;contentIdentity?:number}){
-  const initial=():NavigationState=>remoteNavigation?.revision===revision?structuredClone(remoteNavigation.state):({...initialNavigation(navigationLeaf(view)),...(local?{page:initialPage<0?navigationCapabilities(view).pageCount-1:initialPage}:{}),reading:readingDefaults(config??{})}),[state,setState]=useState<NavigationState>(initial),[snapshot,setSnapshot]=useState<NavigationSnapshot|null>(null),[error,setError]=useState('');
+export function BrowsingProvider({view,sessionId,displayId,revision,config,enabled,children,local=false,initialZoom,initialPage=0,positional,remoteNavigation,contentIdentity}:{view:ViewSpec;sessionId:string;displayId:string;revision:number;config?:SessionConfig;enabled:boolean;children:ReactNode;local?:boolean;initialZoom?:Pick<NavigationState,'scale'|'paneScales'|'sessionScale'|'viewScale'>;initialPage?:number;positional?:PositionalNavigation;remoteNavigation?:PublicNavigation;contentIdentity?:number}){
+  const initial=():NavigationState=>remoteNavigation?.revision===revision?structuredClone(remoteNavigation.state):({...initialNavigation(navigationLeaf(view)),...(local?{...initialZoom,page:initialPage<0?navigationCapabilities(view).pageCount-1:initialPage}:{}),reading:readingDefaults(config??{})}),[state,setState]=useState<NavigationState>(initial),[snapshot,setSnapshot]=useState<NavigationSnapshot|null>(null),[error,setError]=useState('');
   const handlers=useRef(new Set<(direction:-1|1)=>boolean>()),surfaceTextScale=textScale(config),textMode=textSizeMode(navigationLeaf(view)??view),viewportTextScale=textMode==='viewport'?surfaceTextScale:1;
   const [registerInternal]=useState(()=>(handler:(direction:-1|1)=>boolean)=>{handlers.current.add(handler);return()=>{handlers.current.delete(handler);};});
   const [viewportRevision,setViewportRevision]=useState(0);
@@ -193,5 +193,5 @@ export function BrowsingProvider({view,sessionId,displayId,revision,config,enabl
   // the replacement's initial page into an authoritative position and overwrite
   // a retained table's locally reconciled reading position.
   const hasPosition=local||(snapshot?.revision===revision&&snapshot.version>0)||(busy.current&&pendingRevision.current===revision);
-  return <NavigationContext.Provider value={{surfaceScale:(state.scale??1)*viewportTextScale,registerInternal,readingDefaults:snapshot?.readingDefaults,canSaveReadingDefaults:snapshot?.canSaveReadingDefaults,state,canNavigate,canZoomPane:enabled,send,seedPage:page=>{if(!hasPosition)latest.current.state={...latest.current.state,page};},hasPosition}}><div ref={root} className="browsing-root" data-navigation-viewer={snapshot?.viewerId} data-navigation-mode={mode} data-navigation-version={snapshot?.version??0}>{children}{error&&<button className="navigation-error" onClick={()=>setError('')} aria-label="Dismiss navigation error">{error}</button>}</div></NavigationContext.Provider>;
+  return <NavigationContext.Provider value={{surfaceScale:(state.scale??1)*viewportTextScale,registerInternal,readingDefaults:snapshot?.readingDefaults,canSaveReadingDefaults:snapshot?.canSaveReadingDefaults,state,canNavigate,send,seedPage:page=>{if(!hasPosition)latest.current.state={...latest.current.state,page};},hasPosition}}><div ref={root} className="browsing-root" data-navigation-viewer={snapshot?.viewerId} data-navigation-mode={mode} data-navigation-version={snapshot?.version??0}>{children}{error&&<button className="navigation-error" onClick={()=>setError('')} aria-label="Dismiss navigation error">{error}</button>}</div></NavigationContext.Provider>;
 }

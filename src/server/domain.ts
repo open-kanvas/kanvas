@@ -1098,7 +1098,7 @@ export class KanvasService implements McpService {
         sessionId: string;
         displayId: string;
         requestId: string;
-    }, before: ViewPatchDisplay, view: ViewSpec, kind: 'patch' | 'timer-control' | 'presentation-control' | 'pin-recall' | 'checklist-show' | DocumentKind, navigationOnly = false): Promise<Awaited<UpdateRecord>> {
+    }, before: ViewPatchDisplay, view: ViewSpec, kind: 'patch' | 'timer-control' | 'presentation-control' | 'pin-recall' | 'checklist-show' | DocumentKind, navigationOnly = false, restoredZoomRoot?:number): Promise<Awaited<UpdateRecord>> {
         return this.store.atomic(async () => {
             const display = (await this.display(principal, input.sessionId, input.displayId, 'editor'));
             this.assertRevision(before.revision, display.revision);
@@ -1108,7 +1108,7 @@ export class KanvasService implements McpService {
                 throw new AppError('DISPLAY_HELD', 'Release the display hold before changing its content.', 409);
             (await this.history.ensure(display));
             const sameChecklist = kind === 'checklist-show' && display.view?.template === 'checklist' && view.template === 'checklist' && Boolean(view.data.checklistId) && display.view.data.checklistId === view.data.checklistId;
-            display.zoomRoot = !sameChecklist && ['pin-recall', 'checklist-show', 'presentation-control'].includes(kind) ? display.revision + 1 : display.zoomRoot ?? display.navigationRoot ?? display.revision;
+            display.zoomRoot = restoredZoomRoot ?? (!navigationOnly && !sameChecklist && ['pin-recall', 'checklist-show', 'presentation-control'].includes(kind) ? display.revision + 1 : display.zoomRoot ?? display.navigationRoot ?? display.revision);
             display.navigationRoot = !sameChecklist && ['pin-recall', 'checklist-show', 'presentation-control'].includes(kind) ? display.revision + 1 : display.navigationRoot ?? display.revision;
             display.view = view ? await (kind === 'pin-recall' ? this.checklists.restoreSnapshot(display.sessionId, view) : this.checklists.capture(display.sessionId, view)) : null;
             display.revision++;
@@ -1166,7 +1166,7 @@ export class KanvasService implements McpService {
         requestId: string;
         expectedRevision?: number;
         pinId: string;
-    }, view: ViewSpec | (() => ViewSpec | Promise<ViewSpec>)): Promise<Awaited<UpdateRecord>> {
+    }, loadPin: () => Promise<{view: ViewSpec; zoomRoot:number}>): Promise<Awaited<UpdateRecord>> {
         return this.store.atomic(async () => {
             const display = (await this.display(principal, input.sessionId, input.displayId, 'editor'));
             const prior = (await this.retry<UpdateRecord>(principal, input.sessionId, input.requestId, 'pin-recall', input));
@@ -1175,8 +1175,8 @@ export class KanvasService implements McpService {
             this.assertRevision(input.expectedRevision, display.revision);
             if (display.held)
                 throw new AppError('DISPLAY_HELD', 'Release the hold before recalling a pinned view.', 409);
-            const verified = (await this.verifyView(principal, input.sessionId, typeof view === 'function' ? await view() : view));
-            const update = (await this.store.transaction(async () => { const result = (await this.publishMutation(principal, input, display, verified, 'pin-recall')); return result; }));
+            const pin=await loadPin(), verified=await this.verifyView(principal,input.sessionId,pin.view);
+            const update = (await this.store.transaction(async () => { const result = (await this.publishMutation(principal, input, display, verified, 'pin-recall',false,pin.zoomRoot)); return result; }));
             this.emit({ type: 'display', sessionId: input.sessionId, displayId: input.displayId, revision: update.revisions[input.displayId] });
             return update;
         });

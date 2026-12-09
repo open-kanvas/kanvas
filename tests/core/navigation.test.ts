@@ -129,7 +129,21 @@ it('keeps pane zoom per window through broadcast cues and same-view patches, not
  expect(await read('tv')).toEqual(left);await broadcast({action:'fit'});await broadcast({action:'highlight',text:'Policy'});expect(await read('tv')).toBeUndefined();
  success(await post({action:'paneZoom',paneId:'x',direction:'in'}));await a.submit(session.id,[d.id],{...split,title:'Replacement'});expect(await read('tv')).toBeUndefined();
 });
-it('retains browser-window zoom through static edits/history/fresh publications without leaking to new windows',async()=>{
+it('remembers individual presentation slide settings in place and through pin recall',async()=>{
+ h=await startHarness();const a=await h.account(),s=h.runtime.service,sessionId=(await a.session()).id,displayId=(await a.display(sessionId)).id,p={userId:a.user!.id};
+ await a.submit(sessionId,[displayId],validateView({template:'presentation',data:{slides:[fact('First'),fact('Second')],index:0}}));
+ const path='/api/sessions/'+sessionId+'/displays/'+displayId+'/navigation';
+ const args=()=>({sessionId,displayId,requestId:randomUUID()});
+ const revision=async()=>(await s.display(p,sessionId,displayId)).revision;
+ const move=async(index:number)=>s.navigatePresentation(p,{...args(),action:'goto',index,expectedRevision:await revision()});
+ const read=async()=>success(await a.request<NavigationSnapshot>('GET',path+'?tabId=screen')).state.scale;
+ const set=async(scale:number)=>success(await a.request('POST',path,{tabId:'screen',requestId:randomUUID(),expectedRevision:await revision(),navigation:{action:'zoom',scale}}));
+ await set(.65);await move(1);expect(await read()).toBe(1);await set(1.4);await move(0);expect(await read()).toBe(.65);
+ const pin=await s.navigation.savePin(p,{...args(),label:'Original slides'});
+ await a.submit(sessionId,[displayId],fact('A different publication'));expect(await read()).toBe(1);
+ await s.navigation.recallPin(p,{...args(),pinId:pin.id});expect(await read()).toBe(.65);await move(1);expect(await read()).toBe(1.4);
+});
+it('retains browser-window zoom through static edits and history, not fresh publications, without leaking to new windows',async()=>{
  h=await startHarness();const a=await h.account(),session=await a.session('Static zoom'),d=await a.display(session.id),other=await a.display(session.id),s=h.runtime.service,p={userId:a.user!.id};
  const view={version:1 as const,template:'fact' as const,data:{text:'Original'}};
  await a.submit(session.id,[d.id],view);
@@ -140,15 +154,15 @@ it('retains browser-window zoom through static edits/history/fresh publications 
  expect(await scale('static-window')).toBe(1.6);expect(await scale('phone-window')).toBe(1);
  await a.submit(session.id,[d.id],{...view,data:{text:'Another'}});
  const current=await s.display(p,session.id,d.id);
- expect(await scale('static-window')).toBe(1.6);expect(await scale('phone-window')).toBe(1);
+ expect(await scale('static-window')).toBe(1);expect(await scale('phone-window')).toBe(1);
  await s.navigate(p,{sessionId:session.id,displayIds:[d.id],requestId:'history-zoom',expectedRevisions:{[d.id]:current.revision},revision:edited.revision});
  expect(await scale('static-window')).toBe(1.6);expect(await scale('new-window')).toBe(1);
  await a.submit(session.id,[other.id],view);
  const otherPath=`/api/sessions/${session.id}/displays/${other.id}/navigation`;
- expect(success(await a.request<NavigationSnapshot>('GET',`${otherPath}?tabId=static-window`)).state.scale).toBe(1.6);
+ expect(success(await a.request<NavigationSnapshot>('GET',`${otherPath}?tabId=static-window`)).state.scale).toBe(1);
  expect(success(await a.request<NavigationSnapshot>('GET',`${otherPath}?tabId=phone-window`)).state.scale).toBe(1);
  await a.submit(session.id,[d.id],view);
- expect(await scale('static-window')).toBe(1.6);expect(await scale('new-window')).toBe(1);
+ expect(await scale('static-window')).toBe(1);expect(await scale('new-window')).toBe(1);
  expect((await s.navigation.read(p,{sessionId:session.id,displayId:d.id})).state.scale).toBe(1);
 });
 });

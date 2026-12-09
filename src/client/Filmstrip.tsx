@@ -1,3 +1,5 @@
+import type {NavigationState} from '../shared/navigation';
+import {viewerTabId} from './window-identity';
 import { useCallback,useEffect,useRef,useState } from 'react';
 import type { DisplayRecord,SessionConfig,ViewSpec } from '../shared/types';
 import { api,displayPath,errorMessage } from './api';
@@ -6,13 +8,13 @@ import './filmstrip.css';
 import {RetainedPreview} from './renderers/SessionControls';
 
 export interface Frame {width?:number;height?:number;id:string;displayId:string;displayName:string;revision:number;title?:string;template?:string;createdAt:string;current:boolean}
-export interface FrameContent extends Frame {view:ViewSpec;config:SessionConfig}
+export interface FrameContent extends Frame {zoom?:Pick<NavigationState,'scale'|'paneScales'|'sessionScale'|'viewScale'>;view:ViewSpec;config:SessionConfig}
 export function useFilmstrip(sessionId:string,displayId:string,display:DisplayRecord|undefined,enabled:boolean){
   const [frames,setFrames]=useState<Frame[]>([]),[liveId,setLiveId]=useState<string>(),[selected,setSelected]=useState<FrameContent|null>(null),[overview,setOverview]=useState(false),[initialPage,setInitialPage]=useState(0),[error,setError]=useState('');const sequence=useRef(0);
   const base=`${displayPath(sessionId,displayId)}/filmstrip`;
   const reload=useCallback(async()=>{const result=await api<{frames:Frame[];liveFrameId?:string}>(base);setFrames(result.frames);setLiveId(result.liveFrameId);return result;},[base]);
   useEffect(()=>{if(!enabled){sequence.current++;setSelected(null);setOverview(false);return;}let alive=true;void api<{frames:Frame[];liveFrameId?:string}>(base).then(r=>{if(alive){setFrames(r.frames);setLiveId(r.liveFrameId);}}).catch(()=>{});return()=>{alive=false;};},[enabled,base,display?.revision]);
-  const choose=useCallback(async(frame:Frame,lastPage=false)=>{const call=++sequence.current;setError('');try{const value=await api<FrameContent>(`${base}/${frame.id}`);if(call!==sequence.current)return;setInitialPage(lastPage?-1:0);setSelected(value);setOverview(false);}catch(e){if(call===sequence.current)setError(errorMessage(e));}},[base]);
+  const choose=useCallback(async(frame:Frame,lastPage=false)=>{const call=++sequence.current;setError('');try{const value=await api<FrameContent>(`${base}/${frame.id}?tabId=${encodeURIComponent(viewerTabId())}`);if(call!==sequence.current)return;setInitialPage(lastPage?-1:0);setSelected(value);setOverview(false);}catch(e){if(call===sequence.current)setError(errorMessage(e));}},[base]);
   const position=frames.findIndex(f=>f.id===(selected?.id??liveId));
   const go=(index:number,lastPage=false)=>{if(index>=0&&index<frames.length)void choose(frames[index],lastPage);};
   const step=(direction:-1|1)=>go(position<0?(direction<0?frames.length-1:0):position+direction,direction<0);

@@ -34,9 +34,14 @@ describe('navigation, saved pins and task-focused Help', () => {
         const phone = await observe('phone');
         expect((await nav({ action: 'zoom', scale: 1.2 }, implicit)).commandId).toBe(first.commandId);
         await expect(nav({ action: 'zoom', scale: 2 })).rejects.toMatchObject({ code: 'VIEWER_REQUIRED' });
-        await nav({ action: 'zoom', scale: 2 }, { viewerId: laptop.viewerId });
+        await nav({ action: 'zoom', scope: 'session', scale: 2 }, { viewerId: laptop.viewerId });
+        await nav({action:'zoom',direction:'reset'}, {viewerId:laptop.viewerId});
         expect((await browserState(owner, 'laptop')).state.scale).toBe(2);
         expect((await browserState(owner, 'phone')).state.scale).toBe(1);
+        const outsider=await h.account();
+        await expect(h.runtime.service.navigation.control({userId:outsider.user!.id},{sessionId:s,displayId:d,viewerId:laptop.viewerId,requestId:randomUUID(),navigation:{action:'zoom',scope:'session',scale:3}})).rejects.toThrow();
+        expect((await browserState(owner,'laptop')).state.sessionScale).toBe(2);
+        expect((await outsider.request('GET',path()+'/navigation?tabId=laptop')).status).toBeGreaterThanOrEqual(400);
         expect((await browserState(owner, 'new-phone')).state.scale).toBe(1);
         await nav({ action: 'page', page: 2 });
         const legacy = (await h.runtime.store.list<any>('navigation', s)).find(x => !x.target);
@@ -49,7 +54,7 @@ describe('navigation, saved pins and task-focused Help', () => {
         expect((await browserState(owner, 'phone')).state.scale).toBe(1);
         const other = (await owner.session()).id, display = (await owner.display(other)).id;
         await owner.submit(other, [display], fact('Other session'));
-        expect(success(await owner.request<NavigationSnapshot>('GET', `/api/sessions/${other}/displays/${display}/navigation?tabId=laptop`)).state.scale).toBe(2);
+        expect(success(await owner.request<NavigationSnapshot>('GET', `/api/sessions/${other}/displays/${display}/navigation?tabId=laptop`)).state.scale).toBe(1);
         success(await owner.request('PATCH', `/api/sessions/${s}/config`, { expectedRevision: 0, config: { syncMode: 'shared' } }));
         success(await owner.request('POST', `${path()}/navigation`, { tabId: 'phone', requestId: randomUUID(), expectedRevision: 2, navigation: { action: 'zoom', scale: 1.4 } }));
         expect((await browserState(owner, 'laptop')).state.scale).toBe(2);

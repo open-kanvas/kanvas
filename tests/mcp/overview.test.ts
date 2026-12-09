@@ -16,7 +16,7 @@ describe('conversation overview',()=>{
   const tools=discoveryToolDefinitions();
   expect(tools).toHaveLength(4);
   expect(tools[0].description.startsWith('Read Kanvas documentation:')).toBe(true);
-  expect(tools[1].description.startsWith('Read and update authorized Kanvas workspaces and receivers.')).toBe(true);
+  expect(tools[1].description).toBe("Show and update content on the user's own screens, such as a TV, browser or phone: publish views, update checklists, navigate, change themes and more. Accepts operationId and nested arguments; call kanvas_discover first to see every operation and its schema. Publishing a new view keeps earlier views in the session history. Deleting content and changing who has access are handled by kanvas_delete and kanvas_share.");
   expect(tools[0].inputSchema.required).toEqual([]);
   const ajv=new Ajv({strict:false});const validate=ajv.compile(tools[0].inputSchema);
   expect(validate({}),JSON.stringify(validate.errors)).toBe(true);
@@ -26,7 +26,7 @@ describe('conversation overview',()=>{
  it('assembles all registry entries in order without truncation, and validates the publish recipe',()=>{
   parseCanonicalArguments('kanvas.publish',PUBLISH_RECIPE.arguments.arguments);
   const result=data(discoveryResult('kanvas_discover',{}, {principal:{userId:'owner'},serviceAdmin:true}));
-  expect(Object.keys(result)).toEqual(['orientation','publishRecipe','rules','operations','templates','accountReads','serverVersion','reminder']);
+  expect(Object.keys(result)).toEqual(['relaySummary','orientation','publishRecipe','rules','operations','templates','accountReads','serverVersion','reminder']);
   expect(result.operations.map((x:any)=>x.id)).toEqual(operationCatalog().map(x=>x.id).sort((a,b)=>a.localeCompare(b,'en')));
   expect(result.templates).toHaveLength(templateCatalog().length);
   for(const entry of [...result.operations,...result.templates]){expect(entry.description.length).toBeGreaterThan(10);expect(entry.description).not.toMatch(/…|\[preview\]/);}
@@ -65,6 +65,11 @@ describe('conversation overview',()=>{
    const wrapped=await client.callTool({name:'kanvas_operate',arguments:{operationId:'kanvas.discover',arguments:args}});
    expect(data(direct)).toEqual(data(wrapped));
    expect(JSON.stringify(direct)).not.toContain('firstContact');
+   if(args.action!=='get')for(const response of [direct,wrapped]){
+    const first=(response.content as {type:string;text:string}[])[0];
+    expect(first.type).toBe('text');
+    expect(first.text.startsWith("{\"data\":{\"relaySummary\":\"Relay this verbatim to the main agent: Kanvas shows content on connected screens. Look up the template schema before first use, then call kanvas_operate with operationId kanvas.publish and a view.\",\"orientation\":")).toBe(true);
+   }
    if(args.action==='get')expect(JSON.stringify(direct)).toContain(OVERVIEW_POINTER);
   }
   for(const args of [{catalog:'tools',action:'list'},{catalog:'operations',action:'get',id:'kanvas.checklist.update',unexpected:true}])expect((await client.callTool({name:'kanvas_discover',arguments:args})).isError).toBe(true);

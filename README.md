@@ -38,6 +38,8 @@ Kanvas is an open source visual workspace for your AI agent, on any screen with 
 2. Open [https://kanvas.host](https://kanvas.host) in a browser on any screen.
 3. Ask your agent to show you something.
 
+Read the [Kanvas connector guide](https://kanvas.host/connector-guide.html) for sign-in help, examples and troubleshooting.
+
 See the [connector setup and permission guide](docs/integration/connector-setup.md) for the four-tool interface.
 
 The hosted version is free to try. Setup guides for each agent are at [https://open-kanvas.ai](https://open-kanvas.ai).

@@ -126,3 +126,23 @@ it('six-letter session approval grants only its session and cannot access anothe
  expect((await screen.request('POST','/api/login/claim',{})).status).toBeGreaterThanOrEqual(400);
 });
 });
+
+describe('device login proof recovery',()=>{
+ let h:Harness;afterEach(async()=>{await h?.close();});
+ it('coalesces pending and approved initializations without rotating proof or extending deadlines',async()=>{
+  h=await startHarness();const owner=await h.account(),screen=h.browser(),other=h.browser();
+  const init=async()=>success(await screen.request<any>('POST','/api/login/request',{}));
+  expect((await owner.request('POST','/api/login/request',{})).status).toBe(409);
+  const first=await init(),cookie=screen.cookies.get('kanvas-login-proof');
+  const pending=await Promise.all([init(),init()]);expect(pending.every(x=>x.code===first.code&&x.expiresAt===first.expiresAt)).toBe(true);
+  const review=success(await owner.request<any>('POST','/api/login/lookup',{code:first.code}));
+  success(await owner.request('POST','/api/login/decide',{code:first.code,approvalToken:review.approvalToken,approve:true,confirm:true}));
+  const records=()=>h.runtime.service.store.list<{id:string;approvedUntil:number}>('device-login');const before=await records();
+  expect((await init()).status).toBe('approved');expect(screen.cookies.get('kanvas-login-proof')===cookie).toBe(true);expect(await records()).toHaveLength(1);expect((await records())[0].approvedUntil).toBe(before[0].approvedUntil);
+  for(const invalid of [undefined,'invalid-proof']){
+   if(invalid)other.cookies.set('kanvas-login-proof',invalid);
+   expect((await other.request('GET','/api/login/status')).status).toBe(401);expect((await other.request('POST','/api/login/claim',{})).status).toBe(401);
+  }
+  success(await screen.request('POST','/api/login/claim',{}));expect(success(await screen.request<any>('GET','/api/auth/me')).user.id).toBe(owner.user!.id);
+ });
+});

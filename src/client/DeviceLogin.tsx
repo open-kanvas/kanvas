@@ -1,14 +1,53 @@
-import {useEffect,useRef,useState} from 'react';
-import {api,errorMessage,ApiError} from './api';
+import {useEffect,useState} from 'react';
+import {api,confirmAuth,errorMessage,ApiError} from './api';
 import {EmailRequest} from './EmailSignin';
 import {Wordmark} from './icons';
 import './device-login.css';
 type Pending={code:string;phonetic:string[];status:string;expiresAt:string};
+// A cookie-less first visit has no server-side identity to deduplicate by.
+// Serialize cold starts across same-origin tabs, and share an in-flight start
+// across React remounts (also on browsers without the Web Locks API).
+let starting:Promise<Pending|undefined>|undefined;
+function initialize(){
+ const recover=async()=>{
+  const auth=await confirmAuth();if(!auth||auth.state)return;
+  try{return await api<Pending>('/api/login/request',{method:'POST',body:{}});}
+  catch(e){if(e instanceof ApiError&&e.code==='ALREADY_AUTHENTICATED'){await confirmAuth();return;}throw e;}
+ };
+ return starting??=Promise.resolve(navigator.locks?navigator.locks.request('kanvas-login-init',recover):recover()).finally(()=>{starting=undefined;});
+}
 export function DeviceLogin(){
- const [request,setRequest]=useState<Pending>(),[error,setError]=useState(''),[email,setEmail]=useState(false),[time,setTime]=useState(Date.now()),start=useRef<Promise<Pending>|null>(null),claiming=useRef(false);
- useEffect(()=>{let live=true,busy=false,initializing=true;start.current??=api<Pending>('/api/login/request',{method:'POST',body:{}});void start.current.then(x=>{if(live)setRequest(x);}).catch(e=>{if(live)setError(errorMessage(e));}).finally(()=>{initializing=false;});
- const poll=async()=>{if(initializing||busy||claiming.current)return;busy=true;try{const x=await api<Pending>('/api/login/status');if(!live)return;setRequest(x);setError('');if(x.status==='approved'){claiming.current=true;const result=await api<{viewerUrl:string}>('/api/login/claim',{method:'POST',body:{}});if(live)location.assign(result.viewerUrl);}}catch(e){claiming.current=false;if(live){if(e instanceof ApiError&&e.status===401){try{const fresh=await api<Pending>('/api/login/request',{method:'POST',body:{}});if(live){setRequest(fresh);setError('');}}catch(retry){if(live)setError(errorMessage(retry));}}else setError(errorMessage(e));}}finally{busy=false;}};
- const timer=setInterval(()=>{setTime(Date.now());void poll();},1000);return()=>{live=false;clearInterval(timer);};},[]);
+ const [request,setRequest]=useState<Pending>(),[error,setError]=useState(''),[email,setEmail]=useState(false),[time,setTime]=useState(Date.now());
+ useEffect(()=>{
+  let live=true,busy=false,initialized=false,replacedMissing=false,stopped=false,retryAt=0;
+  const check=async(resume=false)=>{
+   if(!live||busy||stopped||Date.now()<retryAt)return;
+   busy=true;
+   try{
+    if(resume&&initialized){const auth=await confirmAuth();if(!live||!auth||auth.state)return;}
+    let current:Pending|undefined;
+    if(!initialized){current=await initialize();if(!current)return;initialized=true;}
+    else {
+     try{current=await api<Pending>('/api/login/status');replacedMissing=false;}
+     catch(e){
+      if(!(e instanceof ApiError&&e.status===401))throw e;
+      if(replacedMissing){stopped=true;setRequest(undefined);throw new Error('This screen could not keep its sign-in cookie. Enable cookies and reload.');}
+      replacedMissing=true;initialized=false;return;
+     }
+    }
+    if(!live)return;setRequest(current);setError('');
+    if(current.status==='approved'){
+     try{const result=await api<{viewerUrl:string}>('/api/login/claim',{method:'POST',body:{}});if(live){stopped=true;location.assign(result.viewerUrl);}}
+     catch(e){if((await confirmAuth())?.state)return;throw e;}
+    }else if(current.status==='claimed'){await confirmAuth();}
+   }catch(e){if(live){setError(errorMessage(e));retryAt=Date.now()+(e instanceof ApiError&&e.status===429?60000:3000);}}
+   finally{busy=false;}
+  };
+  const resume=()=>{if(!document.hidden)void check(true);};
+  void check();const timer=setInterval(()=>{setTime(Date.now());void check();},1000);
+  window.addEventListener('focus',resume);document.addEventListener('visibilitychange',resume);
+  return()=>{live=false;clearInterval(timer);window.removeEventListener('focus',resume);document.removeEventListener('visibilitychange',resume);};
+ },[]);
  const remaining=Math.max(0,Math.ceil(((request?Date.parse(request.expiresAt):time)-time)/1000));
  return <main className="device-login"><Wordmark/><section aria-label="Account sign-in"><h1>Sign in on this screen</h1>{email?<><EmailRequest/><button className="login-email" onClick={()=>setEmail(false)}>Back to sign-in code</button></>:<><p>Say or type this code to your agent, then confirm the screen details.</p>{request&&<div className="login-letters" aria-label={`Sign-in code ${request.code}`}>{[...request.code].map((letter,i)=><div key={i}><strong>{letter}</strong><span>{request.phonetic[i]}</span></div>)}</div>}{request&&<CopyCode code={request.code}/>}<p role="status">{request?.status==='pending'?`New code in ${Math.floor(remaining/60)}:${String(remaining%60).padStart(2,'0')}`:request?.status==='approved'?'Signing in…':request?`Request ${request.status}. Reload to start again.`:'Getting your code…'}</p><button className="login-email" onClick={()=>setEmail(true)}>Have a keyboard? Sign in with email instead</button></>}{error&&<p role="alert">{error}</p>}<p className="login-getting-started">New to Kanvas? <a href="https://open-kanvas.ai/#getting-started" target="_blank" rel="noopener noreferrer">Connect your AI agent first.</a></p></section></main>;
 }

@@ -2,8 +2,9 @@ import {test,expect} from './support';
 import {emailRuntime,beginEmailConnector} from './email-oauth-fixture';
 import {testPolicy} from '../fixtures/legal-policy';
 
-for (const policy of [null,{...testPolicy,version:'2026-12-09'}]) test('policy '+(policy?'configured':'unset')+' for sign-in and OAuth',async({page})=>{
+for (const policy of [null,{...testPolicy,version:'2026-12-09'}]) test('policy '+(policy?'configured':'unset')+' for sign-in and OAuth',async({page,browser})=>{
   const h=await emailRuntime(policy);
+  const connectorContext=await browser.newContext({viewport:page.viewportSize()!});
   try{
     const email='legal@example.invalid';
     await page.goto(h.base+'/start');
@@ -25,9 +26,10 @@ for (const policy of [null,{...testPolicy,version:'2026-12-09'}]) test('policy '
     await Promise.all([page.waitForURL(h.base+'/start'),confirm.click()]);
     expect((await page.request.get(h.base+'/api/auth/me')).status()).toBe(200);
     expect(await h.runtime.store.list('legal-acceptance')).toHaveLength(policy?1:0);
-    const c=await beginEmailConnector(h,page), link=await c.request('oauth-'+email);
-    await c.confirm(page,link);await c.exchange();
+    const origin=await connectorContext.newPage(),confirmation=await connectorContext.newPage();
+    const c=await beginEmailConnector(h,origin), link=await c.request('oauth-'+email);
+    await c.confirm(confirmation,link);await c.exchange();
     const records=await h.runtime.store.list('legal-acceptance');
     if(policy){expect(records).toHaveLength(2);for(const record of records)expect(record).toMatchObject(policy);}else expect(records).toEqual([]);
-  }finally{await page.goto('about:blank');await h.close();}
+  }finally{await connectorContext.close();await page.close();await h.close();}
 });

@@ -43,7 +43,7 @@ function returnPath(value:string){
   return url.pathname+url.search;
 }
 export function mountEmailSignin(app:Express,auth:Auth,origin:string,policy:LegalPolicy|null,mailer?:SigninMailer,onCreated?:(userId:string)=>unknown,onSignedIn?:(userId:string)=>unknown){
-  const acceptedVersion = policy ? z.literal(policy.version) : z.undefined();
+  const acceptedVersion = policy ? z.literal(policy.version) : z.undefined().optional();
   const pendingCookie=auth.secure?'__Host-kanvas-email-origin':'kanvas-email-origin';
   const cookieOptions={httpOnly:true,secure:auth.secure,sameSite:'strict' as const,path:'/',maxAge:10*60000};
   const pendingKey=(req:import('express').Request)=>typeof req.cookies?.[pendingCookie]==='string'?hash(req.cookies[pendingCookie]):undefined;

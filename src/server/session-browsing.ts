@@ -1,3 +1,5 @@
+import {z} from 'zod';
+import {readZoom} from './sticky-zoom.js';
 import { asyncFlatMap } from './async-collections.js';
 import type { Express,Request } from 'express';
 import type { DisplayRecord,ViewSpec } from '../shared/types.js';
@@ -19,6 +21,11 @@ export function mountSessionBrowsing(app:Express,service:KanvasService,browser:(
   app.get('/api/sessions/:id/displays/:displayId/filmstrip/:frameId',async (req,res)=>{const p=(await browser(req)),sessionId=String(req.params.id),displayId=String(req.params.displayId),frame=(await browsingFrames(service,p,sessionId,displayId,true)).find(f=>f.id===req.params.frameId);
     if(!frame)throw new AppError('FRAME_UNAVAILABLE','This retained position is unavailable. Reload the session overview.',404);
     const baseId=frame.id.replace(/--slide-[0-9]+$/,'');const retained=await service.store.get<{view:ViewSpec}>('display-history',baseId);const source=retained?.view??(await service.display(p,sessionId,frame.displayId)).view;const fullView=source?.template==='presentation'?(source.data.slides as ViewSpec[])[frame.slideIndex]:source;if(!fullView)throw new AppError('FRAME_UNAVAILABLE','The retained view is unavailable.',404);
-    const {interactionEpoch:_epoch,...visible}=frame;visible.view=fullView;res.json({data:{...visible,config:(await service.access(p,sessionId)).config}});
+    // Only the expanded, access-checked frame gets the requesting browser's scale.
+    // Thumbnails and other windows never inherit it; browsing remains read-only.
+    const tab=z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/).optional().parse(req.query.tabId);
+    const view=source?.template==='presentation'?{...source,data:{...source.data,index:frame.slideIndex}}:fullView;
+    const zoom=tab?await readZoom(service.store,{sessionId,id:frame.displayId,view,revision:frame.revision,zoomRoot:frame.zoomRoot},service.experience.viewerId(p,tab)):undefined;
+    const {interactionEpoch:_epoch,...visible}=frame;visible.view=fullView;res.json({data:{...visible,zoom,config:(await service.access(p,sessionId)).config}});
   });
 }

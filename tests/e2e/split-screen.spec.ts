@@ -103,6 +103,10 @@ test.describe("split screen coverage 1", () => {
                 await expect(follower.locator('.viewer-candidate .render-surface').first()).toHaveCSS('zoom','1');await restored();
             }finally{await follower.close();}
             await a.show({...split,title:'Replacement'});await density(.8);await expect(frame('notes')).toHaveAttribute('data-fit-mode','auto');
+            const currentConfig=(await sessionDetail(page,a.s)).session.configRevision;
+            expect((await sessionApi(page,'/api/sessions/'+a.s+'/config','PATCH',{expectedRevision:currentConfig,config:{syncMode:'independent'}})).status).toBe(200);
+            await a.v.getByRole('button',{name:'Display controls',exact:true}).click();await a.v.getByRole('button',{name:'Previous view',exact:true}).click();
+            await expect(a.v.locator('.filmstrip-reading')).toBeVisible();await restored();await a.v.getByRole('button',{name:'Back to live'}).click();await density(.8);
             await a.call('kanvas_operate','kanvas.display.navigate',{sessionId:a.s,displayIds:[a.d.id],revision:saved,expectedRevisions:{[a.d.id]:(await a.current()).revision},requestId:randomUUID()});await restored();
             const url=a.v.url(),other=await createSession(page,'Second session'),second=await createDisplay(page,other,'Other display');
             await publishPrepared(page,other,[second.id],{version:1,template:'fact',data:{text:'A different session'}});

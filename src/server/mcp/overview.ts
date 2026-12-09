@@ -1,4 +1,4 @@
-import {publicReference} from './operations.js';
+import {operationTable,publicReference} from './operations.js';
 import type {CatalogItem,CatalogContext} from './discovery.js';
 import {discoveryCatalog} from './discovery.js';
 import {KANVAS_VERSION} from '../../shared/version.js';
@@ -7,7 +7,7 @@ export interface OverviewContext { screens: Record<string, unknown>[]; recentSes
 export const PUBLISH_RECIPE = {tool: 'kanvas_operate', arguments: {operationId: 'kanvas.publish', arguments: {requestId: 'show-supplied-text-1', view: {version: 1, template: 'fact', data: {text: 'The exact supplied sentence.'}}}}};
 /** Registry content is shared; account context is fetched afresh and never cached. */
 export function overview(context: CatalogContext, account: OverviewContext) {
- const entry = (item: CatalogItem) => ({id: item.id, ...(publicReference(item.id)?{tool:publicReference(item.id)!.tool}:{}), description: item.summary,...(item.callShape?{requiredInputs:item.callShape.requiredInputs,fields:item.callShape.fields,...(item.callShape.alternatives?{alternatives:item.callShape.alternatives}:{})}:{})});
+ const entry = (item: CatalogItem) => ({id: item.id, ...(publicReference(item.id)?{tool:publicReference(item.id)!.tool,annotations:operationTable().get(item.id)!.annotations}:{}), description: item.summary,...(item.callShape?{requiredInputs:item.callShape.requiredInputs,fields:item.callShape.fields,...(item.callShape.alternatives?{alternatives:item.callShape.alternatives}:{})}:{})});
  return {
  orientation: 'Kanvas puts supplied information on connected screens. Choose a useful visual, preserve the source, and follow the person’s lead.',
  publishRecipe: {example: PUBLISH_RECIPE, targeting: 'For a new topic, omit sessionId and displayIds on the first publish: one connected screen is selected automatically; with several, ask laptop or TV using their names. Resume an explicitly matching recent session by name or topic rather than creating another. With no screen, ask the person to open Kanvas and sign in. This overview creates nothing.'},

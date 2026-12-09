@@ -1,3 +1,4 @@
+import {installPaneFit} from './split-pane-fit';
 import {useContext,memo,useCallback,useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Renderer,MiniatureContext,type RendererProps} from './Renderer';
@@ -9,6 +10,8 @@ type Pane={id:string;view:ViewSpec};
 function controlPreview(view:ViewSpec){const active=view.template==='presentation'?(view.data.slides as ViewSpec[])[Number(view.data.index??0)]:view;return Boolean(active&&['display-grid','session-topology','overview'].includes(active.template));}
 /** Same-origin empty document creates a real CSS viewport. No supplied HTML or scripts. */
 const PaneViewport=memo(function PaneViewport({pane,config,serverNow,preview,onReady,onError,sessionId,displayId,revision}:{pane:Pane;config:RendererProps['config'];serverNow?:string;preview?:boolean;onReady:(id:string,signature:string)=>void;onError:()=>void;sessionId?:string;displayId?:string;revision?:number}){
+ const fitReady=useRef(false),contentReady=useRef(false),signature=useRef('');
+ if(signature.current!==JSON.stringify(pane.view)){signature.current=JSON.stringify(pane.view);fitReady.current=false;contentReady.current=false;}
  const frame=useRef<HTMLIFrameElement>(null),[body,setBody]=useState<HTMLElement>();
  useEffect(()=>{const doc=frame.current?.contentDocument;if(!doc)return;
   doc.documentElement.style.cssText='height:100%;width:100%';doc.body.style.cssText='margin:0;height:100%;width:100%;overflow:hidden';
@@ -16,7 +19,8 @@ const PaneViewport=memo(function PaneViewport({pane,config,serverNow,preview,onR
   sync();const observer=new MutationObserver(sync);observer.observe(document.head,{childList:true});observer.observe(document.documentElement,{attributes:true,attributeFilter:['class']});observer.observe(document.body,{attributes:true,attributeFilter:['class']});setBody(doc.body);return()=>observer.disconnect();
  },[]);
  useEffect(()=>{const doc=frame.current?.contentDocument,element=frame.current;if(!doc||!element)return;const host=element.closest('.viewer-shell');const sync=()=>{const style=getComputedStyle(element);for(const name of Array.from(style))if(name.startsWith('--'))doc.documentElement.style.setProperty(name,style.getPropertyValue(name));doc.documentElement.style.colorScheme=style.colorScheme;doc.body.style.color=`var(--text, ${style.color})`;doc.body.style.fontFamily=style.fontFamily;doc.body.style.fontSize=style.fontSize;doc.body.style.lineHeight=style.lineHeight;doc.body.className=document.body.className+' '+(host?.className.match(/theme-[a-z]+/g)?.join(' ')??'');};sync();const observer=new MutationObserver(sync);if(host)observer.observe(host,{attributes:true,attributeFilter:['class','style']});return()=>observer.disconnect();},[body,config]);
- return <iframe ref={frame} title={`Pane ${pane.id}`} className="split-pane" src="about:blank">{body&&createPortal(<Renderer view={pane.view} revision={revision} sessionId={sessionId} displayId={displayId} onReady={()=>onReady(pane.id,JSON.stringify(pane.view))} onError={onError} config={config} serverNow={serverNow} preview={preview||controlPreview(pane.view)} editable={false} actionable={false}/>,body)}</iframe>;
+ useEffect(()=>{const element=frame.current;if(!element||!body)return;fitReady.current=false;return installPaneFit(element,()=>{fitReady.current=true;if(contentReady.current)onReady(pane.id,JSON.stringify(pane.view));});},[body,pane.view,onReady]);
+ return <iframe ref={frame} title={`Pane ${pane.id}`} className="split-pane" src="about:blank">{body&&createPortal(<Renderer view={pane.view} revision={revision} sessionId={sessionId} displayId={displayId} onReady={()=>{contentReady.current=true;if(fitReady.current)onReady(pane.id,JSON.stringify(pane.view));}} onError={onError} config={config} serverNow={serverNow} preview={preview||controlPreview(pane.view)} editable={false} actionable={false}/>,body)}</iframe>;
 },(a,b)=>a.config===b.config&&a.preview===b.preview&&JSON.stringify(a.pane)===JSON.stringify(b.pane));
 export function SplitScreen(props:RendererProps){
  const miniature=useContext(MiniatureContext);

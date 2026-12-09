@@ -1,0 +1,1 @@
+import {defineConfig} from 'vite';import react from '@vitejs/plugin-react';import {resolve} from 'node:path';export default defineConfig({root:resolve('tests/friction-browser'),cacheDir:resolve('../evidence/report-list-discovery/vite-cache'),plugins:[react()],server:{host:'127.0.0.1',port:8952,strictPort:true,fs:{allow:[resolve('.')]}}});

@@ -28,6 +28,7 @@ describe('privacy bounded friction corrections',()=>{
   expect(l.observe('two','discovery',false).feedbackOffer).toBeTruthy();
   expect(l.observe('three','kanvas.feedback.submit',true)).toEqual({});
   expect(l.observe('three','kanvas.error.report',true)).toEqual({});
+  for(const op of ['kanvas.reports.read','kanvas.report.update','kanvas.reports.update','kanvas.report.patch'])expect(l.observe('three',op,true)).toEqual({});
   expect(l.observe('three','kanvas.publish',true).feedbackOffer).toBeTruthy();
  });
  it('bounds records without evicting active dedup and never retains raw identities',()=>{

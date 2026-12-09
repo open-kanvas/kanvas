@@ -83,6 +83,16 @@ export function tableSummaryText(summary?: TableSummary): string | undefined {
   return [`${summary.displayedRows.toLocaleString()} shown from ${summary.sourceRows.toLocaleString()} source rows`, summary.aggregation && summary.aggregation !== 'none' ? summary.aggregation : '', summary.downsampled ? 'downsampled' : '', summary.excludedRows ? `${summary.excludedRows} rows excluded` : '', summary.precisionNote ?? ''].filter(Boolean).join(' · ');
 }
 
+/** Link only a complete explicit HTTP(S) URL. Do not interpret Markdown/HTML or credentials. */
+export function tableCellUrl(value: Cell | undefined): string | undefined {
+  if(typeof value!=='string'||!/^https?:\/\//i.test(value)||/[\s<>"']/.test(value)||value.includes(String.fromCharCode(92)))return;
+  try {const url=new URL(value);return !url.username&&!url.password ? value : undefined;}catch{return;}
+}
+function TableCellText({value}:{value:Cell|undefined}){
+  const url=tableCellUrl(value);
+  return url ? <a href={url} target="_blank" rel="noopener">{cellText(value)}</a> : <>{cellText(value)}</>;
+}
+
 export function TableRenderer({ data, showControls = false }: { data: TableData; showControls?: boolean }) {
   const navigation=useNavigation(),regional=useRegional();
   const snapshot = useMemo(() => tableSnapshot(data), [data.columns, data.rows, data.pageSize, data.binding?.datasetId, data.summary?.datasetId]);
@@ -112,7 +122,7 @@ export function TableRenderer({ data, showControls = false }: { data: TableData;
           const backgroundColor=cellStyle?.background??rowStyle?.background,color=cellStyle?.color??(cellStyle?.background?tableForeground(cellStyle.background):rowStyle?.color??(backgroundColor?tableForeground(backgroundColor):undefined));
           return <td key={column} data-cell-type={cellKind(value)} data-emphasis={Boolean(emphasis) || undefined} title={emphasis?.label} className={`${typeof value === 'number' ? 'numeric' : ''}${emphasis ? ' cell-emphasis' : ''}`} aria-label={value === ''&&!cellStyle?.indicator ? 'Empty string' : undefined} style={backgroundColor||color||emphasis?{backgroundColor,color,...(emphasis?{boxShadow:`inset 0 0 0 2px ${emphasis.color??'var(--accent)'}`}:{})}:undefined}>
             {cellStyle?.indicator&&<Indicator indicator={cellStyle.indicator}/>}
-            {value === null || value === undefined ? <span className="muted table-null" aria-label={value === null ? 'Null value' : 'No supplied value'}>—</span> : typeof value==='number'?regionalNumber(value,regional):cellText(value)}
+            {value === null || value === undefined ? <span className="muted table-null" aria-label={value === null ? 'Null value' : 'No supplied value'}>—</span> : typeof value==='number'?regionalNumber(value,regional):<TableCellText value={value}/>}
           </td>;
         })}</tr>)}</tbody>
       </table>

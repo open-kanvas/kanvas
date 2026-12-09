@@ -126,7 +126,7 @@ test.describe("navigation coverage 2", () => {
         const call = async <T = any>(name: string, operation: string, args: Record<string, unknown> = {}) => { const r = await client.callTool(operationRequest({ name, arguments: { operation, ...args } })); expect(r.isError, `${name} ${operation}: ${JSON.stringify((r.structuredContent as any)?.error ?? {}).slice(0, 600)}`).not.toBe(true); return (r.structuredContent as {
             data: T;
         }).data; };
-        const current = () => waitForDisplay(page, s, d.id, x => x.revision > 0 && x.appliedRevision === x.revision), show = async (view: ViewSpec) => { await publishPrepared(page, s, [d.id], view); return current(); };
+        const current = () => waitForDisplay(page, s, d.id, x => x.revision > 0 && x.appliedRevision === x.revision), show = async (view: ViewSpec) => { await publishPrepared(page, s, [d.id], view); const applied=await current(); expect((await sessionDetail(v,s)).displays.find(x=>x.id===d.id)?.revision).toBe(applied.revision); return applied; };
         const nav = async (navigation: unknown) => { const before = await current(); return call("kanvas_operate", "kanvas.navigation.control", { sessionId: s, displayId: d.id, expectedRevision: before.revision, requestId: randomUUID(), navigation }); };
         return { account, s, d, v, call, client, current, show, nav };
     }
@@ -252,7 +252,7 @@ async function photo(viewer:Page,info:TestInfo,label:string){
 
 test('long documents start with the supplied content and scroll to the exact last paragraph',async({page},info)=>{
   const {s,d,viewer}=await setup(page,info),text='Opening heading\n\n'+Array.from({length:45},(_,i)=>`Supplied paragraph ${i+1}. The exact value is 123.4500. Clear reading preserves every sentence, rather than shrinking it into a fact card.`).join('\n\n')+'\n\nThe final supplied paragraph.';
-  await publishPrepared(page,s,[d.id],{version:1,template:'document',title:'A supplied article',data:{text,layout:'reading',headings:[{start:0,end:15,level:2}]}});await ready(page,s,d.id,'document');
+  await publishPrepared(page,s,[d.id],{version:1,template:'document',title:'A supplied article',showTitle:false,data:{text,layout:'reading',headings:[{start:0,end:15,level:2}]}});await ready(page,s,d.id,'document');
   await expect(viewer.locator('.view-heading')).toHaveCount(0);
   await expect(viewer.locator('.document-article h2')).toHaveText('Opening heading');
   await expect(viewer.locator('.document-article h2')).toBeInViewport({ratio:1});
@@ -326,20 +326,20 @@ test('zoom fills the physical viewport, reading stays readable, and actual DOM i
  for(const scale of [1.6,2,2.5,1]){
 
   // Use a persisted real observation's tab ID through the isolated test DB, never credentials.
-  const store=new Store(testDatabase(process.env.KANVAS_E2E_RUN_ID!));let tab:string;try{await store.ready;const viewers=await store.list<any>('viewer',s);tab=viewers.find(v=>v.displayId===d.id)!.tabId;}finally{await store.close();}
+  const store=new Store(testDatabase(process.env.KANVAS_E2E_RUN_ID!),undefined,true);let tab:string;try{await store.ready;const viewers=await store.list<any>('viewer',s);tab=viewers.find(v=>v.displayId===d.id)!.tabId;}finally{await store.close();}
   const result=await sessionApi<any>(page,`/api/sessions/${s}/displays/${d.id}/navigation`,'POST',{tabId:tab,requestId:crypto.randomUUID(),expectedRevision:revision,navigation:{action:'zoom',scale}});expect(result.status).toBe(200);
   await expect.poll(async()=>page.locator('.viewer-candidate .render-surface').evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,zoom:getComputedStyle(el).zoom}))).toMatchObject({zoom:String(scale)});
   const box=await page.locator('.viewer-candidate .render-surface').boundingBox(),viewport=page.viewportSize()!;expect(box!.width).toBeGreaterThan(viewport.width*.95);expect(box!.height).toBeGreaterThan(viewport.height*.85);
  }
  const inspected=await sessionApi<any>(page,`/api/sessions/${s}/displays/${d.id}/inspect`,'POST',{detail:'dom',maxNodes:8,maxDepth:3});expect(inspected.status).toBe(200);const dom=inspected.data.observations.find((x:any)=>x.domAvailable)?.dom;expect(dom).toBeTruthy();expect(dom.theme).toBe('dark');expect(dom.elements.length).toBeLessThanOrEqual(8);expect(dom.css).toContain('font-size');expect(dom.html).not.toContain('csrf');expect(dom.truncated).toBe(true);
- const store=new Store(testDatabase(process.env.KANVAS_E2E_RUN_ID!));try{await store.ready;await expect.poll(async()=> (await store.list<any>('delivery-paint',s)).length).toBeGreaterThan(0);const rows=await store.list<any>('delivery-paint',s);expect(rows[0]).toMatchObject({revision:revision,paintConfirmed:true,request:expect.any(Object)});expect(rows[0].receiveToPaintMs).toBeGreaterThanOrEqual(0);}finally{await store.close();}
+ const store=new Store(testDatabase(process.env.KANVAS_E2E_RUN_ID!),undefined,true);try{await store.ready;await expect.poll(async()=> (await store.list<any>('delivery-paint',s)).length).toBeGreaterThan(0);const rows=await store.list<any>('delivery-paint',s);expect(rows[0]).toMatchObject({revision:revision,paintConfirmed:true,request:expect.any(Object)});expect(rows[0].receiveToPaintMs).toBeGreaterThanOrEqual(0);}finally{await store.close();}
 });
 });
 
 test.describe("navigation coverage 7", () => {
 
 const evidence=()=>test.info().outputPath("screenshots");
-async function clientFor(page:Page){const issued=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Disposable feedback acceptance',scopes:['read','publish']});expect(issued.status).toBe(201);const client=new Client({name:'feedback-acceptance',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',page.url()),{requestInit:{headers:{Authorization:'Bearer '+issued.data!.token}}}));return {client,call:async(operationId:string,args:Record<string,unknown>)=>{const result=await client.callTool({name:'kanvas_operate',arguments:{operationId,arguments:args}});expect(result.isError).not.toBe(true);return (result.structuredContent as any).data;}};}
+async function clientFor(page:Page){const issued=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Disposable feedback acceptance',scopes:['read','publish']});expect(issued.status).toBe(201);const client=new Client({name:'feedback-acceptance',version:'1'});await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',page.url()),{requestInit:{headers:{Authorization:'Bearer '+issued.data!.token}}}));return {client,call:async(operationId:string,args:Record<string,unknown>)=>{const result=await client.callTool({name:operationId==='kanvas.guidance.library.delete'?'kanvas_delete':'kanvas_operate',arguments:{operationId,arguments:args}});expect(result.isError).not.toBe(true);return (result.structuredContent as any).data;}};}
 test('grouped stacks, independent line, native legend and dense category zoom',async({page})=>{
  await register(page);const s=await createSession(page,'Grouped native charts'),d=await createDisplay(page,s,'Chart');const points=(n:number)=>Array.from({length:100},(_,i)=>({x:`Category ${i+1}`,y:n+i%5}));
  await publishPrepared(page,s,[d.id],{version:1,template:'chart',data:{kind:'bar',stacking:'stacked',secondaryLabel:'Trend %',series:[{name:'A one',stackGroup:'a',points:points(2)},{name:'A two',stackGroup:'a',points:points(3)},{name:'B one',stackGroup:'b',points:points(6)},{name:'B two',stackGroup:'b',points:points(4)},{name:'Trend',kind:'line',axis:'secondary',points:points(60)}]}});await page.goto(`/view/${s}/${d.id}`);await expect(page.locator('.viewer-candidate .composable-chart')).toBeVisible();

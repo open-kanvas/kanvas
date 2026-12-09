@@ -20,14 +20,14 @@ describe('glanceable focus, source fidelity and meaningful headings',()=>{
     }
     expect(elements).toEqual(original);
   });
-  it('honors explicit headings without adding chart/table/reader title chrome by default',()=>{
+  it('inherits supplied chart/table/reader headings and honors explicit hiding',()=>{
     expect(showViewHeading({...samples.fact,title:'Visible when explicitly requested',showTitle:true})).toBe(true);
     for(const template of ['chart','table','document'] as const){
       const view={...samples[template],title:'Supplied context'};
-      expect(showViewHeading(view)).toBe(false);expect(showViewHeading({...view,showTitle:true})).toBe(true);
+      expect(showViewHeading(view)).toBe(true);expect(showViewHeading({...view,showTitle:true})).toBe(true);
       expect(showViewHeading({...view,showTitle:false})).toBe(false);
     }
-    expect(showViewHeading({version:1,template:'document',title:'Document excerpt',data:{layout:'excerpt',text:'The quotation.'}})).toBe(false);
+    expect(showViewHeading({version:1,template:'document',title:'Document excerpt',data:{layout:'excerpt',text:'The quotation.'}})).toBe(true);
   });
   it('covers the entire accepted vocabulary without making code, documents or input forms tiny',()=>{
     expect(Object.keys(TEMPLATE_DISPLAY_GUIDANCE).filter(x=>!['web','game','account-template'].includes(x)).sort()).toEqual([...TEMPLATE_IDS].sort());

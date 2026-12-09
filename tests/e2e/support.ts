@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { expect, test as base, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
+import { expect, test as base, type Browser, type BrowserContext, type Page, type Route, type TestInfo } from '@playwright/test';
 import type { SessionDetail } from '../../src/client/api';
 import type { DisplayRecord, UpdateRecord, ViewSpec } from '../../src/shared/types';
 
@@ -18,6 +18,10 @@ class BrowserDiagnostics {
   private gridReads = new Map<Page, Map<string, { gridRevision: number; replacementRevision: number }>>();
   private retiredGridReads: Array<{ page: Page; pathname: string }> = [];
   private responseChecks: Promise<void>[] = [];
+  private routeRegistrations: Promise<void>[] = [];
+  private routeChecks: Promise<void>[] = [];
+  private geometryRoutes = new Map<Page, (route: Route) => Promise<void>>();
+  private readonly geometryPattern = '**/api/sessions/*/displays/*/remote-pointer/geometry/*';
 
   watch(page: Page) {
     if (this.seen.has(page)) return;
@@ -29,16 +33,32 @@ class BrowserDiagnostics {
       try { pathname = new URL(message.location().url).pathname; } catch { /* Non-URL console locations are retained. */ }
       this.errors.push({ page, kind: 'console', pathname, message: message.text().slice(0, 600) });
     });
+    // Observe the real upstream response before browser cancellation can discard
+    // its body. No response/status/body mutation: route.fetch goes to the exact
+    // application endpoint and route.fulfill passes that same response through.
+    // Each exact conflict still needs an independent newer revision read.
+    const geometryHandler=async(route:Route)=>{
+      const request=route.request();if(request.method()!=='POST'){await route.continue();return;}
+      const pathname=new URL(request.url()).pathname;
+      const response=await route.fetch({maxRetries:0,timeout:15000});
+      if(response.status()===409){
+        const payload=await response.json(),revision=request.postDataJSON()?.revision;
+        if(payload?.error?.code==='REVISION_CONFLICT'&&Number.isInteger(revision)&&Number.isInteger(payload.error.currentRevision)&&payload.error.currentRevision>revision)this.staleRevisions.push({page,pathname,revision});
+      }
+      await route.fulfill({response});
+    };
+    const trackedHandler=(route:Route)=>{const pending=geometryHandler(route);this.routeChecks.push(pending);return pending;};
+    this.geometryRoutes.set(page,trackedHandler);
+    this.routeRegistrations.push(page.route(this.geometryPattern,trackedHandler).then(() => {}));
     // A response event only means headers arrived. Viewer reloads can cancel
     // the body; do not leave teardown awaiting JSON for an unfinished request.
     // These reads establish narrow diagnostic exemptions, not app success.
     page.on('requestfinished', request => {
       const pathname = new URL(request.url()).pathname;
       const displayPath = /^\/api\/sessions\/[^/]+\/displays\/[^/]+\/(navigation|applied)$/.exec(pathname);
-      const geometryPath = /^\/api\/sessions\/[^/]+\/displays\/[^/]+\/remote-pointer\/geometry\/[^/]+$/.test(pathname);
       const gridPath = /^\/api\/sessions\/[^/]+\/displays\/[^/]+\/grid$/.test(pathname);
       const sessionRead = /^\/api\/sessions\/[^/]+$/.test(pathname) && request.method() === 'GET';
-      if (!displayPath && !sessionRead && !gridPath && !geometryPath) return;
+      if (!displayPath && !sessionRead && !gridPath) return;
       this.responseChecks.push((async () => {
         const response = await request.response();
         if (!response) return;
@@ -59,9 +79,6 @@ class BrowserDiagnostics {
             grids.set(gridPath, grid); this.gridReads.set(page, grids);
           }
           this.revisionReads.set(page, reads);
-        } else if (geometryPath && response.status() === 409 && request.method() === 'POST' && payload.error?.code === 'REVISION_CONFLICT') {
-          const revision = request.postDataJSON()?.revision;
-          if (Number.isInteger(revision)) this.staleRevisions.push({page,pathname,revision});
         } else if (gridPath && response.status() === 409 && response.request().method() === 'GET' && payload.error?.code === 'INVALID_VIEW') {
           this.retiredGridReads.push({ page, pathname });
         } else if (displayPath && response.ok() && Number.isInteger(payload.data?.revision)) {
@@ -80,6 +97,24 @@ class BrowserDiagnostics {
   allowOffline(page: Page) { this.offlinePages.add(page); }
 
   async assertClean() {
+    // Own route callbacks must finish while the request context still exists.
+    // Remove only this diagnostic handler, never another fixture's routes; do
+    // not use ignoreErrors or turn teardown failures into browser exemptions.
+    await Promise.all(this.routeRegistrations);
+    // Explicitly closed popup/peer pages cannot accept new routes. Still drain
+    // every tracked callback below; do not suppress failures from closed pages.
+    // Drain before changing server interception: removing its last handler
+    // auto-continues in-flight routes in Playwright, racing our real fulfill.
+    // JavaScript callbacks cannot interleave between this empty-queue check
+    // and issuing each unroute. Drain again for requests already dispatched.
+    let drainedRoutes = 0;
+    while (drainedRoutes < this.routeChecks.length) {
+      const pending = this.routeChecks.slice(drainedRoutes);
+      drainedRoutes += pending.length;
+      await Promise.all(pending);
+    }
+    await Promise.all([...this.geometryRoutes].filter(([page])=>!page.isClosed()).map(([page,handler])=>page.unroute(this.geometryPattern,handler)));
+    await Promise.all(this.routeChecks);
     await Promise.all(this.responseChecks);
     // A publication can overtake an already-sent scroll or paint acknowledgement.
     // Recognize only the

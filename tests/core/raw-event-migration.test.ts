@@ -10,7 +10,7 @@ it('migrates a v1 schema without inventing historical timestamps and preserves e
   store=new Store(options);await store.ready;await store.close();store=undefined;
   await db.query(`SET search_path TO "${options.schema}",pg_catalog`);
   // Recreate the exact preceding structural shape in this disposable schema.
-  await db.query('DROP TABLE events; DROP FUNCTION reject_event_mutation(); DELETE FROM schema_migrations WHERE version=2');
+  await db.query('DROP TABLE account_usage_overrides; DROP TABLE account_tiers; DROP TABLE events; DROP FUNCTION reject_event_mutation(); DELETE FROM schema_migrations WHERE version IN (2,3)');
   for(const [table,columns] of Object.entries({documents:['created_at'],users:['created_at','last_login_at','last_seen_at','is_internal'],members:['joined_at'],requests:['created_at']}))
    for(const column of columns)await db.query(`ALTER TABLE ${table} DROP COLUMN ${column}`);
   const exact='{ "id":"old", "amount":"9007199254740993.00100", "text":"Old source" }';
@@ -26,6 +26,6 @@ it('migrates a v1 schema without inventing historical timestamps and preserves e
   await store.put('note',{id:'new'});
   expect((await store.query("SELECT created_at FROM documents WHERE id='new'")).rows[0].created_at).toBeInstanceOf(Date);
   expect((await store.query('SELECT count(*)::int n FROM events')).rows[0].n).toBe(0);
-  expect((await store.query('SELECT version FROM schema_migrations ORDER BY version')).rows.map(r=>r.version)).toEqual([1,2]);
+  expect((await store.query('SELECT version FROM schema_migrations ORDER BY version')).rows.map(r=>r.version)).toEqual([1,2,3]);
  }finally{await store?.close();await db.end();await removeTestDatabase(options);}
 });

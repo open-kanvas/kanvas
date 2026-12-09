@@ -110,6 +110,8 @@ class Fixture {
   engine = new ViewPatches(this.host);
 
   async seed(view: ViewSpec | null = transcript(), displayId = 'display', sessionId = 'session'): Promise<Awaited<ViewPatchDisplay>> {
+    // History now resolves the real owning session's database quota.
+    await this.store.put('session', {id:sessionId,ownerId:owner.userId});
     const display: ViewPatchDisplay = {
       id: displayId, sessionId, name: 'Patch fixture', width: 1200, height: 800, pixelRatio: 1,
       viewportRevision: 3, revision: 4, generation: 7, interactionEpoch: `epoch:${displayId}`, targetAgentId: 'original-agent',

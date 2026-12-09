@@ -19,22 +19,22 @@ describe('four-tool effect boundary',()=>{
    if(tool.name!=='kanvas_operate'&&ops.some(o=>o.annotations.destructiveHint))expect(tool.annotations?.destructiveHint).toBe(true);
   }
  });
- it('keeps destructive effects independent of placement and covers every operation',()=>{
-  const ops=[...operationTable().values()];expect(ops).toHaveLength(211);expect(operationTable().has('kanvas.session.end')).toBe(false);expect(operationTable().get('kanvas.history.read')).toMatchObject({tool:'kanvas_operate',annotations:{readOnlyHint:true,destructiveHint:false}});
-  expect(ops.filter(o=>o.tool==='kanvas_operate')).toHaveLength(177);
+it('applies the owner-selected Operate policy without changing Delete or Share',()=>{
+  const ops=[...operationTable().values()];expect(ops).toHaveLength(212);expect(operationTable().has('kanvas.session.end')).toBe(false);expect(operationTable().get('kanvas.history.read')).toMatchObject({tool:'kanvas_operate',annotations:{readOnlyHint:true,destructiveHint:false}});
+  expect(ops.filter(o=>o.tool==='kanvas_operate')).toHaveLength(178);
   expect(ops.filter(o=>o.tool==='kanvas_delete')).toHaveLength(11);
   expect(ops.filter(o=>o.tool==='kanvas_share')).toHaveLength(23);
   for(const op of ops){
-   if(!op.annotations.readOnlyHint)expect(op.annotations.destructiveHint,op.id).toBe(true);
+   if(op.tool!=='kanvas_operate'&&!op.annotations.readOnlyHint)expect(op.annotations.destructiveHint,op.id).toBe(true);
    else expect(op.annotations.destructiveHint,op.id).toBe(false);
   }
-  for(const id of ['kanvas.archive.create','kanvas.archive.restore','kanvas.archive.delete','kanvas.member.remove','kanvas.share.revoke','kanvas.browser.auth.revoke','kanvas.settings.update'])
+  for(const id of ['kanvas.archive.create','kanvas.archive.restore','kanvas.archive.delete','kanvas.member.remove','kanvas.share.revoke','kanvas.browser.auth.revoke'])
    expect(operationTable().get(id)?.annotations.destructiveHint,id).toBe(true);
-  // Explicit effects may not be overwritten by group or read-only metadata.
-  expect(operationPolicy({name:'synthetic.explicit.write',destructive:true})).toMatchObject({tool:'kanvas_operate',destructive:true});
-  expect(operationPolicy({name:'synthetic.explicit.effect',readOnly:true,destructive:true}).destructive).toBe(true);
+  // Operate always returns false, including explicit declarations.
+  expect(operationPolicy({name:'synthetic.explicit.write',destructive:true})).toMatchObject({tool:'kanvas_operate',destructive:false});
+  expect(operationPolicy({name:'synthetic.explicit.effect',readOnly:true,destructive:true}).destructive).toBe(false);
   expect(operationPolicy({name:'synthetic.read',readOnly:true}).destructive).toBe(false);
-  expect(operationPolicy({name:'synthetic.unproven.write',destructive:false}).destructive).toBe(true);
+  expect(operationPolicy({name:'synthetic.unproven.write',destructive:false}).destructive).toBe(false);
  });
  it('assigns every operation once and refuses every wrong dispatcher before argument validation',()=>{
   const ops=[...operationTable().values()];expect(ops.length).toBeGreaterThan(200);expect(new Set(ops.map(o=>o.id)).size).toBe(ops.length);
@@ -69,7 +69,7 @@ describe('four-tool effect boundary',()=>{
   const overview=JSON.stringify(discoveryResult('kanvas_discover',{},context));expect(overview).not.toContain('recentSessions":[');expect(overview).toContain('kanvas.devices.read');
  });
  it('keeps approved lifecycle and code-checked approvals routine, deletion and access separate',()=>{
-  for(const id of ['kanvas.displays.clear','kanvas.login.decide','kanvas.screen.decide','kanvas.pairing.decide','kanvas.notifications.send','kanvas.link.open'])expect(operationTable().get(id)).toMatchObject({tool:'kanvas_operate',annotations:{destructiveHint:true}});
+  for(const id of ['kanvas.displays.clear','kanvas.login.decide','kanvas.screen.decide','kanvas.pairing.decide','kanvas.notifications.send','kanvas.link.open'])expect(operationTable().get(id)).toMatchObject({tool:'kanvas_operate',annotations:{destructiveHint:false}});
   for(const id of ['kanvas.archive.create','kanvas.archive.restore','kanvas.archive.delete','kanvas.asset.delete','kanvas.dataset.delete','kanvas.pin.remove','kanvas.monitor.stream.revoke'])expect(operationTable().get(id)?.tool).toBe('kanvas_delete');
   for(const id of ['kanvas.member.add','kanvas.member.remove','kanvas.share.create','kanvas.session.key.create','kanvas.board.post'])expect(operationTable().get(id)?.tool).toBe('kanvas_share');
   expect(resolveToolCall('discovery',['kanvas','call'].join('_'),{operationId:'kanvas.session.state',arguments:{}}).error).toBeDefined();

@@ -812,8 +812,8 @@ export class KanvasService implements McpService {
             email: string;
         }>('verified-email', principal.userId), limits = await accountUsageLimits(this.store, principal.userId);
         const email = verified?.email ?? (z.string().email().safeParse(user.username).success ? user.username : null);
-        const details = { id: user.id, displayName: user.displayName, username: user.username, email, emailVerified: Boolean(verified), tier: limits.tier, quotaExempt: limits.tier !== 'trial', limits: { sessions: Number.isFinite(limits.sessions) ? limits.sessions : null, retainedViewsPerSession: Number.isFinite(limits.views) ? limits.views : null } };
-        return { ...details, note: 'Tier is a quota entitlement, not administrator authority. Null limit means no trial quota; safety and access limits still apply.', publishRecipe: { tool: "kanvas.publish", privacy: 'Contains personal account data. Show only on the intended private display; never publish publicly without consent.', view: { version: 1, template: 'table', title: 'Your Kanvas account', showTitle: true, data: { columns: ['Account detail', 'Value'], rows: [['Name', details.displayName], ['Email', email ?? 'Not set'], ['Plan / quota tier', details.tier], ['Session quota', details.limits.sessions ?? 'No trial quota'], ['Retained views per session', details.limits.retainedViewsPerSession ?? 'No trial quota']].map(([key, value]) => ({ 'Account detail': key, Value: value })) } } } };
+        const details = { id: user.id, displayName: user.displayName, username: user.username, email, emailVerified: Boolean(verified), tier: limits.tier, quotaExempt: !Number.isFinite(limits.sessions), limits: { sessions: Number.isFinite(limits.sessions) ? limits.sessions : null, retainedViewsPerSession: Number.isFinite(limits.views) ? limits.views : null } };
+        return { ...details, note: 'Tier is a quota entitlement, not administrator authority. Null limit means unlimited usage for that resource; safety and access limits still apply.', publishRecipe: { tool: "kanvas.publish", privacy: 'Contains personal account data. Show only on the intended private display; never publish publicly without consent.', view: { version: 1, template: 'table', title: 'Your Kanvas account', showTitle: true, data: { columns: ['Account detail', 'Value'], rows: [['Name', details.displayName], ['Email', email ?? 'Not set'], ['Plan / quota tier', details.tier], ['Session quota', details.limits.sessions ?? 'Unlimited'], ['Retained views per session', details.limits.retainedViewsPerSession ?? 'Unlimited']].map(([key, value]) => ({ 'Account detail': key, Value: value })) } } } };
     }
     async startPage(principal: AuthPrincipal, offset = 0) { return accountOverview(this, principal, offset); }
     async beginSession(principal: AuthPrincipal, a: {
@@ -2247,6 +2247,7 @@ export class KanvasService implements McpService {
             case "kanvas.error.report": return (await this.reports.submit(principal, 'error', a as unknown as ErrorReportInput));
             case "kanvas.reports.read": return (await this.reports.read(principal, a as unknown as ReportsReadInput));
             case "kanvas.report.patch": return await this.reports.patch(principal, a as unknown as import('../shared/reports.js').ReportPatchInput);
+            case "kanvas.reports.update": return await this.reports.updateMany(principal, a as unknown as import("../shared/reports.js").ReportsUpdateInput);
             case "kanvas.report.update": return (await this.reports.update(principal, a as unknown as ReportUpdateInput));
             case "kanvas.session.start": {
                 const result = await this.beginSession(principal, a as unknown as Parameters<KanvasService['beginSession']>[1]);

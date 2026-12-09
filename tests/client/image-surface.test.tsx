@@ -21,10 +21,10 @@ describe('full-frame image surface with retained metadata', () => {
     expect(html).not.toContain('<figcaption'); expect(html).not.toContain('image-original-link'); expect(html).not.toContain('gallery-controls');
     expect(html).not.toContain(caption); expect(html).not.toContain('image-crop');
   });
-  it('keeps the complete validated metadata without painting title widgets by default', () => {
+  it('keeps complete validated metadata with an inherited title and explicit hide override', () => {
     const view = rich(), before = structuredClone(view), html = renderToStaticMarkup(<Renderer view={view} />);
     expect(view).toEqual(before); expect(view.data.images).toEqual([entry]);
-    expect(html).toContain('is-full-bleed'); expect(html).not.toContain('view-heading'); expect(html).not.toContain('view-information'); expect(html).not.toContain('<figcaption');
+    expect(html).toContain('is-full-bleed'); expect(html).toContain('<h1>Retained image title</h1>'); expect(renderToStaticMarkup(<Renderer view={{ ...view, showTitle: false }} />)).not.toContain('view-heading'); expect(html).not.toContain('view-information'); expect(html).not.toContain('<figcaption');
     expect(view.title).toBe('Retained image title'); expect(() => validateView({ ...view, source: { title: 'Original collection' } })).toThrow();
   });
   it('renders exact captions only when explicitly enabled', () => {
@@ -32,7 +32,7 @@ describe('full-frame image surface with retained metadata', () => {
     expect(html).toContain(`<figcaption tabindex="0">${caption}</figcaption>`); expect(html).not.toContain('image-original-link');
     expect(renderToStaticMarkup(<ImageRenderer data={{ images: [{ url: entry.url, alt }] }} showCaption />)).not.toContain('<figcaption');
   });
-  it('makes title and original-link utilities independent opt-ins; there is no source affordance', () => {
+  it('keeps title preferences and opt-in original-link utilities independent; there is no source affordance', () => {
     const view = rich();
     const titled = renderToStaticMarkup(<Renderer view={{ ...view, showTitle: true }} />);
     expect(titled).toContain('<h1>Retained image title</h1>'); expect(titled).not.toContain('<figcaption'); expect(titled).not.toContain('view-information');

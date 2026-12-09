@@ -107,11 +107,11 @@ describe.each(['modern', 'legacy'] as const)('%s MCP publication contracts and p
         failure(await p.call("kanvas.update.status", { sessionId: session.id, requestId: 'report-bug' }), 'NOT_FOUND');
         expect((await owner.detail(session.id)).interactions).toHaveLength(0);
         expect((await owner.detail(session.id)).updates).toHaveLength(0);
-        const reviewed = value<ReportRecord>(await p.call("kanvas.report.update", { sessionId: session.id, reportId: report.id, expectedRevision: 0, status: 'resolved', note: 'Verified a valid fact was applied and invalid fields return precise errors.' }));
+        const reviewed = value<ReportRecord>(await p.call("kanvas.report.update", { fields: 'full', sessionId: session.id, reportId: report.id, expectedRevision: 0, status: 'resolved', note: 'Verified a valid fact was applied and invalid fields return precise errors.' }));
         expect(reviewed.revision).toBe(1);
         expect(reviewed.history).toHaveLength(1);
         expect(reviewed.history[0].actorId).toBe(owner.user!.id);
-        failure(await p.call("kanvas.report.update", { sessionId: session.id, reportId: report.id, expectedRevision: 0, status: 'dismissed', note: 'Stale review' }), 'REVISION_CONFLICT');
+        failure(await p.call("kanvas.report.update", { fields: 'full', sessionId: session.id, reportId: report.id, expectedRevision: 0, status: 'dismissed', note: 'Stale review' }), 'REVISION_CONFLICT');
         const closed = value<ReportPage>(await p.call("kanvas.reports.read", { sessionId: session.id, status: 'resolved' }));
         expect(closed.reports.map(item => item.id)).toEqual([report.id]);
         const first = value<ReportPage>(await p.call("kanvas.reports.read", { sessionId: session.id, limit: 1 }));
@@ -138,7 +138,7 @@ describe.each(['modern', 'legacy'] as const)('%s MCP publication contracts and p
         failure(await p.call("kanvas.error.report", { ...input, requestId: 'foreign-diagnostic', diagnosticId: rejected.diagnosticId }), 'NOT_FOUND');
         success(await owner.request('POST', `/api/sessions/${session.id}/members`, { username: other.user!.username, role: 'editor' }));
         const editor = await publisher(other, [session.id]);
-        failure(await editor.call("kanvas.report.update", { sessionId: session.id, reportId: report.id, expectedRevision: 0, status: 'resolved', note: 'Cannot review as editor' }), 'NOT_FOUND');
+        failure(await editor.call("kanvas.report.update", { fields: 'full', sessionId: session.id, reportId: report.id, expectedRevision: 0, status: 'resolved', note: 'Cannot review as editor' }), 'NOT_FOUND');
         expect((await owner.request('POST', `/api/sessions/${session.id}/feedback`, { requestId: 'csrf', title: 'No CSRF', description: 'Must not save' }, { csrf: null })).status).toBe(403);
         expect((await owner.request('PATCH', `/api/sessions/${session.id}/reports/${report.id}`, { expectedRevision: 0, status: 'resolved', note: 'No CSRF' }, { csrf: null })).status).toBe(403);
         (await h.runtime.auth.revokeToken(owner.user!.id, p.tokenId));
@@ -176,7 +176,7 @@ describe.each(['modern', 'legacy'] as const)('%s MCP publication contracts and p
         expect(JSON.stringify(report).includes(marker)).toBe(false);
         expect(JSON.stringify((await h.runtime.store.get('report', report.id))).includes(marker)).toBe(false);
         expect(report.description).toContain('https://example.com/callback');
-        const changed = value<ReportRecord>(await p.call("kanvas.report.update", { sessionId: session.id, reportId: report.id, expectedRevision: 0, status: 'investigating', note: `access_token=${marker}` }));
+        const changed = value<ReportRecord>(await p.call("kanvas.report.update", { fields: 'full', sessionId: session.id, reportId: report.id, expectedRevision: 0, status: 'investigating', note: `access_token=${marker}` }));
         expect(JSON.stringify(changed).includes(marker)).toBe(false);
         expect(changed.redaction).toMatchObject({ revision: 1, changed: true, fields: ['note'] });
     });
@@ -227,7 +227,7 @@ describe.each(['modern', 'legacy'] as const)('%s MCP publication contracts and p
     it('persists report history across an actual service restart', async () => {
         const owner = await h.account(), session = await owner.session(), p = await publisher(owner, [session.id]);
         const report = value<ReportRecord>(await p.call("kanvas.feedback.submit", { sessionId: session.id, requestId: 'durable', title: 'Keep this report', description: 'Survives a restart.' }));
-        value(await p.call("kanvas.report.update", { sessionId: session.id, reportId: report.id, expectedRevision: 0, status: 'investigating', note: 'Review has begun.' }));
+        value(await p.call("kanvas.report.update", { fields: 'full', sessionId: session.id, reportId: report.id, expectedRevision: 0, status: 'investigating', note: 'Review has begun.' }));
         await p.client.close();
         await h.shutdown();
         const restarted = await createApp({ database: h.database });
@@ -286,7 +286,7 @@ describe('lossless report references and redaction receipts', () => {
         expect(await h.runtime.service.execute('kanvas.feedback.submit', input, p)).toEqual(report);
         const patched = await h.runtime.service.execute('kanvas.report.patch', { reportId: report.id, expectedRevision: 0, title: input.title, description: text, note: text }, p) as ReportRecord;
         expect(patched.description).toBe(text); expect(patched.history[0].note).toBe(text);
-        const reviewed = await h.runtime.service.execute('kanvas.report.update', { reportId: report.id, expectedRevision: 1, status: 'investigating', note: text }, p) as ReportRecord;
+        const reviewed = await h.runtime.service.execute('kanvas.report.update', { fields: 'full', reportId: report.id, expectedRevision: 1, status: 'investigating', note: text }, p) as ReportRecord;
         expect(reviewed.history[1].note).toBe(text); expect(reviewed.redaction?.changed).toBe(false);
         const error = await h.runtime.service.execute('kanvas.error.report', { ...input, requestId: 'error-exact', steps: text, expected: text, actual: text }, p) as ReportRecord;
         expect(error.steps).toEqual([text]); expect(error.expected).toBe(text); expect(error.actual).toBe(text);
@@ -315,7 +315,7 @@ describe('lossless report references and redaction receipts', () => {
         expect(await h.runtime.store.get('report', report.id)).toEqual(report);
         const patch = await h.runtime.service.execute('kanvas.report.patch', { reportId: report.id, expectedRevision: 0, description: secret, note: secret }, p) as ReportRecord;
         expect(patch.redaction?.fields).toEqual(['description', 'note']); expect(JSON.stringify(patch)).not.toContain(marker);
-        const review = await h.runtime.service.execute('kanvas.report.update', { reportId: report.id, expectedRevision: 1, status: 'investigating', note: secret }, p) as ReportRecord;
+        const review = await h.runtime.service.execute('kanvas.report.update', { fields: 'full', reportId: report.id, expectedRevision: 1, status: 'investigating', note: secret }, p) as ReportRecord;
         expect(review.redaction?.fields).toEqual(['note']); expect(JSON.stringify(review)).not.toContain(marker);
         const benign = await h.runtime.service.execute('kanvas.report.patch', { reportId: report.id, expectedRevision: 2, note: '[Website](https://open-kanvas.ai)' }, p) as ReportRecord;
         expect(benign.redacted).toBe(true); expect(benign.redaction).toMatchObject({ changed: false, revision: 3, fields: [] }); expect(benign.redaction?.warning).toBeUndefined();
@@ -383,7 +383,7 @@ describe('sensitive URL punctuation persisted boundaries', () => {
                 expect(await h.runtime.store.get('report', submitted.id)).toEqual(submitted);
                 const patched = await h.runtime.service.execute('kanvas.report.patch', { reportId: submitted.id, expectedRevision: 0, description, note: description }, principal) as ReportRecord;
                 expect(patched.description).toBe(expected); expect(patched.history[0].note).toBe(expected);
-                const reviewed = await h.runtime.service.execute('kanvas.report.update', { reportId: submitted.id, expectedRevision: 1, status: 'investigating', note: description }, principal) as ReportRecord;
+                const reviewed = await h.runtime.service.execute('kanvas.report.update', { fields: 'full', reportId: submitted.id, expectedRevision: 1, status: 'investigating', note: description }, principal) as ReportRecord;
                 expect(reviewed.history[1].note).toBe(expected); expect(JSON.stringify(reviewed)).not.toContain(canary);
                 expect(await h.runtime.store.get('report', submitted.id)).toEqual(reviewed);
             }

@@ -1,3 +1,4 @@
+import {installNativeAppearance} from './native-appearance';
 import {useEffect,useRef,useState} from 'react';
 import {api,authGeneration,errorMessage,requestId,type SessionDetail} from './api';
 import {useAuth} from './hooks';
@@ -7,6 +8,7 @@ import './native-device.css';
 interface SharedItem {index:number;name?:string;mimeType?:string;size?:number;text?:string}
 /** Invisible native adapter; only an actual Android share opens transient UI. */
 export function NativeLifecycle(){
+ useEffect(installNativeAppearance,[]);
  const auth=useAuth(),[native,setNative]=useState<NativeCapabilities>(),[items,setItems]=useState<SharedItem[]>([]),[shareError,setShareError]=useState('');
  useEffect(()=>{let alive=true,close:(()=>void)|undefined;void getNativeCapabilities().then(c=>{if(alive&&c?.platform==='tv')close=installTvNavigation();}).catch(()=>{});return()=>{alive=false;close?.();};},[]);
  useEffect(()=>{

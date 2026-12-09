@@ -10,7 +10,7 @@ const catalogOnly = ['kanvas.help', 'kanvas.guide', 'kanvas.template.get'];
 const definitionPaths = [
   ...readdirSync('src/server/mcp/operation-domains').filter(name => name.endsWith('.ts')).map(name => join('src/server/mcp/operation-domains', name)),
   ...readdirSync('src/server/mcp').filter(name => name.endsWith('-tools.ts')).map(name => join('src/server/mcp', name)),
-  ...['venue', 'custom-templates', 'media-library', 'browser-auth', 'invite-email', 'agent-guidance', 'suggested-guidance', 'frontend-diagnostics', 'flashcards', 'checklists', 'checklists', 'agents', 'friction', 'monitor-streams', 'message-board', 'pickers'].map(name => 'src/server/' + name + '.ts'),
+  ...['venue', 'custom-templates', 'media-library', 'browser-auth', 'invite-email', 'agent-guidance', 'suggested-guidance', 'frontend-diagnostics', 'flashcards', 'checklists', 'agents', 'friction', 'monitor-streams', 'message-board', 'pickers', 'recovery-history', 'decisions', 'picture-in-picture', 'session-agent-keys', 'link-open'].map(name => 'src/server/' + name + '.ts'),
 ];
 
 function authoredDefinitions() {
@@ -20,7 +20,7 @@ function authoredDefinitions() {
     const visit = (node: ts.Node) => {
       if (ts.isObjectLiteralExpression(node)) {
         const properties = node.properties.filter(ts.isPropertyAssignment);
-        const property = (key: string) => properties.find(p => p.name.getText(source).replace(/['"]/g, '') === key)?.initializer;
+        const property = (key: string) => properties.find(p => p.name.getText(source).replace(/['"]/g, '') === key)?.initializer ?? node.properties.find(p => ts.isShorthandPropertyAssignment(p) && p.name.text === key);
         const name = property('name');
         if (name && ts.isStringLiteral(name) && name.text.startsWith('kanvas.') && property('schema') && property('description')) {
           const summary = property('summary');
@@ -41,16 +41,16 @@ describe('authored operation summaries', () => {
     expect(detail.description).toContain('inspect later only when unconfirmed');
     expect(detail.description).not.toContain('check delivery separately');
   });
-  it('covers all 195 callable operations and three catalog-only definitions', () => {
-    expect(CANONICAL_TOOLS).toHaveLength(198);
-    expect(operationTable().size).toBe(195);
+  it('covers all 212 callable operations and three catalog-only definitions', () => {
+    expect(CANONICAL_TOOLS).toHaveLength(215);
+    expect(operationTable().size).toBe(212);
     expect(CANONICAL_TOOLS.filter(tool => !operationTable().has(tool.name)).map(tool => tool.name).sort()).toEqual([...catalogOnly].sort());
-    expect(new Set(CANONICAL_TOOLS.map(tool => tool.name)).size).toBe(198);
+    expect(new Set(CANONICAL_TOOLS.map(tool => tool.name)).size).toBe(215);
   });
 
   it('stores a literal summary beside every owning schema instead of generating excerpts', () => {
     const authored = authoredDefinitions();
-    expect(authored).toHaveLength(198);
+    expect(authored).toHaveLength(215);
     expect(authored.map(item => item.name).sort()).toEqual(CANONICAL_TOOLS.map(tool => tool.name).sort());
     for (const tool of CANONICAL_TOOLS) {
       const matches = authored.filter(item => item.name === tool.name);
@@ -62,7 +62,7 @@ describe('authored operation summaries', () => {
 
   it('keeps summaries distinct, concise, complete, and separate from detailed contracts', () => {
     const summaries = CANONICAL_TOOLS.map(tool => tool.summary);
-    expect(new Set(summaries.map(summary => summary.toLowerCase())).size).toBe(198);
+    expect(new Set(summaries.map(summary => summary.toLowerCase())).size).toBe(215);
     for (const tool of CANONICAL_TOOLS) {
       const summary = tool.summary;
       expect(summary, tool.name).toBe(summary.trim());

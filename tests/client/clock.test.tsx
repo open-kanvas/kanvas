@@ -104,14 +104,16 @@ describe('glanceable clock renderer', () => {
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime('2026-09-14T12:34:56Z'); });
   afterEach(() => { vi.useRealTimers(); });
 
-  it('shows only the live time by default, with no clock controls or metadata title', () => {
-    const view = validateView({ version: 1, template: 'clock', title: 'Unnecessary clock heading', data: {} });
+  it('honors explicit hidden title while preserving default inherited title and no clock controls', () => {
+    const view = validateView({ version: 1, template: 'clock', title: 'Unnecessary clock heading', showTitle: false, data: {} });
     const html = renderToStaticMarkup(<Renderer view={view} />);
     expect(html).toContain('template-clock'); expect(html).toContain('clock-solo'); expect(html).toContain('data-clock-source="browser"');
     expect(html).not.toContain('class="view-heading"'); expect(html).toContain('aria-label="Unnecessary clock heading"');
     expect(html).not.toContain('clock-label'); expect(html).not.toContain('clock-date');
     expect(html).not.toMatch(/<button|<input|<iframe|<img|Syncing|Waiting for server/);
     expect(html).toContain('aria-live="off"');
+    const inherited = renderToStaticMarkup(<Renderer view={validateView({ version: 1, template: 'clock', title: 'Requested inherited title', data: {} })} />);
+    expect(inherited).toContain('class="view-heading"'); expect(inherited).toContain('<h1>Requested inherited title</h1>');
   });
 
   it('preserves supplied zone labels as inert text and gives all clocks exactly one server-derived instant', () => {

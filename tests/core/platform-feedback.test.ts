@@ -118,7 +118,7 @@ describe('platform feedback safeguards', () => {
     it('enforces configurable session creation limits but ignores retired view-limit overrides', async () => {
         h = await startHarness();
         const owner = await h.account(), p = await principal(owner), s = await owner.session(), d = await owner.display(s.id);
-        process.env.KANVAS_MAX_SESSIONS_PER_ACCOUNT = '1';
+        await h.runtime.store.query("UPDATE account_tiers SET session_limit=1 WHERE id='trial'");
         await expect(h.runtime.service.createSession(p, 'Blocked')).rejects.toMatchObject({ code: 'SESSION_LIMIT_REACHED' });
         expect((await h.runtime.service.sessions(p)).some(x => x.id === s.id)).toBe(true);
         process.env.KANVAS_MAX_VIEWS_PER_SESSION = '1';

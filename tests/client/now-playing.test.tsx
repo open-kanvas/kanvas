@@ -72,7 +72,7 @@ describe('passive artwork and track presentation', () => {
   afterEach(() => { vi.useRealTimers(); });
 
   it('uses the minimal text-only layout with no fake artwork, default active state or transport controls', () => {
-    const html = renderToStaticMarkup(<Renderer view={view()} editable actionable onRespond={vi.fn()} />);
+    const html = renderToStaticMarkup(<Renderer view={{ ...view(), showTitle: false }} editable actionable onRespond={vi.fn()} />);
     expect(html).toContain('template-now-playing'); expect(html).toContain('now-playing-text-only');
     expect(html).toContain(required.track); expect(html).toContain(required.artist);
     expect(html).not.toContain('class="view-heading"'); expect(html).not.toContain('now-playing-state'); expect(html).not.toContain('now-playing-timing');

@@ -14,14 +14,17 @@ describe('the complete visual vocabulary', () => {
   it.each(TEMPLATE_IDS)('%s has a valid, source-preserving starter and a renderable surface', template => {
     const view = validateView(samples[template]);
     // One catalog render covers both starter integrity and default metadata
-    // disclosure. Formerly live-surface repeated all 41 renders for these same
+    // disclosure. Formerly live-surface repeated the catalog renders for these same
     // wrappers; retain its assertions here, not a second full matrix.
     const surface = { ...view, title: 'Stored metadata title', showTitle: undefined, showCaption: undefined, showControls: undefined };
     const before = structuredClone(surface);
     const html = renderToStaticMarkup(<Renderer view={surface} />);
     expect(html).toContain(`template-${template}`);
     expect(html).not.toContain('not supported by this version');
-    expect(html).not.toContain('class="view-heading"');
+    expect(html).toContain('class="view-heading"');
+    expect(html).toContain('<h1>Stored metadata title</h1>');
+    const hidden = renderToStaticMarkup(<Renderer view={{ ...surface, showTitle: false }} />);
+    expect(hidden).not.toContain('class="view-heading"');
     expect(html).not.toContain('aria-label="About this view"');
     expect(html).not.toContain('has-view-information');
     expect(html).not.toContain('Metadata-only source');

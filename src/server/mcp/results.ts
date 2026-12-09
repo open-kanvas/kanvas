@@ -20,6 +20,7 @@ export const MAX_TOOL_RESULT_BYTES = 96 * 1024;
 export const MAX_RESOURCE_BYTES = 256 * 1024;
 export const mcpServerInfo = (profile: McpProfile) => ({ name: 'kanvas', version: KANVAS_VERSION, profile, tools: toolNames(profile).length, operations: operationCatalog().length });
 export interface SafeError {
+    callShape?: InputError['callShape'];
     limit?: import('../usage-limits.js').LimitDetails;
     wouldRemoveIds?: string[];
     layer?: string;
@@ -133,6 +134,7 @@ export function safeError(error: unknown): SafeError {
         return { code: error.code, message: error.message, currentRevision: error.currentRevision as number, expectedRevision: error.currentRevision as number };
     if (error instanceof InputError || error instanceof z.ZodError)
         return {
+            ...(error instanceof InputError && error.callShape ? {callShape:error.callShape} : {}),
             layer: error instanceof InputError && error.template ? 'template' : 'operation-envelope',
             ...(error instanceof InputError && error.template && Object.hasOwn(samples, error.template) ? { example: samples[error.template as TemplateId] } : {}),
             code: 'INVALID_ARGUMENT', message: (error instanceof InputError ? error.message : new InputError(validationIssues(error)).message).slice(0, 700),

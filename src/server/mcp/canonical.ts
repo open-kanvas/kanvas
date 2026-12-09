@@ -196,10 +196,19 @@ export function parseCanonicalArguments(name: string, args: unknown): Record<str
 export function canonicalArgumentError(name: string, args: unknown): InputError | undefined {
     const tool = CANONICAL_TOOLS.find(candidate => candidate.name === name);
     const result = tool?.schema.safeParse(args ?? {});
-    const report = ["kanvas.feedback.submit", "kanvas.error.report", "kanvas.reports.read", "kanvas.report.update", "kanvas.report.patch"].includes(name);
+    const report = ["kanvas.feedback.submit", "kanvas.error.report", "kanvas.reports.read", "kanvas.reports.update", "kanvas.report.update", "kanvas.report.patch"].includes(name);
     const input = args && typeof args === 'object' ? args as Record<string, unknown> : undefined;
     const suppliedView = input?.view && typeof input.view === 'object' ? input.view as Record<string, unknown> : undefined;
     const requestedTemplate = suppliedView?.template ?? input?.templateHint;
     const template = typeof requestedTemplate === 'string' && TEMPLATE_IDS.some(value => value === requestedTemplate) ? requestedTemplate : undefined;
-    return result && !result.success ? new InputError(validationIssues(result.error, '', args, report, tool?.schema), template, report ? { schemaTool: "kanvas.guide", topic: 'feedback' } : template ? { schemaTool: "kanvas.template.get" } : { schemaTool: "kanvas.guide", topic: 'operations' }) : undefined;
+    const error = result && !result.success ? new InputError(validationIssues(result.error, '', args, report, tool?.schema), template, report ? { schemaTool: "kanvas.guide", topic: 'feedback' } : template ? { schemaTool: "kanvas.template.get" } : { schemaTool: "kanvas.guide", topic: 'operations' }) : undefined;
+    if(error && tool){
+        const json=z.toJSONSchema(tool.schema,{io:'input',unrepresentable:'any'});
+        const schema={...json,...tool.jsonSchemaExtras,...(json.anyOf&&tool.jsonSchemaExtras?.anyOf?{anyOf:json.anyOf,allOf:[{anyOf:tool.jsonSchemaExtras.anyOf}]}:{})} as Tool['inputSchema'];
+        // Bound schemas on common-operation errors; large view schemas stay discoverable.
+        const schemaComplete=JSON.stringify(schema).length<=16000;
+        const inputSchema=schemaComplete ? schema : {type:'object',required:schema.required??[],properties:Object.fromEntries(Object.keys(schema.properties??{}).map(key=>[key,{}]))};
+        error.callShape={operationId:name,requiredInputs:schema.required??[],fields:Object.keys(schema.properties??{}),schemaComplete,inputSchema};
+    }
+    return error;
 }

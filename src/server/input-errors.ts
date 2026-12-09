@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {viewSchema,leafViewSchema} from '../shared/view-schemas.js';
-import {feedbackSubmitSchema,errorReportSchema,reportsReadSchema,reportUpdateSchema} from '../shared/reports.js';
+import {feedbackSubmitSchema,errorReportSchema,reportsReadSchema,reportUpdateSchema,reportsUpdateSchema,reportPatchSchema} from '../shared/reports.js';
 import {AppError} from './store.js';
 import {COUNTDOWN_TARGET_TIME_RULE,timerValidationRule} from '../shared/timer.js';
 
@@ -17,7 +17,9 @@ function fields(value: unknown, names = publicFields): void {
   for (const child of Object.values(value)) fields(child, names);
 }
 fields(z.toJSONSchema(viewSchema, { unrepresentable: 'any' }));
-for (const schema of [feedbackSubmitSchema, errorReportSchema, reportsReadSchema, reportUpdateSchema]) fields(z.toJSONSchema(schema, { unrepresentable: 'any', io: 'input' }));
+// Every report operation's schema-owned names, including bulk review items and
+// author patches. Received values and unknown keys stay private.
+for (const schema of [feedbackSubmitSchema, errorReportSchema, reportsReadSchema, reportUpdateSchema, reportsUpdateSchema, reportPatchSchema]) fields(z.toJSONSchema(schema, { unrepresentable: 'any', io: 'input' }));
 
 const toolFields = new WeakMap<z.ZodType, Set<string>>();
 function fieldsFor(schema?: z.ZodType): Set<string> {
@@ -107,7 +109,7 @@ export function validationIssues(error: z.ZodError, prefix = '', submitted?: unk
     const size = issue.code === 'too_big' && (issue.origin === 'string' || issue.origin === 'array') ? { maximum: Number(issue.maximum), ...(actual === undefined ? {} : { actual }), unit: issue.origin === 'string' ? 'characters' as const : 'items' as const } : undefined;
     const path = [prefix, ...issue.path.map(part => typeof part === 'number' ? `[${part}]` : names.has(String(part)) ? String(part) : '<record-key>')].filter(Boolean).join('.').replaceAll('.[','[') || 'input';
     if(issue.path[0]==='expectedRevisions')return [{path,problem:'Supply a map of display IDs to non-negative integer revisions, or omit this optional concurrency guard to apply to current state.'}];
-    if(/^expected(?:Revision|Version|DeckRevision|DraftRevision)$/.test(String(issue.path.at(-1))))return [{path,problem:'Supply a non-negative integer revision/version, or omit this optional concurrency guard to apply to current state.'}];
+    if(/^expected(?:Revision|Version|DeckRevision|DraftRevision)$/.test(String(issue.path.at(-1))) && !(issue.code==='invalid_type' && received===undefined))return [{path,problem:'Supply a non-negative integer revision/version. Required guards must be supplied; omit only if the operation schema marks this guard optional.'}];
     if (issue.path.at(-1)==='template' && typeof received==='string') {
       const ids=[...leafViewSchema.options.map(option=>option.shape.template.value),'presentation','split-screen'];
       if(!ids.includes(received as typeof ids[number])) {
@@ -223,6 +225,8 @@ export function collapseRepeatedIssues(issues: ValidationIssue[]): ValidationIss
 
 /** Contains only server-selected guidance, never the original exception text. */
 export class InputError extends AppError {
+    /** Public schema facts only; never the submitted arguments. */
+    callShape?: {operationId:string;requiredInputs:string[];fields:string[];schemaComplete:boolean;inputSchema:Record<string,unknown>};
     constructor(public readonly issues: ValidationIssue[] = [], public readonly template?: string, public readonly guidance?: {
         schemaTool: "kanvas.guide" | "kanvas.template.get";
         topic?: string;

@@ -9,7 +9,7 @@ export class FeedbackOffers {
  constructor(private clock=Date.now){}
  clear(){this.episodes.clear();}
  observe(identity:string,operation:string,failed:boolean):{feedbackOffer?:string;frictionRecovered?:true}{
-  if(/kanvas\.(feedback\.|error\.report|board\.)/.test(operation))return {};
+  if(/kanvas\.(feedback\.|error\.report|reports?\.|board\.)/.test(operation))return {};
   const now=this.clock(),key=createHash('sha256').update(identity).digest('hex');
   for(const [k,v] of this.episodes)if(now-v.at>=IDLE_MS)this.episodes.delete(k);
   let e=this.episodes.get(key);

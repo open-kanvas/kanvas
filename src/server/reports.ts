@@ -2,8 +2,8 @@ import type {AgentConnection} from '../shared/agent-context.js';
 import {assertExpectedRevision} from './revisions.js';
 import type {Role,SessionRecord,DisplayRecord,UpdateRecord} from '../shared/types.js';
 import {TEMPLATE_IDS} from '../shared/types.js';
-import type {DiagnosticRecord,FeedbackInput,ErrorReportInput,ReportRecord,ReportPage,ReportsReadInput,ReportUpdateInput,ReportPatchInput} from '../shared/reports.js';
-import {REPORT_CREATE_BYTES,REPORT_RECORD_BYTES} from '../shared/reports.js';
+import type {DiagnosticRecord,FeedbackInput,ErrorReportInput,ReportRecord,ReportPage,ReportsReadInput,ReportUpdateInput,ReportPatchInput,ReportSummary,ReportReceipt,ReportsUpdateInput} from '../shared/reports.js';
+import {REPORT_CREATE_BYTES,REPORT_RECORD_BYTES,reportsUpdateSchema} from '../shared/reports.js';
 import {InputError} from './input-errors.js';
 import {type AuthPrincipal,hash} from './auth.js';
 import {AppError,id,now,required,Store} from './store.js';
@@ -199,45 +199,60 @@ export class SessionReports {
             return record;
         });
     }
-    async read(principal: AuthPrincipal, input: ReportsReadInput): Promise<Awaited<ReportPage>> {
-        let where = "(value::jsonb->>'authorId')=?", params: (string | number)[] = [principal.userId];
-        if (input.allAccounts) {
-            await this.access.account(principal, false);
-            if (!await this.access.serviceAdmin(principal))
-                throw new AppError('FORBIDDEN', 'All-account review requires a service administrator.', 403);
-            where = '1=1';
-            params = [];
-        }
-        else if (input.sessionId) {
-            await this.access.session(principal, input.sessionId, 'viewer', false, true);
-            where = 'session_id=?';
-            params = [input.sessionId];
-        }
-        else
-            await this.access.account(principal, false);
-        if (input.allAccounts && input.sessionId) {
-            where += ' AND session_id=?';
-            params.push(input.sessionId);
-        }
-        let cursor: number | undefined;
-        if (input.afterId) {
-            const row = (await this.store.db.prepare(`SELECT rowid FROM documents WHERE kind='report' AND ${where} AND id=?`).get(...params, input.afterId));
-            if (!row)
-                throw new AppError('INVALID_CURSOR', 'Read reports again without a cursor.');
-            cursor = Number(row.rowid);
-        }
-        const rows = (await this.store.db.prepare(`SELECT value FROM documents WHERE kind='report' AND ${where} AND (?='all' OR (value::jsonb->>'kind')=?) AND (?='all' OR (value::jsonb->>'status')=?) AND (?::bigint IS NULL OR rowid<?) ORDER BY rowid DESC LIMIT ?`).all(...params, input.kind, input.kind, input.status, input.status, cursor ?? null, cursor ?? null, input.limit + 1));
-        const reports: ReportRecord[] = [];
-        let bytes = 0;
-        for (const row of rows) {
-            const value = String(row.value), size = Buffer.byteLength(value);
-            if (reports.length && (reports.length >= input.limit || bytes + size > REPORT_RECORD_BYTES))
-                break;
-            reports.push(JSON.parse(value) as ReportRecord);
-            bytes += size;
-        }
-        return { reports, serviceAdmin: (await this.access.serviceAdmin(principal)), ...(rows.length > reports.length && reports.length ? { nextCursor: reports.at(-1)!.id } : {}) };
+    async read(principal: AuthPrincipal, input: ReportsReadInput): Promise<ReportPage<ReportRecord|ReportSummary>> {
+        return this.store.snapshot(async () => {
+            let where = "(value::jsonb->>'authorId')=?", params: (string | number)[] = [principal.userId];
+            if (input.allAccounts) {
+                await this.access.account(principal, false);
+                if (!await this.access.serviceAdmin(principal))
+                    throw new AppError('FORBIDDEN', 'All-account review requires a service administrator.', 403);
+                where = '1=1';
+                params = [];
+            }
+            else if (input.sessionId) {
+                await this.access.session(principal, input.sessionId, 'viewer', false, true);
+                where = 'session_id=?';
+                params = [input.sessionId];
+            }
+            else
+                await this.access.account(principal, false);
+            if (input.allAccounts && input.sessionId) {
+                where += ' AND session_id=?';
+                params.push(input.sessionId);
+            }
+            let cursor: number | undefined;
+            if (input.afterId) {
+                const row = (await this.store.db.prepare(`SELECT rowid FROM documents WHERE kind='report' AND ${where} AND id=?`).get(...params, input.afterId));
+                if (!row)
+                    throw new AppError('INVALID_CURSOR', 'Read reports again without a cursor.');
+                cursor = Number(row.rowid);
+            }
+            const filters = ["kind='report'", where], filterParams: (string | number)[] = [...params];
+            if(input.kind!=='all'){filters.push("(value::jsonb->>'kind')=?");filterParams.push(input.kind);}
+            if(input.status!=='all'){filters.push("(value::jsonb->>'status')=?");filterParams.push(input.status);}
+            if(input.reportId){filters.push('id=?');filterParams.push(input.reportId);}
+            if(input.createdBefore){filters.push("(value::jsonb->>'createdAt')::timestamptz < ?::timestamptz");filterParams.push(input.createdBefore);}
+            if(input.createdAfter){filters.push("(value::jsonb->>'createdAt')::timestamptz > ?::timestamptz");filterParams.push(input.createdAfter);}
+            // Literal case-insensitive substring, not LIKE wildcards or a regular expression.
+            if(input.title){filters.push("strpos(lower(value::jsonb->>'title'),lower(?))>0");filterParams.push(input.title);}
+            const condition=filters.join(' AND ');
+            const count=await this.store.db.prepare('SELECT count(*) AS total FROM documents WHERE '+condition).get(...filterParams);
+            const summary=input.fields==='summary', limit=Math.min(input.limit,summary?200:20);
+            // SQL projection avoids fetching long prose/history in summary mode.
+            const projection=summary ? "jsonb_build_object('id',id,'title',value::jsonb->'title','kind',value::jsonb->'kind','status',value::jsonb->'status','createdAt',value::jsonb->'createdAt','updatedAt',value::jsonb->'updatedAt','revision',value::jsonb->'revision')::text" : 'value';
+            const rows=await this.store.db.prepare('SELECT '+projection+' AS value FROM documents WHERE '+condition+' AND (?::bigint IS NULL OR rowid<?) ORDER BY rowid DESC LIMIT ?').all(...filterParams,cursor??null,cursor??null,limit+1);
+            const reports: (ReportRecord|ReportSummary)[]=[];
+            let bytes=0;
+            for(const row of rows){
+                const value=String(row.value),size=Buffer.byteLength(value);
+                if(reports.length && (reports.length>=limit || bytes+size>REPORT_RECORD_BYTES))break;
+                reports.push(JSON.parse(value));bytes+=size;
+            }
+            const hasMore=rows.length>reports.length;
+            return {reports,totalCount:Number(count?.total??0),hasMore,serviceAdmin:await this.access.serviceAdmin(principal),...(hasMore&&reports.length?{nextCursor:reports.at(-1)!.id}:{})};
+        });
     }
+
     async patch(principal: AuthPrincipal, input: ReportPatchInput): Promise<ReportRecord> {
         return this.store.atomic(async () => {
             await this.access.account(principal, true);
@@ -268,7 +283,7 @@ export class SessionReports {
             return record;
         });
     }
-    async update(principal: AuthPrincipal, input: ReportUpdateInput): Promise<Awaited<ReportRecord>> {
+    async update(principal: AuthPrincipal, input: ReportUpdateInput): Promise<ReportRecord|ReportReceipt> {
         return this.store.atomic(async () => {
             const record = required(await this.store.get<ReportRecord>('report', input.reportId));
             if (input.sessionId && record.sessionId !== input.sessionId)
@@ -297,7 +312,31 @@ export class SessionReports {
             (await this.store.put('report', record));
             if (record.sessionId)
                 this.access.changed(record.sessionId);
-            return record;
+            return input.fields==='full' ? record : this.receipt(record);
+        });
+    }
+    private receipt(record: ReportRecord|ReportReceipt): ReportReceipt {
+        const {id,status,revision,updatedAt}=record;
+        // Warn only when this write actually removed sensitive text.
+        return {id,status,revision,updatedAt,...(record.redaction?.changed?{redaction:record.redaction}:{})};
+    }
+    async updateMany(principal: AuthPrincipal, input: ReportsUpdateInput) {
+        input=reportsUpdateSchema.parse(input);
+        return this.store.atomic(async()=>{
+            const reports: ReportReceipt[]=[];
+            for(const [index,item] of input.reports.entries()){
+                let result: ReportRecord|ReportReceipt;
+                try { result=await this.update(principal,{...item,status:input.status,note:input.note}); }
+                catch(error){
+                    // Single-report advice says the optional guard may be omitted; bulk
+                    // revisions are mandatory. Name the stale item by position only.
+                    if(error instanceof AppError&&error.code==='REVISION_CONFLICT'&&'currentRevision' in error&&Number.isSafeInteger(error.currentRevision))
+                        throw Object.assign(new AppError('REVISION_CONFLICT',`Revision conflict at reports[${index}]: its current revision is ${error.currentRevision}. The whole batch rolled back; read current revisions and resubmit every item with its current expectedRevision.`,409),{currentRevision:error.currentRevision});
+                    throw error;
+                }
+                reports.push(this.receipt(result));
+            }
+            return {atomic:true,updatedCount:reports.length,reports};
         });
     }
 }

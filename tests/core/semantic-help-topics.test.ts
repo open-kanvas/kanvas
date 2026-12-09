@@ -85,5 +85,12 @@ it('uses operation terminology and readable words for every nested help section'
 
 it('does not repeat first-contact orientation on every publish',async()=>{
  const {orientationFor}=await import('../../src/server/mcp/guide.js');
- expect(orientationFor('kanvas.publish')).toBeUndefined();
+ const {applyResponsePolicy,ContactLedger}=await import('../../src/server/mcp/response-policy.js');
+ const orientation=orientationFor('kanvas.publish');expect(orientation).toHaveProperty('discovery');
+ const ledger=new ContactLedger(),structured={data:{delivery:{screen:{status:'applied'}}},orientation};
+ const response=(fullOrientation=false)=>applyResponsePolicy(structured,{state:ledger.observe('connection'),context:{displayConnected:true,fullOrientation},guidance:undefined,isError:false,operation:'kanvas.publish',sessionId:'session'}).structured!;
+ expect(response().orientation).toEqual(orientation);
+ expect(response().orientation).toEqual({guide:orientation!.guide,help:'kanvas.help.getting-started.steps'});
+ expect(response(true).orientation).toEqual(orientation);
+ expect(structured.orientation).toEqual(orientation);
 });

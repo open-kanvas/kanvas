@@ -11,14 +11,17 @@ const images = [
 ];
 
 describe('owner README', () => {
-  it('preserves the final owner text word for word with only address and grid expansion', () => {
+  it('preserves owner text with exact previously merged connector-policy amendments', () => {
     // Verbatim marker content from the approved owner report, not a rewritten summary.
     const original = readFileSync('tests/fixtures/owner-readme.md', 'utf8');
     const addresses: Record<string, string> = {
       SITE: 'https://open-kanvas.ai', GALLERY: 'https://open-kanvas.ai/#gallery',
       HOST: 'https://kanvas.host', MCP: 'https://kanvas.host/mcp',
     };
-    const expected = original.replace(/\{(SITE|GALLERY|HOST|MCP)\}/g, (_, name: string) => addresses[name]);
+    const expected = original.replace(/\{(SITE|GALLERY|HOST|MCP)\}/g, (_, name: string) => addresses[name])
+      // Pinned upstream 515b991 connector-policy amendments; preserve every other owner byte.
+      .replace('- Four MCP tools, `kanvas_discover`, `kanvas_operate`, `kanvas_delete` and `kanvas_share`, that expose 200+ operations', '- Four MCP tools: `kanvas_discover` for documentation, `kanvas_operate` for reads and everyday work, `kanvas_delete` for removal, and `kanvas_share` for access and sharing, exposing 200+ operations')
+      .replace('The hosted version is free to try.', 'See the [connector setup and permission guide](docs/integration/connector-setup.md) for the four-tool interface.\n\nThe hosted version is free to try.');
     expect(readme.match(/<table>[\s\S]*?<\/table>/g)).toHaveLength(1);
     expect(readme.replace(/<table>[\s\S]*?<\/table>/, gridPlaceholder)).toBe(expected);
     expect(readme).not.toMatch(/\{(?:SITE|GALLERY|HOST|MCP)\}|=====BEGIN|=====END|<<SCREENSHOT/);

@@ -90,6 +90,8 @@ class Fixture {
   private constructor() { fixtures.push(this); }
   static async create(view: ViewSpec | null = timer()) { const fixture = new Fixture(); await fixture.seed(view); return fixture; }
   async seed(view: ViewSpec | null, displayId = 'display', sessionId = 'session') {
+    // History now resolves the real owning session's database quota.
+    await this.store.put('session', {id:sessionId,ownerId:owner.userId});
     const display: ViewPatchDisplay = { id: displayId, sessionId, name: 'Timer fixture', width: 1200, height: 800, pixelRatio: 1, viewportRevision: 3, revision: 4, generation: 7, interactionEpoch: `epoch:${displayId}`, targetAgentId: 'original-agent', held: false, online: true, appliedRevision: 4, updatedAt: iso(origin), view: view ? validateView(view) : null };
     (await this.store.put('display', display)); return display;
   }

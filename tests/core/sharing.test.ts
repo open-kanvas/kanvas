@@ -496,10 +496,10 @@ describe("sharing coverage 6", () => {
     async function principal(a: Browser) { const session = await h.runtime.auth.issueBrowser(a.user!.id, { cookie: () => { } } as unknown as Response); return { userId: a.user!.id, browserId: session.id }; }
     const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6Ot8AAAAASUVORK5CYII=';
     describe("sharing contracts", () => {
-        it('tiers retain session entitlements and share the fixed view cap without gaining administrator authority', async () => {
+        it('tiers retain database session/view entitlements without gaining administrator authority', async () => {
             h = await startHarness();
             const a = await h.account(), p = await principal(a);
-            process.env.KANVAS_MAX_SESSIONS_PER_ACCOUNT = String((await h.runtime.service.sessionUsage(p.userId)).active + 1); /* 2026-11-10 (43bcc861): the automatic Home session no longer uses a slot. */
+            await h.runtime.store.query("UPDATE account_tiers SET session_limit=$1 WHERE id='trial'",[(await h.runtime.service.sessionUsage(p.userId)).active+1]); /* 2026-11-10 (43bcc861): the automatic Home session no longer uses a slot. */
             process.env.KANVAS_MAX_VIEWS_PER_SESSION = '1';
             expect(await accountTier(h.runtime.store, p.userId)).toBe('trial');
             const s = await h.runtime.service.createSession(p, 'Trial'), d = await h.runtime.service.createDisplay(p, s.id, { name: 'Screen', width: 800, height: 600 });
@@ -515,7 +515,7 @@ describe("sharing coverage 6", () => {
                 await a.submit(s.id, [d.id], fact(`View ${i}`));
             expect((await h.runtime.service.history.list(await h.runtime.service.display(p, s.id, d.id))).entries.filter(x => x.template)).toHaveLength(3);
             await h.runtime.store.put('account-tier', { id: p.userId, tier: 'trial' });
-            expect((await accountUsageLimits(h.runtime.store, p.userId)).views).toBe(1000);
+            expect((await accountUsageLimits(h.runtime.store, p.userId)).views).toBe(100);
             await a.submit(s.id, [d.id], fact('Within fixed cap'));
             for (const tier of ['free', 'admin']) {
                 await h.runtime.store.put('account-tier', { id: p.userId, tier });

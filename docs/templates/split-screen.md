@@ -56,4 +56,8 @@ The divider applies to nested grids too.
 
 ## Inside panes
 
-Pane controls are display-only. Global navigation does not target a pane; zoom and the session text size apply to the whole screen; device privacy and lockdown apply to the whole screen. A tap inside a pane is reported as a place in the whole view with the pane id named (see [pointing](../sessions/pointing.md)). Pie and donut charts size themselves to the pane and put the key beside the plot when the pane is wider than tall, so a chart does not scroll inside a pane.
+Open **Pane zoom** on the screen, choose a leaf pane, then use **−**, **+**, or a scale. Choose **Auto-fit** to restore automatic layout for that pane. This is a viewing adjustment: sibling panes, source data and history do not change.
+
+Agents can read `capabilities.zoomPanes` from `kanvas.navigation.read` and send `kanvas.navigation.control` with, for example, `navigation: {"action":"paneZoom","paneId":"left","scale":0.25}`. Supply the receiving `viewerId` unless exactly one window is connected. Nested leaf ids work; a grid container is not a zoom target. Use a scale from 0.25 to 3 or `direction:"in"|"out"|"reset"`, not both. From auto-fit (65–100 percent), the first step is 125 percent in or 50 percent out; manual steps are 25 percentage points. Pane scales survive edits to the displayed view, not a new publication. Use navigation.read with viewerId to inspect that window’s overrides.
+
+Ordinary window zoom and session text size still apply to the whole screen, as do device privacy and lockdown. A tap inside a pane is reported as a place in the whole view with the pane id named (see [pointing](../sessions/pointing.md)). Pie and donut charts size themselves to the pane and put the key beside the plot when the pane is wider than tall, so a chart does not scroll inside a pane.

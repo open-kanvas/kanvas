@@ -1,4 +1,5 @@
 import {projectSelection} from './selection.js';
+import {splitLeaves} from './split-screen.js';
 import {z} from 'zod';
 import {readingActionSchema,READING_DEFAULTS,READING_SPEEDS,type ReadingState} from './reading.js';
 import {logEntries,type LogData} from './task-views.js';
@@ -18,9 +19,12 @@ export const navigationActionSchema = z.discriminatedUnion('action', [
   z.object({action:z.literal('selectDay'),day:z.union([z.literal('all'),z.number().int().min(1).max(31)])}).strict(),
   z.object({ action:z.literal('fit') }).strict(),
   z.object({ action: z.literal('reset') }).strict(),
+  z.object({action:z.literal('paneZoom'), paneId:z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).describe('A leaf pane id from capabilities.zoomPanes.'),
+    scale:z.number().min(.25).max(3).optional(),direction:z.enum(['in','out','reset']).optional()}).strict()
+    .refine(x=>(x.scale!==undefined)!==(x.direction!==undefined),'Supply a scale or direction; reset restores pane auto-fit.'),
 ]);
 export type NavigationAction = z.infer<typeof navigationActionSchema>;
-export interface NavigationState { /** Diagram shown whole in each window, whatever its authored textScale. */ fit?:boolean; scale?:number; line?:number; panelId?:string; side?:'before'|'after'; day?:number|'all'; reading?:ReadingState; page:number; query:string; highlight:string; match:number; scroll:{x:number;y:number}; focus?:{text?:string;region?:{x:number;y:number;width:number;height:number};zoom:number} }
+export interface NavigationState { /** Diagram shown whole in each window, whatever its authored textScale. */ fit?:boolean; paneScales?:{paneId:string;scale:number}[]; scale?:number; line?:number; panelId?:string; side?:'before'|'after'; day?:number|'all'; reading?:ReadingState; page:number; query:string; highlight:string; match:number; scroll:{x:number;y:number}; focus?:{text?:string;region?:{x:number;y:number;width:number;height:number};zoom:number} }
 export const initialNavigation = (view?:ViewSpec|null):NavigationState => ({page:(view?.template==='iframe'||view?.template==='website')?Number(view.data.index??0):view?.template==='tool-inventory'?Math.max(0,((view.data.groups??[]) as {name:string}[]).findIndex(g=>g.name===view.data.activeGroup)):0,query:'',highlight:'',match:0,scroll:{x:0,y:0},...(view?.template==='itinerary'&&view.data.layout==='map'?{day:'all' as const}:{})});
 export function navigationLeaf(view:ViewSpec|null):ViewSpec|null { return view?.template==='presentation' ? (view.data.slides as ViewSpec[])[Number(view.data.index??0)]??null : view; }
 const text = (value:unknown):string => value === null || value === undefined ? '' : typeof value === 'object' ? Object.values(value).map(text).join(' ') : String(value);
@@ -32,7 +36,7 @@ export function navigationCapabilities(view:ViewSpec|null,state?:NavigationState
   const matching=template==='overview'?Number(data.retainedCount??0):(items??[]).filter(item=>!query||gallery||(template==='iframe'||template==='website')||template==='log'||template==='tool-inventory'||text(item).toLocaleLowerCase().includes(query)).length;
   const pageSize=template==='overview'?48:template==='sing-along'||gallery||(template==='iframe'||template==='website')||template==='tool-inventory'?1:Number(data.pageSize??(template==='list'||template==='inbox'?1000:template==='log'?100:12));
   const opaque=(template==='iframe'||template==='website')||template==='web'||template==='html'||template==='device-preview'||template==='video';
-  return {zoom:Boolean(leaf),template:template??null,gotoLine:template==='code'&&['code','diff','split'].includes(String(data.kind)),codePanels:template==='code'&&data.kind==='split'?((data.panels??[]) as {id:string}[]).map(p=>p.id):undefined,selectDay:template==='itinerary'&&data.layout==='map',dayCount:template==='itinerary'?((data.days??[]) as unknown[]).length:undefined,fit:['split-screen','org-chart','flowchart','network','architecture'].includes(template??''),reading:template==='markdown'||template==='document'&&data.layout!=='excerpt',paging:paged,pageCount:paged?Math.max(1,Math.ceil(matching/pageSize)):1,matchingItems:paged?matching:undefined,search:!opaque&&Boolean(leaf),highlight:!opaque&&Boolean(leaf),focus:Boolean(leaf)&&!opaque,scroll:Boolean(leaf)&&!opaque,remotePageDom:false,note:opaque?'Cross-origin/frame content cannot be inspected, searched, scrolled or highlighted by KANVAS. Page selection is available for website collections.':'Logical pageCount/matchingItems do not describe viewport fit. Read per-viewer viewport measurements; absent means unknown. Execute explicit navigation requests.'};
+  return {zoom:Boolean(leaf),zoomPanes:template==='split-screen'?splitLeaves(data).map(p=>p.id):undefined,template:template??null,gotoLine:template==='code'&&['code','diff','split'].includes(String(data.kind)),codePanels:template==='code'&&data.kind==='split'?((data.panels??[]) as {id:string}[]).map(p=>p.id):undefined,selectDay:template==='itinerary'&&data.layout==='map',dayCount:template==='itinerary'?((data.days??[]) as unknown[]).length:undefined,fit:['split-screen','org-chart','flowchart','network','architecture'].includes(template??''),reading:template==='markdown'||template==='document'&&data.layout!=='excerpt',paging:paged,pageCount:paged?Math.max(1,Math.ceil(matching/pageSize)):1,matchingItems:paged?matching:undefined,search:!opaque&&Boolean(leaf),highlight:!opaque&&Boolean(leaf),focus:Boolean(leaf)&&!opaque,scroll:Boolean(leaf)&&!opaque,remotePageDom:false,note:opaque?'Cross-origin/frame content cannot be inspected, searched, scrolled or highlighted by KANVAS. Page selection is available for website collections.':'Logical pageCount/matchingItems do not describe viewport fit. Read per-viewer viewport measurements; absent means unknown. Execute explicit navigation requests.'};
 }
 export function navigate(view:ViewSpec|null, prior:NavigationState, action:NavigationAction):NavigationState {
   const next=structuredClone(prior), caps=navigationCapabilities(view,prior);
@@ -40,6 +44,15 @@ export function navigate(view:ViewSpec|null, prior:NavigationState, action:Navig
   // Fit holds until the person or agent deliberately moves or enlarges the diagram again.
   if(['zoom','scroll','focus'].includes(action.action))delete next.fit;
   switch(action.action){
+    case 'paneZoom': {
+      if(!caps.zoomPanes?.includes(action.paneId)) throw new Error('Choose a current split-screen leaf paneId from capabilities.zoomPanes.');
+      const current=next.paneScales?.find(p=>p.paneId===action.paneId)?.scale;
+      const others=(next.paneScales??[]).filter(p=>p.paneId!==action.paneId);
+      // Auto spans 65–100%. The first step must move in the requested direction even before a viewer measures it.
+      if(action.direction!=='reset')others.push({paneId:action.paneId,scale:action.scale??(current===undefined?(action.direction==='in'?1.25:.5):Math.max(.25,Math.min(3,Math.round((current+(action.direction==='in'?.25:-.25))*10000)/10000)))});
+      if(others.length)next.paneScales=others;else delete next.paneScales;
+      break;
+    }
     case 'zoom':need(caps.zoom);next.scale=action.scale??(action.direction==='reset'?1:Math.max(.25,Math.min(3,Math.round((next.scale??1)*(action.direction==='in'?1.2:1/1.2)*100)/100)));break;
     case 'reading':{need(caps.reading);const r={...READING_DEFAULTS,...next.reading};if(action.command==='start'||action.command==='resume')r.playing=true;if(action.command==='pause')r.playing=false;if(action.command==='faster')r.wpm=READING_SPEEDS.find(v=>v>r.wpm)??320;if(action.command==='slower')r.wpm=[...READING_SPEEDS].reverse().find(v=>v<r.wpm)??120;if(action.fontSize!==undefined)r.fontSize=action.fontSize;if(action.wpm!==undefined)r.wpm=action.wpm;if(action.zoom!==undefined)r.zoom=action.zoom;if(action.position!==undefined)next.scroll.y=action.position;next.reading=r;break;}
     case 'fit':need(caps.fit);return {...initialNavigation(navigationLeaf(view)),fit:true};
@@ -56,7 +69,7 @@ export function navigate(view:ViewSpec|null, prior:NavigationState, action:Navig
   return next;
 }
 const slot=z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/);
-export const navigationInputSchema = z.object({ sessionId: slot, displayId: slot, requestId: slot, expectedRevision: z.number().int().nonnegative().optional(), viewerId: slot.optional().describe("Receiving device-window from kanvas_operate with operationId:\"kanvas.viewers.read\" and arguments:{\u2026}. Required for zoom unless exactly one viewer is active; zoom is always per window even in shared/presenter mode."), navigation: navigationActionSchema }).strict();
+export const navigationInputSchema = z.object({ sessionId: slot, displayId: slot, requestId: slot, expectedRevision: z.number().int().nonnegative().optional(), viewerId: slot.optional().describe("Receiving device-window from kanvas_operate with operationId:\"kanvas.viewers.read\" and arguments:{\u2026}. Required for zoom and paneZoom unless exactly one viewer is active; zoom is always per window even in shared/presenter mode."), navigation: navigationActionSchema }).strict();
 export const navigationReadSchema=z.object({sessionId:slot,displayId:slot,viewerId:slot.optional()}).strict();
 export const pinSaveSchema=z.object({sessionId:slot,displayId:slot,requestId:slot,label:z.string().trim().min(1).max(120),revision:z.number().int().nonnegative().optional()}).strict();
 export const pinRecallSchema=z.object({sessionId:slot,displayId:slot,requestId:slot,pinId:slot,expectedRevision:z.number().int().nonnegative().optional()}).strict();

@@ -106,6 +106,23 @@ it('platform zoom supports any template without modifying source or reading sett
 describe("navigation coverage 4", () => {
 
 let h!:Harness;afterEach(async()=>{await h?.close();});
+it('keeps pane zoom per window through broadcast cues and same-view patches, not reset or replacement',async()=>{
+ h=await startHarness();const a=await h.account(),session=await a.session('Pane zoom'),d=await a.display(session.id),s=h.runtime.service,p={userId:a.user!.id};
+ const split=validateView({version:1,template:'split-screen',data:{columns:2,panes:[{id:'left',view:fact('Policy')},{id:'group',rows:2,panes:[{id:'x',view:fact('Notes')},{id:'y',view:fact('Extra')}]}]}});
+ await a.submit(session.id,[d.id],split);
+ const path='/api/sessions/'+session.id+'/displays/'+d.id+'/navigation';
+ const revision=async()=>(await s.display(p,session.id,d.id)).revision;
+ const post=async(navigation:unknown)=>a.request<NavigationSnapshot>('POST',path,{tabId:'tv',requestId:randomUUID(),expectedRevision:await revision(),navigation});
+ const read=async(tabId:string)=>success(await a.request<NavigationSnapshot>('GET',path+'?tabId='+tabId)).state.paneScales;
+ const broadcast=(navigation:unknown)=>s.navigation.control(p,{sessionId:session.id,displayId:d.id,requestId:randomUUID(),navigation});
+ expect((await post({action:'paneZoom',scale:.25})).status).toBe(400);
+ for(const paneId of ['missing','group'])expect((await post({action:'paneZoom',paneId,scale:.25})).status).toBe(409);
+ const left=[{paneId:'left',scale:.25}];expect(success(await post({action:'paneZoom',paneId:'left',scale:.25})).state.paneScales).toEqual(left);
+ expect(await read('other-tv')).toBeUndefined();await broadcast({action:'highlight',text:'Notes'});expect(await read('tv')).toEqual(left);
+ success(await a.request('POST','/api/sessions/'+session.id+'/displays/'+d.id+'/patch',{requestId:randomUUID(),expectedRevision:await revision(),operations:[{op:'set',path:'/data/panes/0/view',value:fact('Updated policy')}]}));
+ expect(await read('tv')).toEqual(left);await broadcast({action:'fit'});await broadcast({action:'highlight',text:'Policy'});expect(await read('tv')).toBeUndefined();
+ success(await post({action:'paneZoom',paneId:'x',direction:'in'}));await a.submit(session.id,[d.id],{...split,title:'Replacement'});expect(await read('tv')).toBeUndefined();
+});
 it('retains browser-window zoom through static edits/history/fresh publications without leaking to new windows',async()=>{
  h=await startHarness();const a=await h.account(),session=await a.session('Static zoom'),d=await a.display(session.id),other=await a.display(session.id),s=h.runtime.service,p={userId:a.user!.id};
  const view={version:1 as const,template:'fact' as const,data:{text:'Original'}};

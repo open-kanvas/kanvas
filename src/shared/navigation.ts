@@ -8,9 +8,6 @@ import type {ViewSpec} from './types.js';
 const unit = z.number().finite().min(0).max(1);
 export const navigationActionSchema = z.discriminatedUnion('action', [
   readingActionSchema,
-  z.object({action:z.literal('paneZoom'), paneId:z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).describe('A leaf pane id from capabilities.zoomPanes.'),
-    scale:z.number().min(.25).max(3).optional(),direction:z.enum(['in','out','reset']).optional()}).strict()
-    .refine(x=>(x.scale!==undefined)!==(x.direction!==undefined),'Supply a scale or direction; reset restores pane auto-fit.'),
   z.object({action:z.literal('zoom'),scale:z.number().min(0.25).max(3).optional(),zoom:z.number().min(0.25).max(3).optional().describe('Alias of scale; conflicting values are rejected.'),direction:z.enum(['in','out','reset']).optional()}).strict().refine(x=>x.zoom===undefined||x.scale===undefined||x.zoom===x.scale,'Conflicting zoom and scale.').refine(x=>((x.scale??x.zoom)!==undefined)!==Boolean(x.direction),'Supply scale (or zoom) or direction.').transform(({zoom,...value})=>({...value,...(zoom!==undefined?{scale:value.scale??zoom}:{})})),
   z.object({ action: z.literal('page'), direction: z.enum(['next','previous']).optional(), page: z.number().int().min(1).max(100000).optional() }).strict().refine(x => Boolean(x.direction) !== (x.page !== undefined), 'Supply direction or a one-based page, not both.'),
   z.object({ action: z.literal('scroll'), direction:z.enum(['up','down','top','bottom']).optional().describe('up/down change normalized position by -/+0.8; top/bottom set y to 0/1. Do not combine with coordinates.'), x: unit.optional(), y: unit.optional(), deltaX: z.number().min(-1).max(1).optional(), deltaY: z.number().min(-1).max(1).optional() }).strict().refine(x => x.direction!==undefined || [x.x,x.y,x.deltaX,x.deltaY].some(v=>v!==undefined), 'Supply direction, normalized position or delta.').refine(x=>x.direction===undefined||[x.x,x.y,x.deltaX,x.deltaY].every(v=>v===undefined),'Do not combine scroll direction with coordinates.').transform(({direction,...value})=>({...value,...(direction==='top'?{y:0}:direction==='bottom'?{y:1}:direction==='up'?{deltaY:-0.8}:direction==='down'?{deltaY:0.8}:{})})),
@@ -22,6 +19,9 @@ export const navigationActionSchema = z.discriminatedUnion('action', [
   z.object({action:z.literal('selectDay'),day:z.union([z.literal('all'),z.number().int().min(1).max(31)])}).strict(),
   z.object({ action:z.literal('fit') }).strict(),
   z.object({ action: z.literal('reset') }).strict(),
+  z.object({action:z.literal('paneZoom'), paneId:z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).describe('A leaf pane id from capabilities.zoomPanes.'),
+    scale:z.number().min(.25).max(3).optional(),direction:z.enum(['in','out','reset']).optional()}).strict()
+    .refine(x=>(x.scale!==undefined)!==(x.direction!==undefined),'Supply a scale or direction; reset restores pane auto-fit.'),
 ]);
 export type NavigationAction = z.infer<typeof navigationActionSchema>;
 export interface NavigationState { /** Diagram shown whole in each window, whatever its authored textScale. */ fit?:boolean; paneScales?:{paneId:string;scale:number}[]; scale?:number; line?:number; panelId?:string; side?:'before'|'after'; day?:number|'all'; reading?:ReadingState; page:number; query:string; highlight:string; match:number; scroll:{x:number;y:number}; focus?:{text?:string;region?:{x:number;y:number;width:number;height:number};zoom:number} }

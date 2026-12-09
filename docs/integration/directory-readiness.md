@@ -21,8 +21,8 @@ The requested Operate destructiveHint:false is implemented at both tool and ever
 | Bounded responses and minimal collection | Met (source design) | Existing schemas, limits, paging and account authorization retained. No host memory/chat-history/user-file inspection is introduced. Owner must approve privacy policy accuracy. |
 | Service-matching domain / first-party APIs | Owner action | kanvas.host is the intended service; optional monitoring, asset lookup, push and renderer external resources need truthful disclosure and policy assessment. Do not acknowledge exclusively first-party calls without resolving these paths. |
 | No financial transfer / AI media generation | Met (scope review) | This surface displays supplied content, diagrams and UI. It does not introduce financial-transfer or model media-generation tools. |
-| Public setup documentation | Owner action | connector-setup.md and generated help/reference are repository artifacts. Publish approved four-tool guidance with release and verify the public URL; no live website was edited here. |
-| Privacy URL | Owner action | /legal/privacy is the intended existing page; confirm public availability and accuracy on deployed service. |
+| Public setup documentation | Owner action | Hosted user guide: https://open-kanvas.ai/connector-guide. Verify availability before submission. |
+| Privacy URL | Owner action | https://open-kanvas.ai/legal/privacy; confirm availability and accuracy before submission. |
 | Support | Met (supplied contact) | kanvas@open-kanvas.ai; owner verifies mailbox operations. |
 | Icon | Owner action | Choose/approve existing Kanvas brand asset and portal-required format; no invented trademark rights or portal dimensions. |
 | Listing fields / categories / permanent slug | Owner action | Draft below; owner chooses offered categories and approves permanent slug. |

@@ -60,7 +60,7 @@ Connection metadata exposes `accessMode`, `refreshable`, the effective `refreshE
 
 ## Email-confirmed connector sign-in
 
-Every new authorization-code connection asks for an editable email address, even when the browser is already signed in. The page identifies the requested client and reading/publishing permissions, includes the Terms of Use and Privacy Policy, and offers **Continue with email**. Account creation and sign-in use this same flow; registration-disabled installations still accept only existing eligible accounts.
+Every new authorization-code connection asks for an editable email address, even when the browser is already signed in. The page identifies the requested client and reading/publishing permissions, links the Terms of Use and Privacy Policy if configured, and offers **Continue with email**. Account creation and sign-in use this same flow; registration-disabled installations still accept only existing eligible accounts.
 
 Opening the email link only shows a consent screen; it never signs in a browser or grants access. **Confirm email and connect** consumes the single-use link and approves its exact pending OAuth request in one transaction. The email page then sends the authorization code to the registered client callback. It works even when the original tab is paused or closed. Neither browser is signed in by this connector confirmation; ordinary browser sign-in remains a separate flow.
 

@@ -1,3 +1,4 @@
+import {testPolicy} from '../fixtures/legal-policy.js';
 import { testDatabase, removeTestDatabase } from '../postgres.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -117,7 +118,7 @@ export async function startHarness(options: Parameters<typeof createApp>[0] = {}
     const database = options?.database ?? testDatabase();
     // The existing flat-name regression suite is retained as the legacy gate.
     // Public-interface tests explicitly opt into twelve (the production default).
-    const runtime = await createApp({ database, publicUrl: ORIGIN, mcpProfile: "discovery", ...options });
+    const runtime = await createApp({ legalPolicy:testPolicy, database, publicUrl: ORIGIN, mcpProfile: "discovery", ...options });
     const server: Server = await new Promise((resolve, reject) => {
         const listener = runtime.app.listen(0, '127.0.0.1', () => resolve(listener));
         listener.once('error', reject);

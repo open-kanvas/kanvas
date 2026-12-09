@@ -54,7 +54,6 @@ test.describe("split screen coverage 1", () => {
                 {id:'policy',view:{version:1,template:'document',data:{text:'Privacy policy\n\n'+'A long paragraph on usage and retention.\n\n'.repeat(45)}}},
                 {id:'side',rows:2,panes:['notes','more'].map(id=>({id,view:{version:1,template:'fact',data:{text:id}}}))}
             ]}});
-            await a.show(split);
             const outer=a.v.locator('.viewer-candidate .template-split-screen');
             const frame=(id:string)=>outer.locator('iframe[title="Pane '+id+'"]');
             const scale=(id:string)=>frame(id).evaluate(el=>Number(getComputedStyle((el as HTMLIFrameElement).contentDocument!.querySelector('.render-surface')!).zoom));
@@ -63,10 +62,11 @@ test.describe("split screen coverage 1", () => {
             const projectSize=a.v.viewportSize()!;
             for(const size of info.project.name.startsWith('desktop')?[projectSize,{width:960,height:540}]:[projectSize]){
                 await a.v.setViewportSize(size);
+                await a.show(split);
                 // Navigation resizes the render surface after paint. Do not compare a previous viewport's pane box.
                 await expect.poll(()=>frame('notes').evaluate(el=>{
                     const f=el as HTMLIFrameElement,surface=f.closest('.template-split-screen')!,host=surface.closest('.browsing-root')!;
-                    return surface.clientHeight===host.clientHeight && f.dataset.fitMeasured==='true' && Number(f.dataset.fitHeight)===f.clientHeight;
+                    return (window.innerWidth!==960 || Math.abs(f.getBoundingClientRect().height-265)<=1) && surface.clientHeight===host.clientHeight && f.dataset.fitMeasured==='true' && Number(f.dataset.fitHeight)===f.clientHeight;
                 })).toBe(true);
                 const notes=await scale('notes'),box=await frame('notes').boundingBox();
                 await apply({action:'paneZoom',paneId:'policy',scale:.25});

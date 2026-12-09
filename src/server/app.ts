@@ -6,7 +6,8 @@ import {eventIngress} from './event-ingress.js';
 import {mountDeviceLogin} from './device-login.js';
 import {deliveryIngress,mountDeliveryTelemetry} from './delivery-telemetry.js';
 import {mountScreenEnrollment} from './screen-enrollment.js';
-import {mountLegal} from './legal.js';
+import type { LegalPolicy } from '../shared/legal.js';
+import {configuredPolicy} from './legal.js';
 import {mountPush,type PushOptions} from './push.js';
 import {mountFrontendDiagnostics} from './frontend-diagnostics.js';
 import {mountClientCapture} from './client-capture.js';
@@ -66,6 +67,7 @@ export interface AppOptions {
     pushOptions?: PushOptions;
     serviceAdmins?: string[];
     browserSessionPolicy?: import('./auth.js').BrowserSessionPolicy;
+    legalPolicy?: Partial<LegalPolicy>;
     docsUrl?: string;
     pairingFailedLimit?: number;
     pairingLabel?: () => string;
@@ -128,6 +130,7 @@ class Limiter {
     }
 }
 export async function createApp(options: AppOptions = {}) {
+    const policy = configuredPolicy(options.legalPolicy);
     const profile = mcpProfile(options.mcpProfile);
     const publicAddress = new URL(options.publicUrl ?? 'http://127.0.0.1:8787');
     if (!['https:', 'http:'].includes(publicAddress.protocol) || publicAddress.username || publicAddress.password || publicAddress.pathname !== '/' || publicAddress.search || publicAddress.hash)
@@ -300,8 +303,7 @@ export async function createApp(options: AppOptions = {}) {
     mountPublicImages(app, new PublicImages(service, options.publicImageOptions), browser);
     mountWebsitePreview(app, new WebsitePreview(service, options.websitePreviewOptions), browser);
     mountPublicDocs(app, service.publicUrl, profile, options.docsUrl);
-    mountLegal(app, publicUrl);
-    mountEmailSignin(app, auth, publicUrl, options.signinMailer, async (userId) => { (await service.accounts.audit('account.registered', { actorId: userId, subjectId: userId })); }, async (userId) => (await service.accounts.audit('account.signed-in', { actorId: userId, subjectId: userId })));
+    mountEmailSignin(app, auth, publicUrl, policy, options.signinMailer, async (userId) => { (await service.accounts.audit('account.registered', { actorId: userId, subjectId: userId })); }, async (userId) => (await service.accounts.audit('account.signed-in', { actorId: userId, subjectId: userId })));
     app.get('/api/start', async (req, res) => send(res, (await service.startPage((await account(req)), z.coerce.number().int().min(0).max(10000).parse(req.query.offset ?? 0)))));
     app.post('/api/sessions/:id/rename', operation("kanvas.session.rename", sessionArgs));
     app.post('/api/sessions/:id/displays/:displayId/chat', operation("kanvas.chat.append", displayArgs));

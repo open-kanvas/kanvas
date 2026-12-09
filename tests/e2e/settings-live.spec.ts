@@ -1,3 +1,4 @@
+import {testPolicy} from '../fixtures/legal-policy.js';
 import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 import {createApp} from '../../src/server/app';
@@ -49,7 +50,7 @@ test('settings save clicks and agent updates live without changing existing sess
 
 test('sign-in approval code, checkbox and text occupy separate readable regions',async({page})=>{
  const server=createServer();await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));const addr=server.address();if(!addr||typeof addr==='string')throw Error('Listener');
- const base='http://127.0.0.1:'+addr.port,mail:string[]=[],runtime=await createApp({database:testDatabase(),publicUrl:base,allowRegistration:true,signinMailer:async(_email,link)=>{mail.push(link);}});server.on('request',runtime.app);
+ const base='http://127.0.0.1:'+addr.port,mail:string[]=[],runtime=await createApp({legalPolicy:testPolicy,database:testDatabase(),publicUrl:base,allowRegistration:true,signinMailer:async(_email,link)=>{mail.push(link);}});server.on('request',runtime.app);
  try{
   await page.goto(base+'/start');await page.getByRole('button',{name:'Have a keyboard? Sign in with email instead',exact:true}).click();await page.getByLabel('Email address',{exact:true}).fill('synthetic-'+randomUUID()+'@example.com');await page.getByRole('button',{name:'Email a sign-in link',exact:true}).click();await expect.poll(()=>mail.length).toBe(1);
   await page.goto(mail[0]);const code=page.locator('.email-match-code'),label=page.locator('.email-code-confirm').filter({hasText:'I started this request'}),checkbox=label.locator('input'),text=label.locator('span');

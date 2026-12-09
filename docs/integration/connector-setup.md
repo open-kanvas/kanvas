@@ -1,17 +1,15 @@
-# Connect Kanvas and choose permissions
+# Kanvas tools and permissions reference
 
-Kanvas reads authorized account/session state and writes views, settings, decisions and collaboration data. It does not generate AI images, audio or video, transfer money, or read the host’s conversation history or files. Supply only content needed for the requested operation.
+For a self-hosted installation, add your service’s HTTPS /mcp address as a remote connector in your MCP client and authorize it with your account. For hosted setup and troubleshooting, see the [connector guide](https://open-kanvas.ai/connector-guide).
 
-## Setup
+## Choose permissions by tool
 
-1. Open your Kanvas service in a browser and sign in. The hosted service is https://kanvas.host; development testing uses the separately authorized development environment.
-2. In a supported MCP client, add the service’s HTTPS /mcp endpoint as a remote connector. Complete OAuth using your own account and inspect the requested access. A link is not an access grant.
-3. Refresh or reconnect an existing connector after upgrading. Exactly four tools are exposed, without a compatibility dispatcher or separate read tool:
-   - **Discover Kanvas** (kanvas_discover): documentation, schemas, templates and help only, including authenticated account-private template catalog documentation; no live session-state discovery.
-   - **Operate Kanvas** (kanvas_operate): all reads and routine writes, including publishing, starting sessions, decisions and code-checked sign-in/pairing approvals. The tool and all its operations declare destructiveHint:false by the owner decision of 2026-12-07. Current authority and revision checks still apply; permanent content deletion uses Delete.
-   - **Delete Kanvas content** (kanvas_delete): archive, restore and permanent removal. Destructive tool.
-   - **Share Kanvas** (kanvas_share): access changes, invitations and publication to other people. Includes non-additive revocation/removal, so destructiveHint:true applies. External access effects are open-world.
-4. Choose each tool’s permission in your client. Clients interpret annotations independently. The available allow/ask choices and prompts must be observed in the actual client. Routine work is permission-checked server-side; no automatic approval or always-safe behavior is promised.
+- **Discover Kanvas** (kanvas_discover) returns operation, template and help catalogs, schemas and examples. List what is visible, search ranked summaries, get an exact contract or resolve supplied arguments without executing them. Private template documentation requires authorization. Discover neither reads live session state nor performs operations.
+- **Operate Kanvas** (kanvas_operate) reads authorized state and shows or updates content on your own screens: publish a view, update a checklist, navigate or change a theme. Discover the operation and schema first, then send its operationId and nested arguments. Publishing a new view keeps earlier views in session history. Content removal and access changes belong to Delete and Share.
+- **Delete Kanvas content** (kanvas_delete) archives, restores or permanently removes authorized content. Permanent removal cannot be undone. See the archive-first rules below.
+- **Share Kanvas** (kanvas_share) changes access or publishes to other people: membership, invitations, credential grants or revocations, and public-board writes. Sharing can remove existing access or replace published state. Account and owner authorization still apply. Reads use Operate.
+
+Discover is read-only, idempotent, non-destructive and closed-world. The other three tools are not read-only or idempotent. Operate declares a non-destructive hint, while Delete and Share declare a destructive hint. Operate and Share can have external effects; Delete is closed-world. Clients decide which prompts to show: these annotations are not permissions and do not bypass authorization or revision checks.
 
 ## First use
 
@@ -24,13 +22,3 @@ For clients hiding discovery parameters, kanvas_operate supports {operationId:"k
 Archive with kanvas.archive.create; restore with kanvas.archive.restore. Permanent kanvas.archive.delete requires every selected session, display or retained view to be archived already. A mixed or active selection is rejected atomically with ARCHIVE_FIRST; deletion never archives implicitly. All three operations use Delete. Assets, datasets, private templates, board messages, saved guidance, pins and monitor streams retain documented direct deletion behavior.
 
 Client approval is separate from server authorization. Cross-account, selected-session, restricted-key, membership and revocation checks still apply. Code-based approvals retain existing checks. Full-account owner agents answer decisions with ordinary operations and agent attribution, not fabricated human presence.
-
-## Directory and support
-
-Privacy policy: /legal/privacy. Support: kanvas@open-kanvas.ai. Actual Claude tool visibility, permission labels and prompt behavior require an authenticated custom-connector acceptance check; schema tests alone do not establish them. Installing this release creates no reviewer account or directory submission.
-
-## Accepted annotations and retention caveat
-
-The owner accepted truthful potential-effect annotations while retaining the four tools and all operation placements. Discover is read-only/non-destructive/idempotent/closed-world. Operate is non-read-only/non-destructive/non-idempotent at tool and operation level; Delete and Share remain non-read-only/destructive/non-idempotent. Operate and Share are open-world; Delete is closed-world. MCP destructiveHint:false means only additive updates, not reversible work. The annotation decision is resolved; directory acceptance is not established. Actual authenticated Claude permission UX is owner testing after approved DEV deployment, not a circular predeployment gate.
-
-Explicit decision-detail duration:null persists until dismissal. A never-dismissed persistent detail pins its associated decision beyond ordinary 30-day retention indefinitely; deadline resolution does not erase the retained detail. Do not promise ordinary 30-day erasure for these items. Access and dismissal remain reauthorized and account-scoped.

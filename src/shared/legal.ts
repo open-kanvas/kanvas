@@ -1,2 +1,6 @@
-/** Acceptance versions are immutable; changes require a new version. */
-export const LEGAL_VERSION='2026-10-14';
+/** Public policy references for this installation. */
+export interface LegalPolicy {
+  privacyUrl: string;
+  termsUrl: string;
+  version: string;
+}

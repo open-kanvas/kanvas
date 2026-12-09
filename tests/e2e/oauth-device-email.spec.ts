@@ -1,3 +1,4 @@
+import {testPolicy} from '../fixtures/legal-policy.js';
 import { createServer } from 'node:http';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createApp } from '../../src/server/app';
@@ -8,7 +9,7 @@ for (const target of ['current', 'origin'] as const) test(`device flow replaces 
   const server=createServer();await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
   const address=server.address();if(!address||typeof address==='string')throw new Error('No test listener');
   const base=`http://127.0.0.1:${address.port}`,database=testDatabase(),mail:string[]=[];
-  const runtime=await createApp({database,publicUrl:base,allowRegistration:true,signinMailer:async(_email,link)=>{mail.push(link);}});server.on('request',runtime.app);
+  const runtime=await createApp({legalPolicy:testPolicy,database,publicUrl:base,allowRegistration:true,signinMailer:async(_email,link)=>{mail.push(link);}});server.on('request',runtime.app);
   const owner=await browser.newContext();
   try {
     expect((await owner.request.post(`${base}/api/auth/email/request`,{data:{email:`owner-${randomUUID()}@example.com`}})).ok()).toBe(true);

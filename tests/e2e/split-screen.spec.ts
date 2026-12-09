@@ -47,7 +47,8 @@ test.describe("split screen coverage 1", () => {
         return { account, s, d, v, call, client, current, show, nav };
     }
     async function photo(page: Page, info: TestInfo, name: string) { await expect(page.locator('.viewer-toast')).toHaveCount(0, { timeout: 15000 }); await page.evaluate(() => document.fonts.ready); await mkdir(info.outputPath('visuals'), { recursive: true }); await page.screenshot({ path: `${info.outputPath('visuals')}/${info.project.name}-${name}.png`, animations: 'disabled' }); }
-    test('pane zoom routes MCP and screen controls to independent rendered leaves',async({page,baseURL},info)=>{
+    test('sticky zoom restores MCP-selected session, view and nested pane scales without screen controls',async({page,baseURL},info)=>{
+        test.setTimeout(150_000);
         const a=await setup(page,info,baseURL!);
         try {
             const split=validateView({version:1,template:'split-screen',data:{columns:2,panes:[
@@ -57,7 +58,7 @@ test.describe("split screen coverage 1", () => {
             const outer=a.v.locator('.viewer-candidate .template-split-screen');
             const frame=(id:string)=>outer.locator('iframe[title="Pane '+id+'"]');
             const scale=(id:string)=>frame(id).evaluate(el=>Number(getComputedStyle((el as HTMLIFrameElement).contentDocument!.querySelector('.render-surface')!).zoom));
-            const apply=async(action:Record<string,unknown>)=>{const receipt=await a.nav(action);expect(receipt.deliveryStatus).toBe('applied');};
+            const apply=async(action:Record<string,unknown>)=>{const viewerId=await a.v.locator('.browsing-root').getAttribute('data-navigation-viewer');const receipt=await a.call('kanvas_operate','kanvas.navigation.control',{sessionId:a.s,displayId:a.d.id,viewerId,requestId:randomUUID(),navigation:action});expect(receipt.deliveryStatus).toBe('applied');};
             const controls=outer.locator('.split-zoom-controls');
             const projectSize=a.v.viewportSize()!;
             for(const size of info.project.name.startsWith('desktop')?[projectSize,{width:960,height:540}]:[projectSize]){
@@ -73,30 +74,45 @@ test.describe("split screen coverage 1", () => {
                 expect(await scale('policy')).toBe(.25);expect(await scale('notes')).toBe(notes);expect(await frame('notes').boundingBox()).toEqual(box);
                 await apply({action:'paneZoom',paneId:'policy',direction:'in'});expect(await scale('policy')).toBe(.5);
                 await apply({action:'paneZoom',paneId:'policy',direction:'out'});expect(await scale('policy')).toBe(.25);
-                await controls.getByRole('button',{name:'Pane zoom',exact:true}).click();await controls.getByLabel('Pane',{exact:true}).selectOption('notes');
-                await controls.getByLabel('Scale',{exact:true}).selectOption('1.5');await expect.poll(()=>scale('notes')).toBe(1.5);
-                await controls.getByRole('button',{name:'Zoom pane out'}).click();await expect.poll(()=>scale('notes')).toBe(1.25);
-                await controls.getByRole('button',{name:'Zoom pane in'}).click();await expect.poll(()=>scale('notes')).toBe(1.5);
-                expect(await scale('policy')).toBe(.25);await controls.getByLabel('Scale',{exact:true}).selectOption('auto');await expect(frame('notes')).toHaveAttribute('data-fit-mode','auto');
-                await controls.getByRole('button',{name:'Pane zoom',exact:true}).click();await apply({action:'paneZoom',paneId:'policy',direction:'reset'});await expect(frame('policy')).toHaveAttribute('data-fit-mode','auto');
+                await expect(controls).toHaveCount(0);
+                await expect(a.v.getByRole('button',{name:/pane zoom|zoom pane/i})).toHaveCount(0);
+                await apply({action:'paneZoom',paneId:'notes',scale:1.5});expect(await scale('notes')).toBe(1.5);
+                await apply({action:'paneZoom',paneId:'notes',direction:'out'});expect(await scale('notes')).toBe(1.25);
+                await apply({action:'paneZoom',paneId:'notes',direction:'in'});expect(await scale('notes')).toBe(1.5);
+                expect(await scale('policy')).toBe(.25);await apply({action:'paneZoom',paneId:'notes',direction:'reset'});
+                await expect(frame('notes')).toHaveAttribute('data-fit-mode','auto');await apply({action:'paneZoom',paneId:'policy',direction:'reset'});await expect(frame('policy')).toHaveAttribute('data-fit-mode','auto');
             }
-            await apply({action:'paneZoom',paneId:'policy',scale:.75});await apply({action:'zoom',scale:1.25});expect(await scale('policy')).toBe(.75);
-            await expect.poll(()=>outer.evaluate(el=>Number(getComputedStyle(el).zoom))).toBe(1.25);
+            const density=(n:number)=>expect(a.v.locator('.viewer-candidate .render-surface').first()).toHaveCSS('zoom',String(n));
+            await apply({action:'zoom',scope:'session',scale:.8});await density(.8);
+            await apply({action:'zoom',scale:1.25});await density(1.25);
+            await apply({action:'paneZoom',paneId:'notes',scale:1.5});
+            await apply({action:'paneZoom',paneId:'policy',scale:.75});
+            const restored=async()=>{await density(1.25);await expect.poll(()=>scale('policy')).toBe(.75);await expect.poll(()=>scale('notes')).toBe(1.5);await expect(frame('more')).toHaveAttribute('data-fit-mode','auto');};
+            await restored();const saved=(await a.current()).revision;
             const presenter=await a.v.locator('.browsing-root').getAttribute('data-navigation-viewer');expect(presenter).toBeTruthy();
             const follower=await openViewer(page,a.s,a.d.id);
             try{
                 const configRevision=(await sessionDetail(page,a.s)).session.configRevision;
                 expect((await sessionApi(page,'/api/sessions/'+a.s+'/config','PATCH',{expectedRevision:configRevision,config:{syncMode:'presenter',presenterViewerId:presenter}})).status).toBe(200);
                 await expect(follower.locator('.browsing-root')).toHaveAttribute('data-navigation-mode','presenter');
-                const panel=follower.locator('.viewer-candidate .split-zoom-controls');await panel.getByRole('button',{name:'Pane zoom'}).click();
-                await panel.getByLabel('Pane',{exact:true}).selectOption('notes');
-                const ack=follower.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/navigation')&&r.request().postDataJSON()?.navigation?.action==='paneZoom');
-                await panel.getByLabel('Scale',{exact:true}).selectOption('1.5');const reply=await ack;expect(reply.status()).toBe(200);expect((await reply.json()).data).toMatchObject({canNavigate:false,state:{paneScales:[{paneId:'notes',scale:1.5}]}});
-                await expect.poll(()=>follower.locator('.viewer-candidate iframe[title="Pane notes"]').evaluate(el=>Number(getComputedStyle((el as HTMLIFrameElement).contentDocument!.querySelector('.render-surface')!).zoom))).toBe(1.5);
-                await expect(frame('notes')).toHaveAttribute('data-fit-mode','auto');expect(await scale('policy')).toBe(.75);
+                const viewerId=await follower.locator('.browsing-root').getAttribute('data-navigation-viewer');
+                const args={sessionId:a.s,displayId:a.d.id,viewerId,requestId:randomUUID(),navigation:{action:'paneZoom',paneId:'notes',scale:2}};
+                const denied=await a.client.callTool(operationRequest({name:'kanvas_operate',arguments:{operation:'kanvas.navigation.control',...args,viewerId:'not-connected'}}));expect(denied.isError).toBe(true);
+                await a.call('kanvas_operate','kanvas.navigation.control',args);
+                await expect.poll(()=>follower.locator('.viewer-candidate iframe[title="Pane notes"]').evaluate(el=>Number(getComputedStyle((el as HTMLIFrameElement).contentDocument!.querySelector('.render-surface')!).zoom))).toBe(2);
+                await expect(follower.locator('.viewer-candidate .render-surface').first()).toHaveCSS('zoom','1');await restored();
             }finally{await follower.close();}
-            await a.show({...split,title:'Replacement'});await expect(frame('policy')).toHaveAttribute('data-fit-mode','auto');
-            await expect.poll(()=>outer.evaluate(el=>Number(getComputedStyle(el).zoom))).toBe(1.25);
+            await a.show({...split,title:'Replacement'});await density(.8);await expect(frame('notes')).toHaveAttribute('data-fit-mode','auto');
+            await a.call('kanvas_operate','kanvas.display.navigate',{sessionId:a.s,displayIds:[a.d.id],revision:saved,expectedRevisions:{[a.d.id]:(await a.current()).revision},requestId:randomUUID()});await restored();
+            const url=a.v.url(),other=await createSession(page,'Second session'),second=await createDisplay(page,other,'Other display');
+            await publishPrepared(page,other,[second.id],{version:1,template:'fact',data:{text:'A different session'}});
+            await a.v.goto('/view/'+other+'/'+second.id);await expect(a.v.locator('.viewer-candidate')).toContainText('A different session');await density(1);
+            await a.v.goto(url);await restored();await a.v.reload();await restored();
+            await photo(a.v,info,'restored-zoom');
+            console.log('Restored CSS zoom:',{outer:await outer.evaluate(el=>getComputedStyle(el).zoom),policy:await scale('policy'),nestedNotes:await scale('notes'),nestedSibling:await frame('more').getAttribute('data-fit-mode')});
+            await apply({action:'paneZoom',paneId:'notes',direction:'reset'});await expect(frame('notes')).toHaveAttribute('data-fit-mode','auto');expect(await scale('policy')).toBe(.75);await density(1.25);
+            await apply({action:'zoom',direction:'reset'});await density(.8);expect(await scale('policy')).toBe(.75);
+            await apply({action:'zoom',scope:'session',direction:'reset'});await density(1);expect(await scale('policy')).toBe(.75);
         }finally{await a.client.close();}
     });
     test('actual inbox, cards and integration-pane scrolling is acknowledged from the moving browser', async ({ page, baseURL }, info) => {

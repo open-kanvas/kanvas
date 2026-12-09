@@ -1,3 +1,4 @@
+import {readZoom,writeZoom} from './sticky-zoom.js';
 import {publishAckWaitMs} from './publish-delivery.js';
 import {derivedViewLabel} from '../shared/view-label.js';
 import {z} from 'zod';
@@ -11,11 +12,11 @@ import type {ViewSpec} from '../shared/types.js';
 
 const publicPage=<T extends {state:NavigationState;viewerIds?:string[]}>(p:T)=>{const {viewerIds:_targets,...position}=p;return {...position,state:{...p.state,pageIndex:p.state.page,page:p.state.page+1}};};
 const windowZoom = (action:NavigationAction['action']|undefined) => action==='zoom'||action==='paneZoom';
-interface Position {paneResetVersion?:number;action?:NavigationAction['action'];id:string;sessionId:string;displayId:string;revision:number;version:number;state:NavigationState;commandId:string;target?:string;viewerIds?:string[];requestId?:string;updatedAt:string}
+interface Position {action?:NavigationAction['action'];id:string;sessionId:string;displayId:string;revision:number;version:number;state:NavigationState;commandId:string;target?:string;viewerIds?:string[];requestId?:string;updatedAt:string}
 interface Receipt {id:string;sessionId:string;digest:string;result:Position;createdAt:string}
 interface Ack {id:string;sessionId:string;displayId:string;revision:number;commandId:string;viewerId:string;status:'applied'|'failed';code?:'NAVIGATION_UNSUPPORTED'|'NAVIGATION_NOT_APPLIED'|'NAVIGATION_FAILED';matches?:number;scroll?:{x:number;y:number;maxX:number;maxY:number};at:string}
 interface Viewport {id:string;sessionId:string;displayId:string;viewerId:string;revision:number;version:number;width:number;height:number;maxX:number;maxY:number;at:string}
-interface Pin {title?:string;template?:string;id:string;sessionId:string;displayId:string;label:string;revision:number;view:ViewSpec;createdAt:string}
+interface Pin {zoomRoot?:number;title?:string;template?:string;id:string;sessionId:string;displayId:string;label:string;revision:number;view:ViewSpec;createdAt:string}
 const tab=z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/);
 const browserInput=z.object({tabId:tab,requestId:tab,expectedRevision:z.number().int().nonnegative(),navigation:navigationActionSchema}).strict();
 
@@ -34,25 +35,14 @@ export class Navigation {
     }
     private key(displayId: string, viewerId?: string) { return hash(`${displayId}:${viewerId ?? 'shared'}`); }
     private async position(sessionId: string, displayId: string, viewerId?: string, shared = false) {
-        const d = required(await this.service.store.get<{
-            revision: number;
-            navigationRoot?: number;
-            view: ViewSpec | null;
-        }>('display', displayId));
+        const d = required(await this.service.store.get<import('../shared/types.js').DisplayRecord>('display', displayId));
         const global = await this.service.store.get<Position>('navigation', this.key(displayId));
         const local = viewerId ? await this.service.store.get<Position>('navigation', this.key(displayId, viewerId)) : undefined;
         const root = d.navigationRoot ?? d.revision;
         const found = local && (!shared || windowZoom(local.action)) && local.revision >= root && (!global || global.revision < root || local.version > global.version) ? local : global;
-        const zoom = viewerId ? await this.service.store.get<{
-            scale: number;
-        }>('window-zoom', viewerId) : undefined;
         const state = found && found.revision >= root ? structuredClone(found.state) : initialNavigation(navigationLeaf(d.view));
-        // Legacy display/content zoom is deliberately not migrated into new windows.
-        state.scale = zoom?.scale ?? 1;
-        // Window-local pane choices survive a newer broadcast position, but not a new view or broadcast reset.
-        if(local && local.revision>=root && local.version>(global?.paneResetVersion??0) && local.state.paneScales)
-            state.paneScales=structuredClone(local.state.paneScales);
-        else delete state.paneScales;
+        delete state.sessionScale; delete state.viewScale; delete state.paneScales;
+        Object.assign(state, await readZoom(this.service.store,d,viewerId));
         state.page = Math.min(state.page, Math.max(0, navigationCapabilities(await this.viewForPosition(sessionId,displayId,d.view), state).pageCount - 1));
         if (found?.revision !== d.revision && state.reading)
             state.reading.playing = false;
@@ -188,7 +178,8 @@ export class Navigation {
             const all = (await s.store.list<Position>('navigation', a.sessionId)).filter(x => x.displayId === d.id);
             const viewerIds = (await s.experience.receiving.viewers(a.sessionId, d.id)).filter(v => v.connected && (!target || v.id === target)).map(v => v.id);
             const result: Position = { requestId:a.requestId, viewerIds, action: a.navigation.action, id: this.key(d.id, target), sessionId: a.sessionId, displayId: d.id, revision: d.revision, version: Math.max(0, ...all.map(x => x.version)) + 1, state, commandId: id(), target, updatedAt: now() };
-            if (!target) result.paneResetVersion = ['fit','reset'].includes(a.navigation.action) ? result.version : before.paneResetVersion;
+            // Fitting/resetting navigation restores pane auto-fit, not a different whole-view density.
+            if (['fit','reset'].includes(a.navigation.action)) Object.assign(state,{scale:before.state.scale,sessionScale:before.state.sessionScale,viewScale:before.state.viewScale});
             (await s.store.transaction(async () => {
                 if (a.navigation.action === 'reading' && a.navigation.saveDefaults) {
                     const current = (await s.experience.preferences(p)), r = state.reading!, patch: Record<string, number> = {};
@@ -202,8 +193,7 @@ export class Navigation {
                         Object.assign(patch, { readingFontSize: r.fontSize, readingWpm: r.wpm, readingZoom: r.zoom });
                     (await s.experience.preferences(p, { expectedRevision: current.revision, config: patch }));
                 }
-                if (target && a.navigation.action === 'zoom')
-                    await s.store.put('window-zoom', { id: target, scale: state.scale ?? 1, updatedAt: now() });
+                await writeZoom(s.store,d,target,a.navigation,state);
                 (await s.store.put('navigation', result));
                 (await s.store.put('navigation-receipt', { id: key, sessionId: a.sessionId, digest, result, createdAt: now() }));
             }));
@@ -249,13 +239,13 @@ export class Navigation {
                     throw new AppError('REQUEST_ID_CONFLICT', 'This pin request was used for a different label or revision.', 409);
                 return prior.result;
             }
-            const revision = a.revision ?? d.revision, view = revision === d.revision ? d.view : (await s.history.target(d, undefined, revision)).entry.view;
+            const revision = a.revision ?? d.revision, source = revision === d.revision ? d : (await s.history.target(d, undefined, revision)).entry, view = source.view, zoomRoot = source.zoomRoot ?? ('navigationRoot' in source ? source.navigationRoot : undefined) ?? revision;
             if (!view)
                 throw new AppError('EMPTY_VIEW', 'Publish content before pinning it.');
             const pins = (await s.store.list<Pin>('view-pin', a.sessionId));
             if (pins.length >= 40 || pins.reduce((n, x) => n + JSON.stringify(x.view).length, 0) + JSON.stringify(view).length > 6 * 1024 * 1024)
                 throw new AppError('LIMIT_REACHED', 'Remove a pin before saving more (40 pins / 6 MB per session).', 429);
-            const pinTitle = view.title ?? derivedViewLabel(view), record: Pin = { id: id(), sessionId: a.sessionId, displayId: d.id, label: a.label, revision, template: view.template, ...(pinTitle ? { title: pinTitle } : {}), view: structuredClone(view), createdAt: now() }, { view: _view, ...result } = record;
+            const pinTitle = view.title ?? derivedViewLabel(view), record: Pin = { id: id(), sessionId: a.sessionId, displayId: d.id, label: a.label, revision, zoomRoot, template: view.template, ...(pinTitle ? { title: pinTitle } : {}), view: structuredClone(view), createdAt: now() }, { view: _view, ...result } = record;
             (await s.store.transaction(async () => { (await s.store.put('view-pin', record)); (await s.store.put('pin-receipt', { id: key, sessionId: a.sessionId, digest, result })); }));
             return result;
         });
@@ -263,7 +253,7 @@ export class Navigation {
     async recallPin(p: AuthPrincipal, raw: unknown) {
         const a = pinRecallSchema.parse(raw), s = this.service;
         return (await s.recallPinnedView(p, a, async () => { const pin = required((await s.store.get<Pin>('view-pin', a.pinId))); if (pin.sessionId !== a.sessionId || pin.displayId !== a.displayId)
-            throw new AppError('NOT_FOUND', 'This pin is unavailable for this display.', 404); return pin.view; }));
+            throw new AppError('NOT_FOUND', 'This pin is unavailable for this display.', 404); return {view:pin.view,zoomRoot:pin.zoomRoot??pin.revision}; }));
     }
     async removePin(p: AuthPrincipal, raw: unknown) {
         return this.service.store.atomic(async () => {

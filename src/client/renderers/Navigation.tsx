@@ -9,7 +9,7 @@ import { ApiError, api, displayPath, errorMessage, requestId } from '../api';
 
 import { viewerTabId } from '../window-identity';
 export { viewerTabId } from '../window-identity';
-interface Browsing {/** Window zoom multiplied by the session text size: what the surface is actually scaled by. */surfaceScale?:number;registerInternal:(handler:(direction:-1|1)=>boolean)=>()=>void;readingDefaults?:NavigationState['reading'];canSaveReadingDefaults?:boolean;hasPosition:boolean;state:NavigationState;canNavigate:boolean;canZoomPane:boolean;send:(action:NavigationAction)=>void;seedPage:(page:number)=>void}
+interface Browsing {/** Window zoom multiplied by the session text size: what the surface is actually scaled by. */surfaceScale?:number;registerInternal:(handler:(direction:-1|1)=>boolean)=>()=>void;readingDefaults?:NavigationState['reading'];canSaveReadingDefaults?:boolean;hasPosition:boolean;state:NavigationState;canNavigate:boolean;send:(action:NavigationAction)=>void;seedPage:(page:number)=>void}
 const NavigationContext=createContext<Browsing|null>(null);
 export const useNavigation=()=>useContext(NavigationContext);
 
@@ -193,5 +193,5 @@ export function BrowsingProvider({view,sessionId,displayId,revision,config,enabl
   // the replacement's initial page into an authoritative position and overwrite
   // a retained table's locally reconciled reading position.
   const hasPosition=local||(snapshot?.revision===revision&&snapshot.version>0)||(busy.current&&pendingRevision.current===revision);
-  return <NavigationContext.Provider value={{surfaceScale:(state.scale??1)*viewportTextScale,registerInternal,readingDefaults:snapshot?.readingDefaults,canSaveReadingDefaults:snapshot?.canSaveReadingDefaults,state,canNavigate,canZoomPane:enabled,send,seedPage:page=>{if(!hasPosition)latest.current.state={...latest.current.state,page};},hasPosition}}><div ref={root} className="browsing-root" data-navigation-viewer={snapshot?.viewerId} data-navigation-mode={mode} data-navigation-version={snapshot?.version??0}>{children}{error&&<button className="navigation-error" onClick={()=>setError('')} aria-label="Dismiss navigation error">{error}</button>}</div></NavigationContext.Provider>;
+  return <NavigationContext.Provider value={{surfaceScale:(state.scale??1)*viewportTextScale,registerInternal,readingDefaults:snapshot?.readingDefaults,canSaveReadingDefaults:snapshot?.canSaveReadingDefaults,state,canNavigate,send,seedPage:page=>{if(!hasPosition)latest.current.state={...latest.current.state,page};},hasPosition}}><div ref={root} className="browsing-root" data-navigation-viewer={snapshot?.viewerId} data-navigation-mode={mode} data-navigation-version={snapshot?.version??0}>{children}{error&&<button className="navigation-error" onClick={()=>setError('')} aria-label="Dismiss navigation error">{error}</button>}</div></NavigationContext.Provider>;
 }

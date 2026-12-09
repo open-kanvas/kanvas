@@ -1,4 +1,3 @@
-import {PaneZoomControls} from './PaneZoomControls';
 import {useNavigation} from './Navigation';
 import {installPaneFit} from './split-pane-fit';
 import {useContext,memo,useCallback,useEffect,useRef,useState} from 'react';
@@ -36,5 +35,5 @@ export function SplitScreen(props:RendererProps){
  const viewport=(p:Pane)=>miniature?<Renderer view={p.view} config={props.config} preview editable={false} actionable={false}/>:<PaneViewport manualScale={nav?.state.paneScales?.find(s=>s.paneId===p.id)?.scale} pane={p} config={props.config} serverNow={props.serverNow} preview={props.preview} sessionId={props.sessionId} displayId={props.displayId} revision={props.revision} onReady={readyPane} onError={failPane}/>;
  const pane=(p:SplitPane)=>isGridPane(p)?<section key={p.id} className="split-nested" data-pane-id={p.id}><div className="split-grid" data-pane-count={p.panes.length} style={gridStyle(p.panes.length,p.rows,p.columns,p.direction)}>{p.panes.map(inner=><section key={inner.id} className="split-leaf" data-pane-id={inner.id}>{viewport(inner)}</section>)}</div></section>:<section key={p.id} className="split-leaf" data-pane-id={p.id}>{viewport(p)}</section>;
  // The authored grid is what every screen shows, phones included: no tab fallback.
- return <div className="split-screen" data-count={splitLeaves(data).length} data-divider={divider.gap===0&&divider.borderWidth===0?'none':'lines'} style={{'--split-gap':`${divider.gap}px`,'--split-border-width':`${divider.borderWidth}px`,...(divider.borderColor?{'--split-border-color':divider.borderColor}:{})} as CSSProperties}><div className="split-grid" style={gridStyle(data.panes.length,data.rows,data.columns,data.direction)}>{data.panes.map(pane)}</div>{!miniature&&!props.preview&&<PaneZoomControls paneIds={splitLeaves(data).map(p=>p.id)}/>}</div>;
+ return <div className="split-screen" data-count={splitLeaves(data).length} data-divider={divider.gap===0&&divider.borderWidth===0?'none':'lines'} style={{'--split-gap':`${divider.gap}px`,'--split-border-width':`${divider.borderWidth}px`,...(divider.borderColor?{'--split-border-color':divider.borderColor}:{})} as CSSProperties}><div className="split-grid" style={gridStyle(data.panes.length,data.rows,data.columns,data.direction)}>{data.panes.map(pane)}</div></div>;
 }

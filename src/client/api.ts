@@ -88,6 +88,7 @@ export async function api<T>(path: string, options: { method?: string; body?: un
   if(started!==generation)throw new ApiError(409,'STALE_AUTH_RESPONSE','Sign-in changed while this request was running. Refresh before continuing.');
   if(!response.ok){
     const code=payload?.error?.code;
+    if(response.status===423&&code==='DEVICE_LOCKED')window.dispatchEvent(new Event('kanvas:device-locked'));
     if(code==='REAUTH_REQUIRED')window.dispatchEvent(new Event('kanvas:reauth-required'));
     if(!recovered&&((response.status===401&&!path.startsWith('/api/auth/'))||code==='CSRF_REQUIRED')){
       let checked:Confirmation|undefined;

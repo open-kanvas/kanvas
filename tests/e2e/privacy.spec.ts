@@ -40,12 +40,13 @@ test('privacy recovery on another signed-in browser restores the locked installa
 });
 
 
-test('status-channel failure hides cached content until an unlocked response is received',async({page,diagnostics})=>{
+test('an unknown privacy check retains only an already-open viewer, not a fresh entry',async({page,diagnostics})=>{
  await register(page);const s=await createSession(page,'Offline privacy'),d=await createDisplay(page,s,'Offline screen'),viewer=await openViewer(page,s,d.id);
- await publishPrepared(page,s,[d.id],validateView({template:'fact',data:{text:'No offline private content'}}));await expect(viewer.locator('.viewer-candidate')).toContainText('No offline private content');
- diagnostics.allowOffline(viewer);await viewer.route('**/api/device-privacy/status',route=>route.abort('internetdisconnected'));
- await expect(viewer.locator('[data-privacy-state=offline]')).toBeVisible();await expect(viewer.locator('.viewer-shell')).toHaveCount(0);await expect(viewer.getByText('No offline private content',{exact:true})).toHaveCount(0);
- await viewer.unroute('**/api/device-privacy/status');await expect(viewer.locator('.viewer-candidate')).toContainText('No offline private content');
+ const text='Authorized view';await publishPrepared(page,s,[d.id],validateView({template:'fact',data:{text}}));await expect(viewer.locator('.viewer-candidate')).toContainText(text);
+ diagnostics.allowOffline(viewer);let attempts=0;await viewer.route('**/api/device-privacy/status',route=>{attempts++;return route.abort('internetdisconnected');});
+ await expect.poll(()=>attempts).toBeGreaterThan(1);await expect(viewer.locator('.viewer-candidate')).toContainText(text);await expect(viewer.locator('.display-connection-notice')).toHaveCount(0);
+ await viewer.reload();await expect(viewer.locator('.device-privacy-screen')).toBeVisible();await expect(viewer.locator('.viewer-shell')).toHaveCount(0);
+ await viewer.unroute('**/api/device-privacy/status');await expect(viewer.locator('.viewer-candidate')).toContainText(text);
 });
 });
 

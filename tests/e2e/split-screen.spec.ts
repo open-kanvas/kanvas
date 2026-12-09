@@ -62,7 +62,12 @@ test.describe("split screen coverage 1", () => {
             const controls=outer.locator('.split-zoom-controls');
             const projectSize=a.v.viewportSize()!;
             for(const size of info.project.name.startsWith('desktop')?[projectSize,{width:960,height:540}]:[projectSize]){
-                await a.v.setViewportSize(size);await expect(frame('notes')).toHaveAttribute('data-fit-measured','true');
+                await a.v.setViewportSize(size);
+                // Navigation resizes the render surface after paint. Do not compare a previous viewport's pane box.
+                await expect.poll(()=>frame('notes').evaluate(el=>{
+                    const f=el as HTMLIFrameElement,surface=f.closest('.template-split-screen')!,host=surface.closest('.browsing-root')!;
+                    return surface.clientHeight===host.clientHeight && f.dataset.fitMeasured==='true' && Number(f.dataset.fitHeight)===f.clientHeight;
+                })).toBe(true);
                 const notes=await scale('notes'),box=await frame('notes').boundingBox();
                 await apply({action:'paneZoom',paneId:'policy',scale:.25});
                 expect(await scale('policy')).toBe(.25);expect(await scale('notes')).toBe(notes);expect(await frame('notes').boundingBox()).toEqual(box);

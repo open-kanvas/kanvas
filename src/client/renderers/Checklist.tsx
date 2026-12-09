@@ -7,7 +7,7 @@ import type {TaskItem} from '../../shared/checklist';
 export function Checklist({data,sessionId,displayId}:{data:ChecklistData;sessionId?:string;displayId?:string}){
  const initialExpanded=()=>Object.fromEntries((data.expanded??(data.highlight?[data.highlight]:[])).map(key=>[key,true]));
  const [expanded,setExpanded]=useState<Record<string,boolean>>(initialExpanded),[details,setDetails]=useState<Record<string,TaskItem>>({}),[error,setError]=useState('');
- useEffect(()=>{setDetails({});setExpanded(initialExpanded());},[data.checklistId]);
+
  // Keep locally expanded detail live across agent deltas without losing its open state.
  useEffect(()=>{let cancelled=false;setDetails({});
   if(sessionId&&displayId)for(const item of data.items){
@@ -18,7 +18,7 @@ export function Checklist({data,sessionId,displayId}:{data:ChecklistData;session
   return()=>{cancelled=true;};
  },[data.items,data.checklistRevision,expanded,sessionId,displayId]);
  // Agent commands replace local disclosure overrides; unrelated row updates preserve them.
- useEffect(()=>{setExpanded(initialExpanded());},[data.highlight,data.highlightSubtask,data.expansionRevision??0]);
+ useLayoutEffect(()=>{setExpanded(initialExpanded());},[data.checklistId,data.highlight,data.highlightSubtask,data.expansionRevision??0]);
  const toggle=(item:TaskItem)=>{const key=String(item.id??item.number),open=expanded[key]??false;setExpanded(old=>({...old,[key]:!open}));setError('');};
  const projected=useMemo(()=>projectTasks(data.items,{sort:data.sort,filter:data.filter,doneLast:data.doneLast}),[data.items,data.sort,data.filter,data.doneLast]);
  // Items ticked since the previous render get a short in-place check-off; the first render animates nothing.
@@ -58,8 +58,15 @@ export function Checklist({data,sessionId,displayId}:{data:ChecklistData;session
    const delta=rect.height>available?rect.top-top:rect.top-top+(rect.height-available)/2;
    if(Math.abs(delta)>1)scroll.scrollTo({top:scroll.scrollTop+delta/scale,behavior:typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   });};
-  reveal();
-  return()=>{cancelAnimationFrame(frame);for(const event of ['wheel','touchstart','pointerdown','keydown','kanvas-explicit-scroll'])scroll.removeEventListener(event,interrupt);};
+  // A sorting animation can still be translating this row after disclosure commits.
+  // Measure once, after it settles; a newer command or reader input cancels the reveal.
+  let active=true;
+  frame=requestAnimationFrame(()=>{
+   const moving=row.getAnimations?.()??[];
+   if(moving.length)void Promise.allSettled(moving.map(animation=>animation.finished)).then(()=>{if(active&&!scrollInterrupted.current)reveal();});
+   else reveal();
+  });
+  return()=>{active=false;cancelAnimationFrame(frame);for(const event of ['wheel','touchstart','pointerdown','keydown','kanvas-explicit-scroll'])scroll.removeEventListener(event,interrupt);};
  },[data.checklistId,data.highlight,data.highlightSubtask]);
  const open=data.items.filter(item=>!item.checked).length,done=data.items.length-open,columns=taskCustomColumns(data.columns,data.items);
  const anyStatus=data.showStatus!==false&&data.items.some(item=>item.status),anyTags=data.showTags!==false&&data.items.some(item=>item.tags?.length);

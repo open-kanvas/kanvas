@@ -195,3 +195,5 @@
 
 /* Shared consent styling retained after removing the console. */
 .consent-card{border-radius:24px;border:1px solid var(--line);box-shadow:0 24px 80px #0002}.consent-scopes>div{padding:16px;border-radius:12px;background:color-mix(in srgb,var(--accent),transparent 94%)}@media(max-width:740px){.consent-card{border-radius:18px;padding:24px}}
+
+.display-connection-notice{position:fixed;bottom:1rem;right:1rem;z-index:100;max-width:calc(100vw - 2rem);padding:.45rem .8rem;border-radius:.5rem;background:#292929;color:#fff;font-size:.8rem;pointer-events:none}

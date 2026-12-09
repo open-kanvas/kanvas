@@ -6,20 +6,19 @@
  * eight seconds. A cycle therefore hedges: a quick failure is retried almost
  * immediately and a silent request gets a parallel sibling, all inside the same
  * four-second bound the privacy contract already documents. The first definite
- * answer wins. No answer inside the bound is reported as unknown, and unknown
- * always hides content. */
+ * answer wins. No answer inside the bound is reported as unknown, so the boundary can apply its presentation policy. */
 export type PrivacyAnswer='open'|'locked';
 export interface PrivacyCycleResult {answer:PrivacyAnswer|'unknown';attempts:number;elapsedMs:number}
 export interface PrivacyCycleOptions {
  probe:(signal:AbortSignal)=>Promise<PrivacyAnswer>;
- /** Hard bound for the whole cycle. Content is hidden once it passes. */
+ /** Hard bound for the whole cycle. */
  deadlineMs?:number;
  /** A request silent for this long gets a parallel sibling. */
  hedgeAfterMs?:number;
  /** Pause after a request that failed outright; doubles per failure in a cycle. */
  retryAfterMs?:number;
  /** Content is currently visible: the first outright failure ends the cycle as
-  * unknown at once (hide now, verify again hidden) instead of retrying in view. */
+  * unknown at once instead of waiting for the rest of the cycle. */
  failFast?:boolean;
  maxAttempts?:number;
  signal?:AbortSignal;
@@ -62,6 +61,7 @@ export function runPrivacyCycle(options:PrivacyCycleOptions):Promise<PrivacyCycl
 export const privacyBackoffMs=(failedCycles:number)=>Math.min(1000,150*2**Math.max(0,failedCycles-1));
 export async function probePrivacyStatus(signal:AbortSignal):Promise<PrivacyAnswer>{
  const response=await fetch('/api/device-privacy/status',{credentials:'same-origin',cache:'no-store',signal});
+ if([401,403,423].includes(response.status))return 'locked';
  if(!response.ok)throw Error('Status unavailable');
  const result=await response.json();
  if(typeof result.data?.locked!=='boolean')throw Error('Invalid status');

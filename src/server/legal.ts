@@ -23,9 +23,26 @@ export const legalDocuments={
  ]}
 };
 export const LEGAL_DOCUMENT_HASH=createHash('sha256').update(JSON.stringify(legalDocuments)).digest('hex');
-export function mountLegal(app:Express){
- for(const [key,document] of Object.entries(legalDocuments))app.get([`/legal/${key}`,`/legal/${LEGAL_VERSION}/${key}`],(_req,res)=>{
-  const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-  res.set('Cache-Control','no-cache').type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${document.title} · Kanvas</title><style>body{font:18px/1.65 system-ui;max-width:800px;margin:40px auto;padding:0 24px}h1,h2{line-height:1.25}a{color:#176445}</style></head><body><a href="/">Kanvas</a><main><h1>${document.title}</h1><p>Version ${LEGAL_VERSION}</p>${document.sections.map(([title,text])=>`<h2>${escape(title)}</h2><p>${escape(text)}</p>`).join('')}</main><nav><a href="/legal/privacy">Privacy Policy</a> · <a href="/legal/terms">Terms of Use</a></nav></body></html>`);
+// This proposed revision is never accepted during OAuth or screen sign-in.
+const REVIEW_VERSION = '2026-12-09-draft';
+const reviewPrivacy = {
+ ...legalDocuments.privacy,
+ sections: legalDocuments.privacy.sections.map(([title, text]) => {
+  if (title === 'How information is used and shared') return [title, text.replace('Email is delivered through the configured email provider.', 'Kanvas hosts its application and database on servers supplied by Hetzner Online GmbH (hetzner.com) in the EU/EEA. Resend (resend.com) delivers sign-in and invitation emails.')];
+  if (title === 'Retention and your choices') return [title, 'Proposed retention: keep account and session content while the account is active, then delete it after 24 months of inactivity. Complete deletion requests within 90 days. Backup copies may take longer; the maximum retention period has not yet been decided. Keep logs and diagnostics for 24 months. Archiving or ending a session is not deletion. You can manage access, revoke browser sessions or agent grants, and contact us to request account/data access, correction or deletion. Legal or security obligations and backup restoration may affect removal.'];
+  return [title, text];
+ })
+};
+const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+function page(document: typeof legalDocuments.privacy, version: string, review = false) {
+ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${document.title} · Kanvas</title><style>body{font:18px/1.65 system-ui;max-width:800px;margin:40px auto;padding:0 24px}h1,h2{line-height:1.25}a{color:#176445}</style></head><body><a href="/">Kanvas</a><main><h1>${document.title}</h1>${review ? '<p><strong>REVIEW DRAFT — not in effect.</strong> Proposed changes for owner review; the <a href="/legal/privacy">current Privacy Policy</a> still applies.</p>' : ''}<p>Version ${version}</p>${document.sections.map(([title,text])=>`<h2>${escape(title)}</h2><p>${escape(text)}</p>`).join('')}</main><nav><a href="/legal/privacy">Privacy Policy</a> · <a href="/legal/terms">Terms of Use</a></nav></body></html>`;
+}
+export function mountLegal(app:Express, publicUrl:string){
+ for(const [key,document] of Object.entries(legalDocuments))app.get(['/legal/'+key, '/legal/'+LEGAL_VERSION+'/'+key],(_req,res)=>{
+  res.set('Cache-Control','no-cache').type('html').send(page(document, LEGAL_VERSION));
+ });
+ // The configured deployment origin, not the request's Host header, enables preview.
+ if (new URL(publicUrl).origin === 'https://dev.kanvas.host') app.get('/legal/'+REVIEW_VERSION+'/privacy', (_req,res)=>{
+  res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex'}).type('html').send(page(reviewPrivacy, REVIEW_VERSION, true));
  });
 }

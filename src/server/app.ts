@@ -300,7 +300,7 @@ export async function createApp(options: AppOptions = {}) {
     mountPublicImages(app, new PublicImages(service, options.publicImageOptions), browser);
     mountWebsitePreview(app, new WebsitePreview(service, options.websitePreviewOptions), browser);
     mountPublicDocs(app, service.publicUrl, profile, options.docsUrl);
-    mountLegal(app);
+    mountLegal(app, publicUrl);
     mountEmailSignin(app, auth, publicUrl, options.signinMailer, async (userId) => { (await service.accounts.audit('account.registered', { actorId: userId, subjectId: userId })); }, async (userId) => (await service.accounts.audit('account.signed-in', { actorId: userId, subjectId: userId })));
     app.get('/api/start', async (req, res) => send(res, (await service.startPage((await account(req)), z.coerce.number().int().min(0).max(10000).parse(req.query.offset ?? 0)))));
     app.post('/api/sessions/:id/rename', operation("kanvas.session.rename", sessionArgs));

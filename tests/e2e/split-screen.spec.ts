@@ -47,6 +47,58 @@ test.describe("split screen coverage 1", () => {
         return { account, s, d, v, call, client, current, show, nav };
     }
     async function photo(page: Page, info: TestInfo, name: string) { await expect(page.locator('.viewer-toast')).toHaveCount(0, { timeout: 15000 }); await page.evaluate(() => document.fonts.ready); await mkdir(info.outputPath('visuals'), { recursive: true }); await page.screenshot({ path: `${info.outputPath('visuals')}/${info.project.name}-${name}.png`, animations: 'disabled' }); }
+    test('pane zoom routes MCP and screen controls to independent rendered leaves',async({page,baseURL},info)=>{
+        const a=await setup(page,info,baseURL!);
+        try {
+            const split=validateView({version:1,template:'split-screen',data:{columns:2,panes:[
+                {id:'policy',view:{version:1,template:'document',data:{text:'Privacy policy\n\n'+'A long paragraph on usage and retention.\n\n'.repeat(45)}}},
+                {id:'side',rows:2,panes:['notes','more'].map(id=>({id,view:{version:1,template:'fact',data:{text:id}}}))}
+            ]}});
+            const outer=a.v.locator('.viewer-candidate .template-split-screen');
+            const frame=(id:string)=>outer.locator('iframe[title="Pane '+id+'"]');
+            const scale=(id:string)=>frame(id).evaluate(el=>Number(getComputedStyle((el as HTMLIFrameElement).contentDocument!.querySelector('.render-surface')!).zoom));
+            const apply=async(action:Record<string,unknown>)=>{const receipt=await a.nav(action);expect(receipt.deliveryStatus).toBe('applied');};
+            const controls=outer.locator('.split-zoom-controls');
+            const projectSize=a.v.viewportSize()!;
+            for(const size of info.project.name.startsWith('desktop')?[projectSize,{width:960,height:540}]:[projectSize]){
+                await a.v.setViewportSize(size);
+                await a.show(split);
+                // Navigation resizes the render surface after paint. Do not compare a previous viewport's pane box.
+                await expect.poll(()=>frame('notes').evaluate(el=>{
+                    const f=el as HTMLIFrameElement,surface=f.closest('.template-split-screen')!,host=surface.closest('.browsing-root')!;
+                    return (window.innerWidth!==960 || Math.abs(f.getBoundingClientRect().height-265)<=1) && surface.clientHeight===host.clientHeight && f.dataset.fitMeasured==='true' && Number(f.dataset.fitHeight)===f.clientHeight;
+                })).toBe(true);
+                const notes=await scale('notes'),box=await frame('notes').boundingBox();
+                await apply({action:'paneZoom',paneId:'policy',scale:.25});
+                expect(await scale('policy')).toBe(.25);expect(await scale('notes')).toBe(notes);expect(await frame('notes').boundingBox()).toEqual(box);
+                await apply({action:'paneZoom',paneId:'policy',direction:'in'});expect(await scale('policy')).toBe(.5);
+                await apply({action:'paneZoom',paneId:'policy',direction:'out'});expect(await scale('policy')).toBe(.25);
+                await controls.getByRole('button',{name:'Pane zoom',exact:true}).click();await controls.getByLabel('Pane',{exact:true}).selectOption('notes');
+                await controls.getByLabel('Scale',{exact:true}).selectOption('1.5');await expect.poll(()=>scale('notes')).toBe(1.5);
+                await controls.getByRole('button',{name:'Zoom pane out'}).click();await expect.poll(()=>scale('notes')).toBe(1.25);
+                await controls.getByRole('button',{name:'Zoom pane in'}).click();await expect.poll(()=>scale('notes')).toBe(1.5);
+                expect(await scale('policy')).toBe(.25);await controls.getByLabel('Scale',{exact:true}).selectOption('auto');await expect(frame('notes')).toHaveAttribute('data-fit-mode','auto');
+                await controls.getByRole('button',{name:'Pane zoom',exact:true}).click();await apply({action:'paneZoom',paneId:'policy',direction:'reset'});await expect(frame('policy')).toHaveAttribute('data-fit-mode','auto');
+            }
+            await apply({action:'paneZoom',paneId:'policy',scale:.75});await apply({action:'zoom',scale:1.25});expect(await scale('policy')).toBe(.75);
+            await expect.poll(()=>outer.evaluate(el=>Number(getComputedStyle(el).zoom))).toBe(1.25);
+            const presenter=await a.v.locator('.browsing-root').getAttribute('data-navigation-viewer');expect(presenter).toBeTruthy();
+            const follower=await openViewer(page,a.s,a.d.id);
+            try{
+                const configRevision=(await sessionDetail(page,a.s)).session.configRevision;
+                expect((await sessionApi(page,'/api/sessions/'+a.s+'/config','PATCH',{expectedRevision:configRevision,config:{syncMode:'presenter',presenterViewerId:presenter}})).status).toBe(200);
+                await expect(follower.locator('.browsing-root')).toHaveAttribute('data-navigation-mode','presenter');
+                const panel=follower.locator('.viewer-candidate .split-zoom-controls');await panel.getByRole('button',{name:'Pane zoom'}).click();
+                await panel.getByLabel('Pane',{exact:true}).selectOption('notes');
+                const ack=follower.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/navigation')&&r.request().postDataJSON()?.navigation?.action==='paneZoom');
+                await panel.getByLabel('Scale',{exact:true}).selectOption('1.5');const reply=await ack;expect(reply.status()).toBe(200);expect((await reply.json()).data).toMatchObject({canNavigate:false,state:{paneScales:[{paneId:'notes',scale:1.5}]}});
+                await expect.poll(()=>follower.locator('.viewer-candidate iframe[title="Pane notes"]').evaluate(el=>Number(getComputedStyle((el as HTMLIFrameElement).contentDocument!.querySelector('.render-surface')!).zoom))).toBe(1.5);
+                await expect(frame('notes')).toHaveAttribute('data-fit-mode','auto');expect(await scale('policy')).toBe(.75);
+            }finally{await follower.close();}
+            await a.show({...split,title:'Replacement'});await expect(frame('policy')).toHaveAttribute('data-fit-mode','auto');
+            await expect.poll(()=>outer.evaluate(el=>Number(getComputedStyle(el).zoom))).toBe(1.25);
+        }finally{await a.client.close();}
+    });
     test('actual inbox, cards and integration-pane scrolling is acknowledged from the moving browser', async ({ page, baseURL }, info) => {
         const a = await setup(page, info, baseURL!);
         try {

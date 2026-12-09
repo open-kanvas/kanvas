@@ -10,7 +10,8 @@ import {initialNavigation,navigate,navigationCapabilities,navigationLeaf,navigat
 import type {ViewSpec} from '../shared/types.js';
 
 const publicPage=<T extends {state:NavigationState;viewerIds?:string[]}>(p:T)=>{const {viewerIds:_targets,...position}=p;return {...position,state:{...p.state,pageIndex:p.state.page,page:p.state.page+1}};};
-interface Position {action?:NavigationAction['action'];id:string;sessionId:string;displayId:string;revision:number;version:number;state:NavigationState;commandId:string;target?:string;viewerIds?:string[];requestId?:string;updatedAt:string}
+const windowZoom = (action:NavigationAction['action']|undefined) => action==='zoom'||action==='paneZoom';
+interface Position {paneResetVersion?:number;action?:NavigationAction['action'];id:string;sessionId:string;displayId:string;revision:number;version:number;state:NavigationState;commandId:string;target?:string;viewerIds?:string[];requestId?:string;updatedAt:string}
 interface Receipt {id:string;sessionId:string;digest:string;result:Position;createdAt:string}
 interface Ack {id:string;sessionId:string;displayId:string;revision:number;commandId:string;viewerId:string;status:'applied'|'failed';code?:'NAVIGATION_UNSUPPORTED'|'NAVIGATION_NOT_APPLIED'|'NAVIGATION_FAILED';matches?:number;scroll?:{x:number;y:number;maxX:number;maxY:number};at:string}
 interface Viewport {id:string;sessionId:string;displayId:string;viewerId:string;revision:number;version:number;width:number;height:number;maxX:number;maxY:number;at:string}
@@ -41,13 +42,17 @@ export class Navigation {
         const global = await this.service.store.get<Position>('navigation', this.key(displayId));
         const local = viewerId ? await this.service.store.get<Position>('navigation', this.key(displayId, viewerId)) : undefined;
         const root = d.navigationRoot ?? d.revision;
-        const found = local && (!shared || local.action === 'zoom') && local.revision >= root && (!global || global.revision < root || local.version > global.version) ? local : global;
+        const found = local && (!shared || windowZoom(local.action)) && local.revision >= root && (!global || global.revision < root || local.version > global.version) ? local : global;
         const zoom = viewerId ? await this.service.store.get<{
             scale: number;
         }>('window-zoom', viewerId) : undefined;
         const state = found && found.revision >= root ? structuredClone(found.state) : initialNavigation(navigationLeaf(d.view));
         // Legacy display/content zoom is deliberately not migrated into new windows.
         state.scale = zoom?.scale ?? 1;
+        // Window-local pane choices survive a newer broadcast position, but not a new view or broadcast reset.
+        if(local && local.revision>=root && local.version>(global?.paneResetVersion??0) && local.state.paneScales)
+            state.paneScales=structuredClone(local.state.paneScales);
+        else delete state.paneScales;
         state.page = Math.min(state.page, Math.max(0, navigationCapabilities(await this.viewForPosition(sessionId,displayId,d.view), state).pageCount - 1));
         if (found?.revision !== d.revision && state.reading)
             state.reading.playing = false;
@@ -81,7 +86,7 @@ export class Navigation {
         (await this.service.fullAccount(p));
         const acks = (await this.service.store.list<Ack>('navigation-ack', a.sessionId)).filter(x => x.displayId === d.id && x.revision === d.revision);
         const measured = (await this.service.store.list<Viewport>('navigation-viewport', a.sessionId)).filter(x => x.displayId === d.id && x.revision === d.revision && Date.now() - Date.parse(x.at) < 15000);
-        const viewers = await Promise.all((await this.service.experience.viewers(p, a.sessionId, d.id)).filter(v => !a.viewerId || v.id === a.viewerId).map(async (v) => { const current = await this.position(a.sessionId, d.id, v.id, (s.config.syncMode ?? 'independent') !== 'independent'); const viewport = measured.find(x => x.viewerId === v.id && x.version === current.version); return { viewerId: v.id, scale: current.state.scale ?? 1, commandId: current.commandId || undefined, viewport: viewport ? { width: viewport.width, height: viewport.height, maxX: viewport.maxX, maxY: viewport.maxY, contentOverflowsViewport: viewport.maxX > 1 || viewport.maxY > 1, measuredAt: viewport.at } : null, code: acks.find(x => x.viewerId === v.id && x.commandId === current.commandId)?.code, status: acks.find(x => x.viewerId === v.id && x.commandId === current.commandId)?.status ?? (v.connected ? 'unconfirmed' : 'offline'), matches: acks.find(x => x.viewerId === v.id && x.commandId === current.commandId)?.matches, scroll: acks.find(x => x.viewerId === v.id && x.commandId === current.commandId)?.scroll }; }));
+        const viewers = await Promise.all((await this.service.experience.viewers(p, a.sessionId, d.id)).filter(v => !a.viewerId || v.id === a.viewerId).map(async (v) => { const current = await this.position(a.sessionId, d.id, v.id, (s.config.syncMode ?? 'independent') !== 'independent'); const viewport = measured.find(x => x.viewerId === v.id && x.version === current.version); return { viewerId: v.id, scale: current.state.scale ?? 1, ...(current.state.paneScales?{paneScales:current.state.paneScales}:{}), commandId: current.commandId || undefined, viewport: viewport ? { width: viewport.width, height: viewport.height, maxX: viewport.maxX, maxY: viewport.maxY, contentOverflowsViewport: viewport.maxX > 1 || viewport.maxY > 1, measuredAt: viewport.at } : null, code: acks.find(x => x.viewerId === v.id && x.commandId === current.commandId)?.code, status: acks.find(x => x.viewerId === v.id && x.commandId === current.commandId)?.status ?? (v.connected ? 'unconfirmed' : 'offline'), matches: acks.find(x => x.viewerId === v.id && x.commandId === current.commandId)?.matches, scroll: acks.find(x => x.viewerId === v.id && x.commandId === current.commandId)?.scroll }; }));
         return { ...publicPage(await this.withReading(p, a.sessionId, position)), capabilities: navigationCapabilities(await this.service.experience.navigationView(p,a.sessionId, a.displayId, d.view), position.state), mode: s.config.syncMode ?? 'independent', presenterViewerId: s.config.presenterViewerId || undefined, viewers, note: 'pageCount/matchingItems are logical pagination, NOT visible rows. viewport is measured per receiving browser; null means unknown or stale. Execute explicit scroll/navigation requests even on one logical page. Per-viewer receipts only. Offline or unconfirmed viewers are not assumed to have applied this position. Source revision/history are unchanged.' };
     }
     async browserRead(p: AuthPrincipal, sessionId: string, displayId: string, tabId: string): Promise<Awaited<NavigationSnapshot>> {
@@ -95,17 +100,17 @@ export class Navigation {
         await this.service.display(p, a.sessionId, a.displayId, 'editor');
         const replay = await this.service.store.get<Receipt>('navigation-receipt', hash(`${p.tokenId ?? p.browserId ?? p.userId}:${a.sessionId}:${a.requestId}`));
         if (replay) {
-            const target = a.viewerId ?? (a.navigation.action === 'zoom' ? replay.result.target : undefined);
+            const target = a.viewerId ?? (windowZoom(a.navigation.action) ? replay.result.target : undefined);
             return this.confirm(p, await this.write(p, { ...a, ...(target ? { viewerId: target } : {}) }, target));
         }
-        if (a.navigation.action === 'zoom' && !a.viewerId) {
+        if (windowZoom(a.navigation.action) && !a.viewerId) {
             const viewers = await this.service.experience.viewers(p, a.sessionId, a.displayId);
             if (viewers.length !== 1)
                 throw new AppError('VIEWER_REQUIRED', "Zoom belongs to one device window. Select viewerId from kanvas_operate with operationId:\"kanvas.viewers.read\" and arguments:{\u2026} (exactly one connected viewer may be inferred).", 409);
             a.viewerId = viewers[0].id;
         }
         if (a.viewerId) {
-            if (a.navigation.action !== 'zoom' && ((await this.service.access(p, a.sessionId)).config.syncMode ?? 'independent') !== 'independent')
+            if (!windowZoom(a.navigation.action) && ((await this.service.access(p, a.sessionId)).config.syncMode ?? 'independent') !== 'independent')
                 throw new AppError('NAVIGATION_UNAVAILABLE', 'A single viewer navigation target requires independent mode.', 409);
             await this.liveViewer(p, a.sessionId, a.displayId, a.viewerId);
         }
@@ -156,9 +161,9 @@ export class Navigation {
     }
     async browserControl(p: AuthPrincipal, sessionId: string, displayId: string, raw: unknown) {
         const a = browserInput.parse(raw), snapshot = (await this.browserRead(p, sessionId, displayId, a.tabId));
-        if (!snapshot.canNavigate && a.navigation.action !== 'zoom')
+        if (!snapshot.canNavigate && !windowZoom(a.navigation.action))
             throw new AppError('PRESENTER_ONLY', 'This session follows its selected presenter. Ask the owner to change navigation mode.', 403);
-        (await this.write(p, { ...a, sessionId, displayId }, snapshot.mode === 'independent' || a.navigation.action === 'zoom' ? snapshot.viewerId : undefined));
+        (await this.write(p, { ...a, sessionId, displayId }, snapshot.mode === 'independent' || windowZoom(a.navigation.action) ? snapshot.viewerId : undefined));
         return (await this.browserRead(p, sessionId, displayId, a.tabId));
     }
     private async write(p: AuthPrincipal, a: z.infer<typeof navigationInputSchema>, target?: string) {
@@ -183,6 +188,7 @@ export class Navigation {
             const all = (await s.store.list<Position>('navigation', a.sessionId)).filter(x => x.displayId === d.id);
             const viewerIds = (await s.experience.receiving.viewers(a.sessionId, d.id)).filter(v => v.connected && (!target || v.id === target)).map(v => v.id);
             const result: Position = { requestId:a.requestId, viewerIds, action: a.navigation.action, id: this.key(d.id, target), sessionId: a.sessionId, displayId: d.id, revision: d.revision, version: Math.max(0, ...all.map(x => x.version)) + 1, state, commandId: id(), target, updatedAt: now() };
+            if (!target) result.paneResetVersion = ['fit','reset'].includes(a.navigation.action) ? result.version : before.paneResetVersion;
             (await s.store.transaction(async () => {
                 if (a.navigation.action === 'reading' && a.navigation.saveDefaults) {
                     const current = (await s.experience.preferences(p)), r = state.reading!, patch: Record<string, number> = {};

@@ -1,4 +1,4 @@
-import {paneOverflow} from './split-pane-fit';
+import {paneOverflow,paneZoomPainted} from './split-pane-fit';
 import {afterPaint} from '../after-paint.js';
 import { readingDefaults, textScale } from '../../shared/reading';
 import { textSizeMode } from '../../shared/live-surface';
@@ -9,7 +9,7 @@ import { ApiError, api, displayPath, errorMessage, requestId } from '../api';
 
 import { viewerTabId } from '../window-identity';
 export { viewerTabId } from '../window-identity';
-interface Browsing {/** Window zoom multiplied by the session text size: what the surface is actually scaled by. */surfaceScale?:number;registerInternal:(handler:(direction:-1|1)=>boolean)=>()=>void;readingDefaults?:NavigationState['reading'];canSaveReadingDefaults?:boolean;hasPosition:boolean;state:NavigationState;canNavigate:boolean;send:(action:NavigationAction)=>void;seedPage:(page:number)=>void}
+interface Browsing {/** Window zoom multiplied by the session text size: what the surface is actually scaled by. */surfaceScale?:number;registerInternal:(handler:(direction:-1|1)=>boolean)=>()=>void;readingDefaults?:NavigationState['reading'];canSaveReadingDefaults?:boolean;hasPosition:boolean;state:NavigationState;canNavigate:boolean;canZoomPane:boolean;send:(action:NavigationAction)=>void;seedPage:(page:number)=>void}
 const NavigationContext=createContext<Browsing|null>(null);
 export const useNavigation=()=>useContext(NavigationContext);
 
@@ -90,12 +90,12 @@ export function BrowsingProvider({view,sessionId,displayId,revision,config,enabl
     void poll();const timer=setInterval(()=>void poll(),900);return()=>{live=false;clearInterval(timer);window.removeEventListener('kanvas:session-change',changed);};
   },[enabled,revision,sessionId,displayId,tabId,mode,config?.presenterViewerId]);
   const send=(action:NavigationAction)=>{
-    if(!canNavigate)return;
+    if(!enabled||(!canNavigate&&action.action!=='paneZoom'))return;
     inputEpoch.current++;
     let next:NavigationState;try{const current=latest.current.view;let projected=current;if(navigationLeaf(current)?.template==='overview'){const retainedCount=(snapshot?.capabilities.pageCount??1)*48;if(current.template==='presentation'){const slides=[...(current.data.slides as ViewSpec[])],index=Number(current.data.index??0);slides[index]={...slides[index],data:{...slides[index].data,retainedCount}};projected={...current,data:{...current.data,slides}};}else projected={...current,data:{...current.data,retainedCount}};}next=navigate(projected,latest.current.state,action);}catch(e){setError(errorMessage(e));return;}
     if(local){latest.current.state=next;setState(next);setError('');return;}
     if(queue.current.length>=40){setError('Wait for the queued navigation to finish.');return;}
-    if((snapshot?.version??0)===0&&!busy.current&&latest.current.state.page!==initialNavigation(navigationLeaf(view)).page&&!['page','search','reset'].includes(action.action))queue.current.push({action:{action:'page',page:latest.current.state.page+1},id:requestId(),revision});
+    if(canNavigate&&action.action!=='paneZoom'&&(snapshot?.version??0)===0&&!busy.current&&latest.current.state.page!==initialNavigation(navigationLeaf(view)).page&&!['page','search','reset'].includes(action.action))queue.current.push({action:{action:'page',page:latest.current.state.page+1},id:requestId(),revision});
     latest.current.state=next;pendingRevision.current=revision;setState(next);setError('');queue.current.push({action,id:requestId(),revision});
     if(busy.current)return;busy.current=true;
     void (async()=>{try{while(queue.current.length){const item=queue.current.shift()!;if(item.revision!==latest.current.revision||!latest.current.enabled)continue;
@@ -149,7 +149,7 @@ export function BrowsingProvider({view,sessionId,displayId,revision,config,enabl
     el.addEventListener('keydown',key);el.addEventListener('scroll',scroll,true);el.addEventListener('wheel',prevent,{passive:false});el.addEventListener('touchmove',prevent,{passive:false});return()=>{el.removeEventListener('keydown',key);el.removeEventListener('scroll',scroll,true);el.removeEventListener('wheel',prevent);el.removeEventListener('touchmove',prevent);clearTimeout(timer);nativeScrollPending.current=false;};
   },[enabled,canNavigate,revision]);
   useEffect(()=>{
-    const el=root.current;if(!el)return;let cancelled=false;let cancelAck: (()=>void)|undefined;
+    const el=root.current;if(!el)return;let cancelled=false;let cancelAck: (()=>void)|undefined,cleanupAck:(()=>void)|undefined;
     const cancelPaint=afterPaint(()=>{
       if(cancelled||!el.isConnected)return;
       const caps=navigationCapabilities(view,state),panel=state.panelId?[...el.querySelectorAll<HTMLElement>('[data-code-panel]')].find(p=>p.getAttribute('data-code-panel')===state.panelId):el;let scroll=scrollElement(panel??el);
@@ -170,8 +170,14 @@ export function BrowsingProvider({view,sessionId,displayId,revision,config,enabl
         if(region){scroll.scrollLeft=Math.max(0,(region.x+region.width/2)*scroll.scrollWidth-scroll.clientWidth/2);scroll.scrollTop=Math.max(0,(region.y+region.height/2)*scroll.scrollHeight-scroll.clientHeight/2);surface.style.transformOrigin=`${(region.x+region.width/2)*100}% ${(region.y+region.height/2)*100}%`;}
         else if(focus){const target=focus.getBoundingClientRect(),box=surface.getBoundingClientRect();surface.style.transformOrigin=`${target.left-box.left+target.width/2}px ${target.top-box.top+target.height/2}px`;}else surface.style.transformOrigin='center';
         surface.style.transform=zoom===1?'':`scale(${zoom})`;}
-      cancelAck=afterPaint(()=>{if(cancelled||!el.isConnected)return;const command=snapshot?.commandId;if(enabled&&!local&&!busy.current&&!queue.current.length&&command&&lastCommand.current!==command&&snapshot?.revision===revision&&JSON.stringify(state)===JSON.stringify(snapshot.state)){lastCommand.current=command;void api(`${displayPath(sessionId,displayId)}/navigation/ack`,{method:'POST',body:{tabId,revision,commandId:command,...(((state.focus?.text||state.line)&&!focus||snapshot.action==='scroll'&&((state.scroll.y>0&&scroll.scrollHeight<=scroll.clientHeight+1)||(state.scroll.x>0&&scroll.scrollWidth<=scroll.clientWidth+1)))?{code:'NAVIGATION_UNSUPPORTED'}:snapshot.action==='scroll'&&(Math.abs(scroll.scrollTop-state.scroll.y*Math.max(0,scroll.scrollHeight-scroll.clientHeight))>2||Math.abs(scroll.scrollLeft-state.scroll.x*Math.max(0,scroll.scrollWidth-scroll.clientWidth))>2)?{code:'NAVIGATION_NOT_APPLIED'}:{}),status:(state.focus?.text||state.line)&&!focus||snapshot.action==='scroll'&&((state.scroll.y>0&&scroll.scrollHeight<=scroll.clientHeight+1)||(state.scroll.x>0&&scroll.scrollWidth<=scroll.clientWidth+1))?'failed':snapshot.action==='scroll'&&(Math.abs(scroll.scrollTop-state.scroll.y*Math.max(0,scroll.scrollHeight-scroll.clientHeight))>2||Math.abs(scroll.scrollLeft-state.scroll.x*Math.max(0,scroll.scrollWidth-scroll.clientWidth))>2)?'failed':'applied',matches:state.focus?.text?textRanges(el,state.focus.text).length:state.line&&line?1:ranges.length,scroll:{x:normalizedScroll(scroll.scrollLeft,scroll.scrollWidth-scroll.clientWidth),y:normalizedScroll(scroll.scrollTop,scroll.scrollHeight-scroll.clientHeight),maxX:Math.max(0,scroll.scrollWidth-scroll.clientWidth),maxY:Math.max(0,scroll.scrollHeight-scroll.clientHeight)}}}).catch(()=>{if(lastCommand.current===command)lastCommand.current='';});}});
-    });return()=>{cancelled=true;cancelPaint();cancelAck?.();};
+      const acknowledge=()=>{if(cancelled||!el.isConnected)return;
+        if(snapshot?.action==='paneZoom'&&!paneZoomPainted(el,caps.zoomPanes??[],state.paneScales??[])){
+          el.addEventListener('kanvas-pane-fit',retry,{once:true});return;
+        }
+        const command=snapshot?.commandId;if(enabled&&!local&&!busy.current&&!queue.current.length&&command&&lastCommand.current!==command&&snapshot?.revision===revision&&JSON.stringify(state)===JSON.stringify(snapshot.state)){lastCommand.current=command;void api(`${displayPath(sessionId,displayId)}/navigation/ack`,{method:'POST',body:{tabId,revision,commandId:command,...(((state.focus?.text||state.line)&&!focus||snapshot.action==='scroll'&&((state.scroll.y>0&&scroll.scrollHeight<=scroll.clientHeight+1)||(state.scroll.x>0&&scroll.scrollWidth<=scroll.clientWidth+1)))?{code:'NAVIGATION_UNSUPPORTED'}:snapshot.action==='scroll'&&(Math.abs(scroll.scrollTop-state.scroll.y*Math.max(0,scroll.scrollHeight-scroll.clientHeight))>2||Math.abs(scroll.scrollLeft-state.scroll.x*Math.max(0,scroll.scrollWidth-scroll.clientWidth))>2)?{code:'NAVIGATION_NOT_APPLIED'}:{}),status:(state.focus?.text||state.line)&&!focus||snapshot.action==='scroll'&&((state.scroll.y>0&&scroll.scrollHeight<=scroll.clientHeight+1)||(state.scroll.x>0&&scroll.scrollWidth<=scroll.clientWidth+1))?'failed':snapshot.action==='scroll'&&(Math.abs(scroll.scrollTop-state.scroll.y*Math.max(0,scroll.scrollHeight-scroll.clientHeight))>2||Math.abs(scroll.scrollLeft-state.scroll.x*Math.max(0,scroll.scrollWidth-scroll.clientWidth))>2)?'failed':'applied',matches:state.focus?.text?textRanges(el,state.focus.text).length:state.line&&line?1:ranges.length,scroll:{x:normalizedScroll(scroll.scrollLeft,scroll.scrollWidth-scroll.clientWidth),y:normalizedScroll(scroll.scrollTop,scroll.scrollHeight-scroll.clientHeight),maxX:Math.max(0,scroll.scrollWidth-scroll.clientWidth),maxY:Math.max(0,scroll.scrollHeight-scroll.clientHeight)}}}).catch(()=>{if(lastCommand.current===command)lastCommand.current='';});}};
+      const retry=()=>{cancelAck=afterPaint(acknowledge);};retry();
+      cleanupAck=()=>{el.removeEventListener('kanvas-pane-fit',retry);cancelAck?.();};
+    });return()=>{cancelled=true;cancelPaint();cleanupAck?.();};
   },[state,snapshot?.commandId,enabled,revision,viewKey,sessionId,displayId,tabId,viewportRevision,surfaceTextScale,textMode]);
   useEffect(()=>{
     const el=root.current;if(!el||!enabled||local)return;
@@ -187,5 +193,5 @@ export function BrowsingProvider({view,sessionId,displayId,revision,config,enabl
   // the replacement's initial page into an authoritative position and overwrite
   // a retained table's locally reconciled reading position.
   const hasPosition=local||(snapshot?.revision===revision&&snapshot.version>0)||(busy.current&&pendingRevision.current===revision);
-  return <NavigationContext.Provider value={{surfaceScale:(state.scale??1)*viewportTextScale,registerInternal,readingDefaults:snapshot?.readingDefaults,canSaveReadingDefaults:snapshot?.canSaveReadingDefaults,state,canNavigate,send,seedPage:page=>{if(!hasPosition)latest.current.state={...latest.current.state,page};},hasPosition}}><div ref={root} className="browsing-root" data-navigation-viewer={snapshot?.viewerId} data-navigation-mode={mode} data-navigation-version={snapshot?.version??0}>{children}{error&&<button className="navigation-error" onClick={()=>setError('')} aria-label="Dismiss navigation error">{error}</button>}</div></NavigationContext.Provider>;
+  return <NavigationContext.Provider value={{surfaceScale:(state.scale??1)*viewportTextScale,registerInternal,readingDefaults:snapshot?.readingDefaults,canSaveReadingDefaults:snapshot?.canSaveReadingDefaults,state,canNavigate,canZoomPane:enabled,send,seedPage:page=>{if(!hasPosition)latest.current.state={...latest.current.state,page};},hasPosition}}><div ref={root} className="browsing-root" data-navigation-viewer={snapshot?.viewerId} data-navigation-mode={mode} data-navigation-version={snapshot?.version??0}>{children}{error&&<button className="navigation-error" onClick={()=>setError('')} aria-label="Dismiss navigation error">{error}</button>}</div></NavigationContext.Provider>;
 }

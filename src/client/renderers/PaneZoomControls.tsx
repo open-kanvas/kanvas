@@ -4,7 +4,7 @@ import {useNavigation} from './Navigation';
 /** One keyboard-accessible control for the grid, including nested leaves. */
 export function PaneZoomControls({paneIds}:{paneIds:string[]}) {
   const nav=useNavigation(), [selected,setSelected]=useState(''),[open,setOpen]=useState(false);
-  if(!nav?.canNavigate||!paneIds.length)return null;
+  if(!nav?.canZoomPane||!paneIds.length)return null;
   const paneId=paneIds.includes(selected)?selected:paneIds[0];
   const scale=nav.state.paneScales?.find(p=>p.paneId===paneId)?.scale;
   const step=(direction:'in'|'out'|'reset')=>nav.send({action:'paneZoom',paneId,direction});

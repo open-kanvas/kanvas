@@ -82,6 +82,19 @@ test.describe("split screen coverage 1", () => {
             }
             await apply({action:'paneZoom',paneId:'policy',scale:.75});await apply({action:'zoom',scale:1.25});expect(await scale('policy')).toBe(.75);
             await expect.poll(()=>outer.evaluate(el=>Number(getComputedStyle(el).zoom))).toBe(1.25);
+            const presenter=await a.v.locator('.browsing-root').getAttribute('data-navigation-viewer');expect(presenter).toBeTruthy();
+            const follower=await openViewer(page,a.s,a.d.id);
+            try{
+                const configRevision=(await sessionDetail(page,a.s)).session.configRevision;
+                expect((await sessionApi(page,'/api/sessions/'+a.s+'/config','PATCH',{expectedRevision:configRevision,config:{syncMode:'presenter',presenterViewerId:presenter}})).status).toBe(200);
+                await expect(follower.locator('.browsing-root')).toHaveAttribute('data-navigation-mode','presenter');
+                const panel=follower.locator('.viewer-candidate .split-zoom-controls');await panel.getByRole('button',{name:'Pane zoom'}).click();
+                await panel.getByLabel('Pane',{exact:true}).selectOption('notes');
+                const ack=follower.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/navigation')&&r.request().postDataJSON()?.navigation?.action==='paneZoom');
+                await panel.getByLabel('Scale',{exact:true}).selectOption('1.5');const reply=await ack;expect(reply.status()).toBe(200);expect((await reply.json()).data).toMatchObject({canNavigate:false,state:{paneScales:[{paneId:'notes',scale:1.5}]}});
+                await expect.poll(()=>follower.locator('.viewer-candidate iframe[title="Pane notes"]').evaluate(el=>Number(getComputedStyle((el as HTMLIFrameElement).contentDocument!.querySelector('.render-surface')!).zoom))).toBe(1.5);
+                await expect(frame('notes')).toHaveAttribute('data-fit-mode','auto');expect(await scale('policy')).toBe(.75);
+            }finally{await follower.close();}
             await a.show({...split,title:'Replacement'});await expect(frame('policy')).toHaveAttribute('data-fit-mode','auto');
             await expect.poll(()=>outer.evaluate(el=>Number(getComputedStyle(el).zoom))).toBe(1.25);
         }finally{await a.client.close();}

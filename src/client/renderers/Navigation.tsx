@@ -9,7 +9,7 @@ import { ApiError, api, displayPath, errorMessage, requestId } from '../api';
 
 import { viewerTabId } from '../window-identity';
 export { viewerTabId } from '../window-identity';
-interface Browsing {/** Window zoom multiplied by the session text size: what the surface is actually scaled by. */surfaceScale?:number;registerInternal:(handler:(direction:-1|1)=>boolean)=>()=>void;readingDefaults?:NavigationState['reading'];canSaveReadingDefaults?:boolean;hasPosition:boolean;state:NavigationState;canNavigate:boolean;send:(action:NavigationAction)=>void;seedPage:(page:number)=>void}
+interface Browsing {/** Window zoom multiplied by the session text size: what the surface is actually scaled by. */surfaceScale?:number;registerInternal:(handler:(direction:-1|1)=>boolean)=>()=>void;readingDefaults?:NavigationState['reading'];canSaveReadingDefaults?:boolean;hasPosition:boolean;state:NavigationState;canNavigate:boolean;canZoomPane:boolean;send:(action:NavigationAction)=>void;seedPage:(page:number)=>void}
 const NavigationContext=createContext<Browsing|null>(null);
 export const useNavigation=()=>useContext(NavigationContext);
 
@@ -90,12 +90,12 @@ export function BrowsingProvider({view,sessionId,displayId,revision,config,enabl
     void poll();const timer=setInterval(()=>void poll(),900);return()=>{live=false;clearInterval(timer);window.removeEventListener('kanvas:session-change',changed);};
   },[enabled,revision,sessionId,displayId,tabId,mode,config?.presenterViewerId]);
   const send=(action:NavigationAction)=>{
-    if(!canNavigate)return;
+    if(!enabled||(!canNavigate&&action.action!=='paneZoom'))return;
     inputEpoch.current++;
     let next:NavigationState;try{const current=latest.current.view;let projected=current;if(navigationLeaf(current)?.template==='overview'){const retainedCount=(snapshot?.capabilities.pageCount??1)*48;if(current.template==='presentation'){const slides=[...(current.data.slides as ViewSpec[])],index=Number(current.data.index??0);slides[index]={...slides[index],data:{...slides[index].data,retainedCount}};projected={...current,data:{...current.data,slides}};}else projected={...current,data:{...current.data,retainedCount}};}next=navigate(projected,latest.current.state,action);}catch(e){setError(errorMessage(e));return;}
     if(local){latest.current.state=next;setState(next);setError('');return;}
     if(queue.current.length>=40){setError('Wait for the queued navigation to finish.');return;}
-    if((snapshot?.version??0)===0&&!busy.current&&latest.current.state.page!==initialNavigation(navigationLeaf(view)).page&&!['page','search','reset'].includes(action.action))queue.current.push({action:{action:'page',page:latest.current.state.page+1},id:requestId(),revision});
+    if(canNavigate&&action.action!=='paneZoom'&&(snapshot?.version??0)===0&&!busy.current&&latest.current.state.page!==initialNavigation(navigationLeaf(view)).page&&!['page','search','reset'].includes(action.action))queue.current.push({action:{action:'page',page:latest.current.state.page+1},id:requestId(),revision});
     latest.current.state=next;pendingRevision.current=revision;setState(next);setError('');queue.current.push({action,id:requestId(),revision});
     if(busy.current)return;busy.current=true;
     void (async()=>{try{while(queue.current.length){const item=queue.current.shift()!;if(item.revision!==latest.current.revision||!latest.current.enabled)continue;
@@ -193,5 +193,5 @@ export function BrowsingProvider({view,sessionId,displayId,revision,config,enabl
   // the replacement's initial page into an authoritative position and overwrite
   // a retained table's locally reconciled reading position.
   const hasPosition=local||(snapshot?.revision===revision&&snapshot.version>0)||(busy.current&&pendingRevision.current===revision);
-  return <NavigationContext.Provider value={{surfaceScale:(state.scale??1)*viewportTextScale,registerInternal,readingDefaults:snapshot?.readingDefaults,canSaveReadingDefaults:snapshot?.canSaveReadingDefaults,state,canNavigate,send,seedPage:page=>{if(!hasPosition)latest.current.state={...latest.current.state,page};},hasPosition}}><div ref={root} className="browsing-root" data-navigation-viewer={snapshot?.viewerId} data-navigation-mode={mode} data-navigation-version={snapshot?.version??0}>{children}{error&&<button className="navigation-error" onClick={()=>setError('')} aria-label="Dismiss navigation error">{error}</button>}</div></NavigationContext.Provider>;
+  return <NavigationContext.Provider value={{surfaceScale:(state.scale??1)*viewportTextScale,registerInternal,readingDefaults:snapshot?.readingDefaults,canSaveReadingDefaults:snapshot?.canSaveReadingDefaults,state,canNavigate,canZoomPane:enabled,send,seedPage:page=>{if(!hasPosition)latest.current.state={...latest.current.state,page};},hasPosition}}><div ref={root} className="browsing-root" data-navigation-viewer={snapshot?.viewerId} data-navigation-mode={mode} data-navigation-version={snapshot?.version??0}>{children}{error&&<button className="navigation-error" onClick={()=>setError('')} aria-label="Dismiss navigation error">{error}</button>}</div></NavigationContext.Provider>;
 }

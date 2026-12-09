@@ -161,7 +161,7 @@ export class Navigation {
     }
     async browserControl(p: AuthPrincipal, sessionId: string, displayId: string, raw: unknown) {
         const a = browserInput.parse(raw), snapshot = (await this.browserRead(p, sessionId, displayId, a.tabId));
-        if (!snapshot.canNavigate && a.navigation.action !== 'zoom')
+        if (!snapshot.canNavigate && !windowZoom(a.navigation.action))
             throw new AppError('PRESENTER_ONLY', 'This session follows its selected presenter. Ask the owner to change navigation mode.', 403);
         (await this.write(p, { ...a, sessionId, displayId }, snapshot.mode === 'independent' || windowZoom(a.navigation.action) ? snapshot.viewerId : undefined));
         return (await this.browserRead(p, sessionId, displayId, a.tabId));

@@ -68,12 +68,12 @@ test.describe("split screen coverage 1", () => {
                 expect(await scale('policy')).toBe(.25);expect(await scale('notes')).toBe(notes);expect(await frame('notes').boundingBox()).toEqual(box);
                 await apply({action:'paneZoom',paneId:'policy',direction:'in'});expect(await scale('policy')).toBe(.5);
                 await apply({action:'paneZoom',paneId:'policy',direction:'out'});expect(await scale('policy')).toBe(.25);
-                await controls.locator('summary').click();await controls.getByLabel('Pane',{exact:true}).selectOption('notes');
+                await controls.getByRole('button',{name:'Pane zoom',exact:true}).click();await controls.getByLabel('Pane',{exact:true}).selectOption('notes');
                 await controls.getByLabel('Scale',{exact:true}).selectOption('1.5');await expect.poll(()=>scale('notes')).toBe(1.5);
                 await controls.getByRole('button',{name:'Zoom pane out'}).click();await expect.poll(()=>scale('notes')).toBe(1.25);
                 await controls.getByRole('button',{name:'Zoom pane in'}).click();await expect.poll(()=>scale('notes')).toBe(1.5);
                 expect(await scale('policy')).toBe(.25);await controls.getByLabel('Scale',{exact:true}).selectOption('auto');await expect(frame('notes')).toHaveAttribute('data-fit-mode','auto');
-                await controls.locator('summary').click();await apply({action:'paneZoom',paneId:'policy',direction:'reset'});await expect(frame('policy')).toHaveAttribute('data-fit-mode','auto');
+                await controls.getByRole('button',{name:'Pane zoom',exact:true}).click();await apply({action:'paneZoom',paneId:'policy',direction:'reset'});await expect(frame('policy')).toHaveAttribute('data-fit-mode','auto');
             }
             await apply({action:'paneZoom',paneId:'policy',scale:.75});await apply({action:'zoom',scale:1.25});expect(await scale('policy')).toBe(.75);
             await expect.poll(()=>outer.evaluate(el=>Number(getComputedStyle(el).zoom))).toBe(1.25);

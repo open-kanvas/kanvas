@@ -4,7 +4,7 @@
 
 A persistent HttpOnly host-only cookie plus registered browser-session binding identifies the installation. Reload and browser restart retain the server lock. Another browser/profile/private window is a separate device and must independently sign in. Clearing site data or possessing the owner's account/authorized connector is outside this shoulder-surfing protection. Previously downloaded files and browser memory cannot be retroactively erased. This is not an OS screen lock.
 
-Offline: the app hides content when it detects offline/status failure (bounded four-second request timeout). A disconnected process cannot receive a remote command immediately. Suspended/frozen browsers may not repaint until resumed. Normal content returns only after a successful unlocked server response. This trades offline viewing for privacy. All windows check independently; no session name/title is shown on the lock screen.
+Offline: a viewer or kiosk already showing an authorized display keeps its in-memory view while the browser retries. After one continuous minute without a connection, it shows a small notice; reconnecting clears it. A disconnected screen cannot learn about a newly issued lock until a server response arrives. A confirmed lock still removes the content, including during subsequent network failure. Fresh entries and other routes still require a confirmed unlocked status: no credentials or views are restored from a cache. All windows check independently.
 
 Recovery: reconnect the owner's AI connector from another device and call `device.unlock`. The authenticated owner API also supports POST /api/devices/:deviceId/unlock with a current account browser and CSRF token. No anonymous recovery endpoint exists.
 
@@ -16,12 +16,12 @@ App kiosk restrictions cannot disable the browser's address bar, tabs, developer
 
 The message people saw for six to eight seconds after reopening was the privacy gate waiting: it asked `/api/device-privacy/status` once with a four-second timeout, paused a full second after any failure, and did not react to the browser coming back online or to the app being resumed. On a phone whose network is still waking up, two failed attempts add up to that wait. The server answered in milliseconds once asked.
 
-The guarantee is unchanged: content is unmounted until the server answers that this device is unlocked, and it is unmounted again as soon as a check fails. What changed is how the answer is obtained:
+Initial entry waits for an unlocked answer. Verification works as follows:
 
 - A check cycle is still bounded at four seconds. Inside it, a request that fails outright is retried after 200 ms (doubling), and a request that stays silent for 1.2 s gets a parallel sibling; the first definite answer wins.
 - A new cycle starts immediately when the page is shown, becomes visible, regains focus or the browser reports being online, and after an unknown result the pause is 150 ms, 300 ms, 600 ms, then at most one second.
-- While content is visible, the first outright failure still hides it at once; retries happen hidden.
-- The screen says "Opening Kanvas…" at first, "Reconnecting…" after content was hidden or after 1.5 s, and after 8 s "Kanvas can't be reached right now." with a sentence about the connection and a "Try again" button. Automatic retries continue.
+- While content is visible, the first outright failure ends that verification cycle. An already-authorized display retries in the background.
+- For an unverified entry, the screen says "Opening Kanvas…" at first, "Reconnecting…" after content was hidden or after 1.5 s, and after 8 s "Kanvas can't be reached right now." with a sentence about the connection and a "Try again" button. Automatic retries continue.
 - The time a window stayed hidden and the number of requests it took are recorded as a content-free diagnostic event (`privacy-verified` with `elapsedMs` and `attempts`), readable with `kanvas.diagnostics.read`, so the wait on a real phone can be measured.
 
-Showing the last content before the lock state is known was considered and rejected: it would display protected content on a device that may have been locked while it was closed.
+Restoring old content on a fresh entry is never allowed: it would display protected content on a device that may have been locked while it was closed.

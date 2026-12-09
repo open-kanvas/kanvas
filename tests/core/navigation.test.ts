@@ -120,6 +120,12 @@ it('keeps pane zoom per window through broadcast cues and same-view patches, not
  const left=[{paneId:'left',scale:.25}];expect(success(await post({action:'paneZoom',paneId:'left',scale:.25})).state.paneScales).toEqual(left);
  expect(await read('other-tv')).toBeUndefined();await broadcast({action:'highlight',text:'Notes'});expect(await read('tv')).toEqual(left);
  success(await a.request('POST','/api/sessions/'+session.id+'/displays/'+d.id+'/patch',{requestId:randomUUID(),expectedRevision:await revision(),operations:[{op:'set',path:'/data/panes/0/view',value:fact('Updated policy')}]}));
+ const presenter=success(await a.request<NavigationSnapshot>('GET',path+'?tabId=other-tv')).viewerId;
+ success(await a.request('PATCH','/api/sessions/'+session.id+'/config',{expectedRevision:0,config:{syncMode:'presenter',presenterViewerId:presenter}}));
+ expect(success(await a.request<NavigationSnapshot>('GET',path+'?tabId=tv')).canNavigate).toBe(false);
+ expect((await post({action:'highlight',text:'Follower may not drive'})).status).toBe(403);
+ expect(success(await post({action:'paneZoom',paneId:'left',scale:.25})).state.paneScales).toEqual(left);
+ expect(await read('other-tv')).toBeUndefined();
  expect(await read('tv')).toEqual(left);await broadcast({action:'fit'});await broadcast({action:'highlight',text:'Policy'});expect(await read('tv')).toBeUndefined();
  success(await post({action:'paneZoom',paneId:'x',direction:'in'}));await a.submit(session.id,[d.id],{...split,title:'Replacement'});expect(await read('tv')).toBeUndefined();
 });

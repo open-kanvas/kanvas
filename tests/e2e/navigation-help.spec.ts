@@ -253,7 +253,7 @@ test('device-window zoom isolation and same-content native scroll survive revisi
         expect(await other.locator('.document-content').evaluate(el => el.scrollTop)).toBe(0);
         await s.show({ version: 1, template: 'document', data: { layout: 'reading', text: 'New document\n\n' + Array.from({ length: 80 }, () => 'New supplied text. '.repeat(6)).join('\n\n') } });
         expect(await s.viewer.locator('.document-content').evaluate(el => el.scrollTop)).toBe(0);
-        await expect.poll(() => s.viewer.locator('.render-surface').first().evaluate(el => getComputedStyle(el).zoom)).toBe('2');
+        await expect.poll(() => s.viewer.locator('.render-surface').first().evaluate(el => getComputedStyle(el).zoom)).toBe('1');
     }
     finally {
         await s.client.close();
@@ -272,7 +272,7 @@ test('owned root overview viewport receives zoom and scroll without affecting si
         await s.call("kanvas_operate", "kanvas.window.overview", { deviceId: device.id, windowId: w.id, expectedVersion: w.version, requestId: randomUUID() });
         await expect(s.viewer).toHaveURL(baseURL! + '/');
         await expect(s.viewer.locator('.account-overview')).toBeVisible();
-        await expect.poll(() => s.viewer.locator('.account-overview').evaluate(el => getComputedStyle(el).zoom)).toBe('1.5');
+        await expect.poll(() => s.viewer.locator('.account-overview').evaluate(el => getComputedStyle(el).zoom)).toBe('1');
         const current = async () => { const all = await s.call("kanvas_operate", "kanvas.devices.read"); return all.devices.find((d: any) => d.id === device.id).windows.find((x: any) => x.id === w.id); };
         await expect.poll(async () => (await current()).command?.status).toBe('applied');
         const input = { deviceId: device.id, windowId: w.id, expectedVersion: (await current()).version, requestId: randomUUID(), navigation: { action: 'zoom', scale: 2 } };

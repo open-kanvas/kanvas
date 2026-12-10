@@ -70,7 +70,7 @@ test('0.49 production MCP summaries, atomic report CAS and database default quot
  const raw=async(operationId:string,args:Record<string,unknown>)=>client.callTool({name:'kanvas_operate',arguments:{operationId,arguments:args}});
  const call=async(operationId:string,args:Record<string,unknown>)=>{const r=await raw(operationId,args);expect(r.isError,JSON.stringify(r.structuredContent)).not.toBe(true);return (r.structuredContent as any).data;};
  try{
-  const health=await(await page.request.get('/healthz')).json();expect(health.version).toBe('0.51.0');
+  const health=await(await page.request.get('/healthz')).json();expect(health.version).toBe('0.52.0');
   const account=await call('kanvas.account.details',{});expect(account).toMatchObject({tier:'trial',limits:{sessions:10,retainedViewsPerSession:100},quotaExempt:false});
   const limited=await sessionApi<{token:string}>(page,'/api/tokens','POST',{name:'Disposable read-only guard',scopes:['read']});expect(limited.status).toBe(201);
   const reader=new Client({name:'all7-read-guard',version:'1'});await reader.connect(new StreamableHTTPClientTransport(new URL('/mcp',baseURL),{requestInit:{headers:{Authorization:'Bearer '+limited.data!.token}}}));

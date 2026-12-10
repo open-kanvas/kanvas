@@ -52,6 +52,11 @@ runtime = await createApp({
     renewalHours: Number(process.env.KANVAS_BROWSER_RENEWAL_HOURS ?? 24),
     freshMinutes: Number(process.env.KANVAS_BROWSER_FRESH_MINUTES ?? 15),
   },
+  legalPolicy: {
+    privacyUrl: process.env.KANVAS_PRIVACY_URL,
+    termsUrl: process.env.KANVAS_TERMS_URL,
+    version: process.env.KANVAS_POLICY_VERSION,
+  },
   docsUrl:process.env.KANVAS_DOCS_URL,
   publicUrl,
   ...(existsSync(fileURLToPath(new URL('../client/index.html', import.meta.url))) ? { staticDirectory: packagedClient } : {}),

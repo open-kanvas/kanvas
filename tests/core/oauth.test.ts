@@ -307,7 +307,7 @@ it('requires current version acceptance at final email confirmation and stores i
  const signed=success(await browser.request<any>('POST','/api/auth/email/consume',{token,confirm:true,acceptedLegalVersion:'2026-10-14'}));
  expect(await h.runtime.store.get('legal-acceptance',`${signed.user.id}:2026-10-14`)).toMatchObject({userId:signed.user.id,version:'2026-10-14',method:'email-confirmation'});
  expect((await browser.request('POST','/api/auth/email/consume',{token,confirm:true,acceptedLegalVersion:'2026-10-14'})).status).toBe(410);
- for(const path of ['/legal/privacy','/legal/terms','/legal/2026-10-14/privacy','/legal/2026-10-14/terms']){const response=await fetch(h.baseUrl+path);expect(response.status).toBe(200);expect(await response.text()).toContain('Version 2026-10-14');}
+ for(const path of ['/legal/privacy','/legal/terms','/legal/2026-10-14/privacy','/legal/2026-10-14/terms']){const response=await fetch(h.baseUrl+path);expect(response.status).toBe(404);}
 });
 });
 

@@ -30,7 +30,7 @@ export function resendSigninMailer(credentialFile:string,from:string):SigninMail
     await response.body?.cancel();
   },{sender:mailSenderAddress(from)});
 }
-interface Challenge {id:string;email:string;returnTo:string;expiresAt:number;createdAt:string;pendingId?:string}
+interface Challenge {legalPolicy?:LegalPolicy|null;id:string;email:string;returnTo:string;expiresAt:number;createdAt:string;pendingId?:string}
 interface PendingSignin {id:string;code:string;device:string;createdAt:string;expiresAt:number;status:'pending'|'approved'|'denied'|'transferred'|'connected';userId?:string;returnTo?:string}
 function requestingDevice(ua:string){const browser=/Edg\//.test(ua)?'Edge':/Firefox\//.test(ua)?'Firefox':/Chrome\//.test(ua)?'Chrome':/Safari\//.test(ua)?'Safari':'Browser';const device=/Tesla/i.test(ua)?'Tesla display':/iPhone/i.test(ua)?'iPhone':/iPad/i.test(ua)?'iPad':/Android/i.test(ua)?'Android device':/Windows/i.test(ua)?'Windows device':/Macintosh/i.test(ua)?'Mac':/Linux/i.test(ua)?'Linux device':'Unknown device';return `${device} · ${browser}`;}
 const emailSchema=z.string().trim().toLowerCase().email().max(254);
@@ -43,7 +43,6 @@ function returnPath(value:string){
   return url.pathname+url.search;
 }
 export function mountEmailSignin(app:Express,auth:Auth,origin:string,policy:LegalPolicy|null,mailer?:SigninMailer,onCreated?:(userId:string)=>unknown,onSignedIn?:(userId:string)=>unknown){
-  const acceptedVersion = policy ? z.literal(policy.version) : z.undefined().optional();
   const pendingCookie=auth.secure?'__Host-kanvas-email-origin':'kanvas-email-origin';
   const cookieOptions={httpOnly:true,secure:auth.secure,sameSite:'strict' as const,path:'/',maxAge:10*60000};
   const pendingKey=(req:import('express').Request)=>typeof req.cookies?.[pendingCookie]==='string'?hash(req.cookies[pendingCookie]):undefined;
@@ -52,14 +51,14 @@ export function mountEmailSignin(app:Express,auth:Auth,origin:string,policy:Lega
   app.get('/api/auth/options',(_req,res)=>res.json({data:{legalPolicy:policy,emailSignin:Boolean(mailer),...(mailer?.sender?{emailSender:mailer.sender}:{}),allowRegistration:auth.allowRegistration,passwordSignin:false}}));
   const requestLink=async(raw:unknown,rateKey:string,linkOrigin=origin,pendingId?:string)=>{
     if(!mailer)throw new AppError('EMAIL_UNAVAILABLE','Email sign-in is not configured on this installation.',503);
-    const a=z.object({email:emailSchema,returnTo:z.string().max(300).default('/start'),acceptedLegalVersion:acceptedVersion.optional(),authorizationRequestId:z.string().regex(/^[A-Za-z0-9_-]+$/).max(128).optional()}).strict().parse(raw);
+    const a=z.object({email:emailSchema,returnTo:z.string().max(300).default('/start'),authorizationRequestId:z.string().regex(/^[A-Za-z0-9_-]+$/).max(128).optional()}).strict().parse(raw);
     let returnTo=returnPath(a.returnTo);
-    if(a.authorizationRequestId){const consent=(await auth.store.get<{status:string;expiresAt:string}>('oauth-consent',a.authorizationRequestId));if(!consent||consent.status!=='pending'||Date.parse(consent.expiresAt)<=Date.now())throw new AppError('SIGNIN_CONNECTION_EXPIRED','This connector request expired. Restart its OAuth connection.',410);if(policy && !a.acceptedLegalVersion)throw new AppError('LEGAL_REQUIRED','Accept the terms before continuing.',400);returnTo=`/?authorize=${a.authorizationRequestId}`;}
+    if(a.authorizationRequestId){const consent=(await auth.store.get<{status:string;expiresAt:string}>('oauth-consent',a.authorizationRequestId));if(!consent||consent.status!=='pending'||Date.parse(consent.expiresAt)<=Date.now())throw new AppError('SIGNIN_CONNECTION_EXPIRED','This connector request expired. Restart its OAuth connection.',410);returnTo=`/?authorize=${a.authorizationRequestId}`;}
     limit(`ip:${rateKey}`,20);limit(`mail:${hash(a.email)}`,5);
     for(const x of (await auth.store.list<Challenge>('email-challenge')))if(x.expiresAt<Date.now())(await auth.store.delete('email-challenge',x.id));
     const user=(await auth.store.db.prepare('SELECT id FROM users WHERE username=?').get(a.email));
     if(user||auth.allowRegistration){
-      const token=opaque(),challenge:Challenge={id:hash(token),email:a.email,returnTo,expiresAt:Date.now()+10*60000,createdAt:now(),...(pendingId?{pendingId}:{})};(await auth.store.put('email-challenge',challenge));
+      const token=opaque(),challenge:Challenge={legalPolicy:policy,id:hash(token),email:a.email,returnTo,expiresAt:Date.now()+10*60000,createdAt:now(),...(pendingId?{pendingId}:{})};(await auth.store.put('email-challenge',challenge));
       try{await mailer(a.email,`${linkOrigin}/#email-signin=${token}`,!user);}catch{(await auth.store.delete('email-challenge',challenge.id));throw new AppError('EMAIL_DELIVERY','Email delivery is temporarily unavailable. Try again later.',503);}
     }
     return {requested:true,authenticated:false,message:'If this address is eligible, a verification email is on its way. Confirm the email and explicitly approve the connector if offered. No credential is returned here.',startUrl:`${origin}/start`,mcpUrl:`${origin}/mcp`};
@@ -105,12 +104,12 @@ export function mountEmailSignin(app:Express,auth:Auth,origin:string,policy:Lega
     if(!challenge||challenge.expiresAt<=Date.now())throw new AppError('SIGNIN_EXPIRED','This sign-in link expired or was used. Request another.',410);
     const requestId=/^\/\?authorize=([A-Za-z0-9_-]+)$/.exec(challenge.returnTo)?.[1],consent=requestId?(await auth.store.get<{status:string;clientId:string;scopes:string[];expiresAt:string;deviceCode?:string}>('oauth-consent',requestId)):undefined,client=consent?(await auth.store.get<{clientName:string}>('oauth-client',consent.clientId)):undefined;
     const pending=challenge.pendingId?await auth.store.get<PendingSignin>('email-pending',challenge.pendingId):undefined;
-    res.json({data:{email:challenge.email,legalPolicy:policy,...(pending&&pending.status==='pending'&&pending.expiresAt>Date.now()?{originatingDevice:{code:pending.code,device:pending.device,createdAt:pending.createdAt,expiresAt:pending.expiresAt}}:{}),...(client&&consent?.status==='pending'&&Date.parse(consent.expiresAt)>Date.now()?{connection:{requestId,clientName:client.clientName,scopes:consent.scopes,...(consent.deviceCode?{device:true}:{})}}:{})}});
+    res.json({data:{email:challenge.email,legalPolicy:challenge.legalPolicy??null,...(pending&&pending.status==='pending'&&pending.expiresAt>Date.now()?{originatingDevice:{code:pending.code,device:pending.device,createdAt:pending.createdAt,expiresAt:pending.expiresAt}}:{}),...(client&&consent?.status==='pending'&&Date.parse(consent.expiresAt)>Date.now()?{connection:{requestId,clientName:client.clientName,scopes:consent.scopes,...(consent.deviceCode?{device:true}:{})}}:{})}});
   });
   app.post('/api/auth/email/consume',async (req,res)=>{
     res.set({'Cache-Control':'no-store','Pragma':'no-cache','Referrer-Policy':'no-referrer'});
     limit(`consume:${req.ip}`,30);
-    const a=z.object({token:z.string().regex(/^[A-Za-z0-9_-]{43}$/),confirm:z.literal(true),acceptedLegalVersion:acceptedVersion,target:z.enum(['current','origin']).default('current'),matchesCode:z.literal(true).optional(),displayName:z.string().trim().min(1).max(80).optional(),avatar:profileImageSchema.optional()}).strict().parse(req.body);
+    const a=z.object({token:z.string().regex(/^[A-Za-z0-9_-]{43}$/),confirm:z.literal(true),policyAccepted:z.unknown().optional(),target:z.enum(['current','origin']).default('current'),matchesCode:z.literal(true).optional(),displayName:z.string().trim().min(1).max(80).optional(),avatar:profileImageSchema.optional()}).strict().parse(req.body);
     const key=hash(a.token),challenge=(await auth.store.get<Challenge>('email-challenge',key));
     if(!challenge||challenge.expiresAt<=Date.now())throw new AppError('SIGNIN_EXPIRED','This sign-in link expired or was already used. Request another.',410);
     const consentId=/^\/\?authorize=([A-Za-z0-9_-]+)$/.exec(challenge.returnTo)?.[1],connector=consentId?await auth.store.get<{status:string;expiresAt:string;deviceCode?:string}>('oauth-consent',consentId):undefined;
@@ -135,13 +134,26 @@ export function mountEmailSignin(app:Express,auth:Auth,origin:string,policy:Lega
         const profile=(await auth.store.get<AccountProfile>('profile',userId))??{id:userId,revision:0};
         profile.avatarId=(await saveAccountImage(auth.store,userId,a.avatar,profile.avatarId));profile.revision++;profile.updatedAt=now();(await auth.store.put('profile',profile));
       }
-      if(policy && !await auth.store.get('legal-acceptance',`${userId}:${policy.version}`))await auth.store.put('legal-acceptance',{id:`${userId}:${policy.version}`,userId,version:policy.version,privacyUrl:policy.privacyUrl,termsUrl:policy.termsUrl,acceptedAt:now(),method:'email-confirmation'});
       (await auth.store.put('verified-email',{id:userId!,email:current.email,verifiedAt:now()}));
       await onSignedIn?.(userId);
       await auth.store.delete('email-challenge',current.id);
       if(connection&&consentId)redirectUri=await approveEmailConnection(auth.store,consentId,userId,origin);
       if(pending){pending.status=connection?'connected':a.target==='origin'?'approved':'transferred';if(!connection&&a.target==='origin'){pending.userId=userId;pending.returnTo=current.returnTo;}await auth.store.put('email-pending',pending);}
     }));
+    // The optional receipt must not roll back a successful sign-in or grant.
+    // Use the policy shown with this challenge, even across a configuration change.
+    const shown = challenge.legalPolicy;
+    if (a.policyAccepted === true && shown?.version) {
+      try {
+        const account = userId!;
+        const oldKey = account + ':' + shown.version;
+        const key = account + '/' + hash(shown.version); // bounded database index key
+        await auth.store.transaction(async () => {
+          if (!await auth.store.get('legal-acceptance', oldKey) && !await auth.store.get('legal-acceptance', key))
+            await auth.store.put('legal-acceptance', {id:key, userId:account, ...shown, acceptedAt:now(), method:'email-confirmation'});
+        });
+      } catch { console.warn('Could not store optional policy acceptance.'); }
+    }
     if(redirectUri){res.json({data:{approved:true,redirectUri}});return;}
     if(a.target==='origin'){res.json({data:{approved:true}});return;}
     (await auth.logout(req,res,'replaced'));const session=(await auth.issueBrowser(userId!,res,undefined,req));res.json({data:{user:(await auth.user(userId!)),csrfToken:session.csrf,returnTo:challenge.returnTo}});

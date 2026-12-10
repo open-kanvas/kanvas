@@ -229,8 +229,8 @@ describe("application contracts coverage 2", () => {
             denied(await origin.request('GET', '/api/auth/me'), [401]);
             denied(await phone.request('GET', '/api/auth/me'), [401]);
             denied(await origin.request('POST', '/api/auth/email/complete', {}), [410]);
-            denied(await phone.request('POST', '/api/auth/email/consume', { token, confirm: true, acceptedLegalVersion: '2026-10-14', target: 'origin' }), [400]);
-            success(await phone.request('POST', '/api/auth/email/consume', { token, confirm: true, acceptedLegalVersion: '2026-10-14', target: 'origin', matchesCode: true }));
+            denied(await phone.request('POST', '/api/auth/email/consume', { token, confirm: true, target: 'origin' }), [400]);
+            success(await phone.request('POST', '/api/auth/email/consume', { token, confirm: true, target: 'origin', matchesCode: true }));
             denied(await phone.request('GET', '/api/auth/me'), [401]);
             denied(await phone.request('POST', '/api/auth/email/complete', {}), [410]);
             expect(success(await origin.request('GET', '/api/auth/email/status'))).toEqual({ status: 'approved' });
@@ -241,13 +241,13 @@ describe("application contracts coverage 2", () => {
             }>('POST', '/api/auth/email/complete', {}));
             expect(signed.user.username).toBe('cross-device@example.com');
             denied(await origin.request('POST', '/api/auth/email/complete', {}), [410]);
-            denied(await phone.request('POST', '/api/auth/email/consume', { token, confirm: true, acceptedLegalVersion: '2026-10-14' }), [410]);
+            denied(await phone.request('POST', '/api/auth/email/consume', { token, confirm: true }), [410]);
         });
         it('denial consumes the link and cannot issue either session', async () => {
             const { origin, phone, token } = await setup();
             success(await phone.request('POST', '/api/auth/email/deny', { token }));
             expect(success(await origin.request('GET', '/api/auth/email/status'))).toEqual({ status: 'denied' });
-            denied(await phone.request('POST', '/api/auth/email/consume', { token, confirm: true, acceptedLegalVersion: '2026-10-14', target: 'origin', matchesCode: true }), [410]);
+            denied(await phone.request('POST', '/api/auth/email/consume', { token, confirm: true, target: 'origin', matchesCode: true }), [410]);
             denied(await origin.request('POST', '/api/auth/email/complete', {}), [410]);
             denied(await phone.request('POST', '/api/auth/email/deny', { token }), [410]);
             expect(await h.runtime.store.list('browser')).toHaveLength(0);
@@ -257,7 +257,7 @@ describe("application contracts coverage 2", () => {
             for (const c of await h.runtime.store.list<any>('email-challenge'))
                 await h.runtime.store.put('email-challenge', { ...c, expiresAt: Date.now() - 1 });
             denied(await phone.request('POST', '/api/auth/email/inspect', { token }), [410]);
-            denied(await phone.request('POST', '/api/auth/email/consume', { token, confirm: true, acceptedLegalVersion: '2026-10-14' }), [410]);
+            denied(await phone.request('POST', '/api/auth/email/consume', { token, confirm: true }), [410]);
             for (const p of await h.runtime.store.list<any>('email-pending'))
                 await h.runtime.store.put('email-pending', { ...p, status: 'approved', userId: 'not-a-real-user', expiresAt: Date.now() - 1 });
             denied(await origin.request('POST', '/api/auth/email/complete', {}), [410]);
@@ -265,8 +265,8 @@ describe("application contracts coverage 2", () => {
         });
         it('serializes duplicate approvals and rejects cross-origin approval or completion', async () => {
             const { origin, phone, token } = await setup();
-            denied(await phone.request('POST', '/api/auth/email/consume', { token, confirm: true, acceptedLegalVersion: '2026-10-14', target: 'origin', matchesCode: true }, { origin: 'https://attacker.invalid' }));
-            const results = await Promise.all([1, 2].map(() => phone.request('POST', '/api/auth/email/consume', { token, confirm: true, acceptedLegalVersion: '2026-10-14', target: 'origin', matchesCode: true })));
+            denied(await phone.request('POST', '/api/auth/email/consume', { token, confirm: true, target: 'origin', matchesCode: true }, { origin: 'https://attacker.invalid' }));
+            const results = await Promise.all([1, 2].map(() => phone.request('POST', '/api/auth/email/consume', { token, confirm: true, target: 'origin', matchesCode: true })));
             expect(results.map(r => r.status).sort()).toEqual([200, 410]);
             denied(await origin.request('POST', '/api/auth/email/complete', {}, { origin: 'https://attacker.invalid' }));
             success(await origin.request('POST', '/api/auth/email/complete', {}));
@@ -547,7 +547,7 @@ describe("application contracts coverage 10", () => {
             const token = new URL(delivered).hash.split('=')[1];
             expect(Boolean(token)).toBe(true);
             expect(JSON.stringify((await h.runtime.store.list('email-challenge'))).includes(token)).toBe(false);
-            denied(await guest.request('POST', '/api/auth/email/consume', { token, confirm: true, acceptedLegalVersion: '2026-10-14' }, { origin: 'https://attacker.example' }));
+            denied(await guest.request('POST', '/api/auth/email/consume', { token, confirm: true }, { origin: 'https://attacker.example' }));
             const result = success(await guest.request<{
                 returnTo: string;
                 user: {
@@ -555,11 +555,11 @@ describe("application contracts coverage 10", () => {
                     username: string;
                 };
                 csrfToken: string;
-            }>('POST', '/api/auth/email/consume', { token, confirm: true, acceptedLegalVersion: '2026-10-14' }));
+            }>('POST', '/api/auth/email/consume', { token, confirm: true }));
             expect(result.returnTo).toBe('/');
             expect(result.user.username).toBe('verified@example.com');
             expect((await h.runtime.store.get('verified-email', result.user.id))).toBeTruthy();
-            expect((await guest.request('POST', '/api/auth/email/consume', { token, confirm: true, acceptedLegalVersion: '2026-10-14' })).status).toBe(410);
+            expect((await guest.request('POST', '/api/auth/email/consume', { token, confirm: true })).status).toBe(410);
             expect((await guest.request('POST', '/api/auth/register', { username: 'bypass', password: 'not-a-real-credential' })).status).toBe(403);
         });
         it('keeps hosted registration closed and gives an ineligible address a generic response without mail', async () => {

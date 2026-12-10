@@ -14,7 +14,7 @@ for (const target of ['current', 'origin'] as const) test(`device flow replaces 
   try {
     expect((await owner.request.post(`${base}/api/auth/email/request`,{data:{email:`owner-${randomUUID()}@example.com`}})).ok()).toBe(true);
     const ownerLink=mail.pop()!;
-    const registered=await owner.request.post(`${base}/api/auth/email/consume`,{data:{token:new URL(ownerLink).hash.slice('#email-signin='.length),confirm:true,acceptedLegalVersion:'2026-10-14',target:'current'}});expect(registered.ok()).toBe(true);
+    const registered=await owner.request.post(`${base}/api/auth/email/consume`,{data:{token:new URL(ownerLink).hash.slice('#email-signin='.length),confirm:true,target:'current'}});expect(registered.ok()).toBe(true);
     const ownerAuth=(await registered.json()).data,headers={'X-Kanvas-CSRF':ownerAuth.csrfToken};
     const created=await owner.request.post(`${base}/api/sessions`,{headers,data:{name:'Private paired owner session',initialDisplay:false}});expect(created.ok()).toBe(true);const session=(await created.json()).data;
     const displayResponse=await owner.request.post(`${base}/api/sessions/${session.id}/displays`,{headers,data:{name:'Paired screen',width:1200,height:800,pixelRatio:1}});expect(displayResponse.ok()).toBe(true);const display=(await displayResponse.json()).data;
@@ -41,10 +41,10 @@ for (const target of ['current', 'origin'] as const) test(`device flow replaces 
     let approvalRequests=0;page.on('request',request=>{if(request.method()==='POST'&&new URL(request.url()).pathname==='/api/oauth/approve')approvalRequests++;});
     if(target==='origin') {
       const confirmation=await owner.newPage();let deviceRegistrations=0;confirmation.on('request',request=>{if(new URL(request.url()).pathname==='/api/devices/register')deviceRegistrations++;});await confirmation.goto(mail[0]);
-      await confirmation.getByRole('checkbox',{name:/I accept/}).check();await confirmation.getByRole('checkbox',{name:/I started/}).check();await confirmation.getByRole('button',{name:'Approve requesting device',exact:true}).click();
+      await confirmation.getByRole('checkbox',{name:/I started/}).check();await confirmation.getByRole('button',{name:'Approve requesting device',exact:true}).click();
       await expect(confirmation.getByRole('status')).toContainText('Return to that screen');expect(deviceRegistrations).toBe(0);
     } else {
-      await page.goto(mail[0]);await expect(page.getByRole('button',{name:'Sign in here and connect',exact:true})).toHaveCount(0);await page.getByRole('checkbox',{name:/I accept/}).check();await page.getByRole('button',{name:'Sign in and review connection code',exact:true}).click();
+      await page.goto(mail[0]);await expect(page.getByRole('button',{name:'Sign in here and connect',exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Sign in and review connection code',exact:true}).click();
     }
     await expect(page.getByRole('heading',{name:'Device reconnect client',exact:true})).toBeVisible();
     expect(approvalRequests).toBe(0);

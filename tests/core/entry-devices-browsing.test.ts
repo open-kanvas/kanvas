@@ -43,7 +43,7 @@ describe('live entry and registered-device authority', () => {
         success(await browser.request('POST', '/api/auth/email/request', { email: 'admin-fixture@example.com', returnTo: '/' }));
         expect(mail).toHaveLength(1);
         expect(new URL(mail[0].link).origin).toBe('http://127.0.0.1');
-        const token = new URL(mail[0].link).hash.slice('#email-signin='.length), result = await browser.request<any>('POST', '/api/auth/email/consume', { token, confirm: true, acceptedLegalVersion: '2026-10-14' });
+        const token = new URL(mail[0].link).hash.slice('#email-signin='.length), result = await browser.request<any>('POST', '/api/auth/email/consume', { token, confirm: true });
         expect(success(result).returnTo).toBe('/');
         expect(result.headers.getSetCookie().every(cookie => !/(?:^|;)\s*domain=/i.test(cookie))).toBe(true);
         expect((await h.runtime.store.list('oauth-grant'))).toHaveLength(0);

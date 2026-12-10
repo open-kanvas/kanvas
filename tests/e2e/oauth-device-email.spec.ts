@@ -14,7 +14,7 @@ for (const target of ['current', 'origin'] as const) test(`device flow replaces 
   try {
     expect((await owner.request.post(`${base}/api/auth/email/request`,{data:{email:`owner-${randomUUID()}@example.com`}})).ok()).toBe(true);
     const ownerLink=mail.pop()!;
-    const registered=await owner.request.post(`${base}/api/auth/email/consume`,{data:{token:new URL(ownerLink).hash.slice('#email-signin='.length),confirm:true,acceptedLegalVersion:'2026-10-14',target:'current'}});expect(registered.ok()).toBe(true);
+    const registered=await owner.request.post(`${base}/api/auth/email/consume`,{data:{token:new URL(ownerLink).hash.slice('#email-signin='.length),confirm:true,target:'current'}});expect(registered.ok()).toBe(true);
     const ownerAuth=(await registered.json()).data,headers={'X-Kanvas-CSRF':ownerAuth.csrfToken};
     const created=await owner.request.post(`${base}/api/sessions`,{headers,data:{name:'Private paired owner session',initialDisplay:false}});expect(created.ok()).toBe(true);const session=(await created.json()).data;
     const displayResponse=await owner.request.post(`${base}/api/sessions/${session.id}/displays`,{headers,data:{name:'Paired screen',width:1200,height:800,pixelRatio:1}});expect(displayResponse.ok()).toBe(true);const display=(await displayResponse.json()).data;

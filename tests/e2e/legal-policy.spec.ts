@@ -2,7 +2,7 @@ import {test,expect} from './support';
 import {emailRuntime,beginEmailConnector} from './email-oauth-fixture';
 import {testPolicy} from '../fixtures/legal-policy';
 
-for (const policy of [null,{...testPolicy,version:'2026-12-09'}]) test('policy '+(policy?'configured':'unset')+' for sign-in and OAuth',async({page,browser})=>{
+for (const policy of [null,{...testPolicy,version:'2026-12-09'},{termsUrl:'',privacyUrl:' stray\u00a0link',version:' value '}]) test('policy '+(!policy?'unset':policy.termsUrl?'configured':'partial-malformed')+' for sign-in and OAuth',async({page,browser})=>{
   const h=await emailRuntime(policy);
   const connectorContext=await browser.newContext({viewport:page.viewportSize()!});
   try{
@@ -18,18 +18,19 @@ for (const policy of [null,{...testPolicy,version:'2026-12-09'}]) test('policy '
     const accept=page.getByRole('checkbox',{name:/I accept/});
     if(policy){
       await expect(page.getByRole('link',{name:'Privacy Policy'})).toHaveAttribute('href',policy.privacyUrl);
-      await expect(page.getByRole('link',{name:'Terms of Use'})).toHaveAttribute('href',policy.termsUrl);
-      await confirm.click();await expect(page.getByRole('alert')).toContainText('Accept the Terms');await accept.check();
+      const terms=page.getByRole('link',{name:'Terms of Use'});
+      if(policy.termsUrl)await expect(terms).toHaveAttribute('href',policy.termsUrl);else await expect(terms).toHaveCount(0);
+      await expect(accept).not.toBeChecked();
     }else{
       await expect(accept).toHaveCount(0);await expect(page.getByRole('link',{name:/Privacy Policy|Terms of Use/})).toHaveCount(0);
     }
     await Promise.all([page.waitForURL(h.base+'/start'),confirm.click()]);
     expect((await page.request.get(h.base+'/api/auth/me')).status()).toBe(200);
-    expect(await h.runtime.store.list('legal-acceptance')).toHaveLength(policy?1:0);
+    expect(await h.runtime.store.list('legal-acceptance')).toHaveLength(0);
     const origin=await connectorContext.newPage(),confirmation=await connectorContext.newPage();
     const c=await beginEmailConnector(h,origin), link=await c.request('oauth-'+email);
     await c.confirm(confirmation,link);await c.exchange();
     const records=await h.runtime.store.list('legal-acceptance');
-    if(policy){expect(records).toHaveLength(2);for(const record of records)expect(record).toMatchObject(policy);}else expect(records).toEqual([]);
+    if(policy){expect(records).toHaveLength(1);for(const record of records)expect(record).toMatchObject(policy);}else expect(records).toEqual([]);
   }finally{await connectorContext.close();await page.close();await h.close();}
 });

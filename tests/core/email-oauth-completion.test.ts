@@ -1,32 +1,50 @@
 import {afterEach,describe,expect,it} from 'vitest';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
+import {testPolicy, policyCases} from '../fixtures/legal-policy';
+import type {LegalPolicy} from '../../src/shared/legal';
 import {startHarness,success,type Harness} from './harness';
 
 describe('independent email OAuth completion',()=>{
  let h:Harness;afterEach(async()=>{await h?.close();});
- async function setup(){
-  let link='';h=await startHarness({legalPolicy:{privacyUrl:'https://example.org/p',termsUrl:'https://example.org/t',version:'2026-12-09'},signinMailer:async(_email,url)=>{link=url;}});
+ async function setup(policy:Partial<LegalPolicy>|null=testPolicy){
+  let link='';h=await startHarness({legalPolicy:policy??undefined,signinMailer:async(_email,url)=>{link=url;}});
   const origin=h.browser(),email=h.browser(),callback='https://client.example/callback?preserved=yes',verifier=randomBytes(32).toString('base64url'),state='opaque-ø &?'+randomUUID();
   const registration=await origin.raw('/oauth/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({client_name:'Email client',redirect_uris:[callback],grant_types:['authorization_code'],response_types:['code'],token_endpoint_auth_method:'none'})});
   expect(registration.status).toBe(201);const client=await registration.json();
   const params=new URLSearchParams({client_id:client.client_id,redirect_uri:callback,response_type:'code',scope:'read publish',resource:'http://127.0.0.1/mcp',state,code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')});
   const pending=await origin.raw('/oauth/authorize?'+params);expect(pending.status).toBe(303);const requestId=new URL(pending.headers.get('location')!).searchParams.get('authorize')!;
-  for (const acceptedLegalVersion of [undefined,'stale']) expect((await origin.request('POST','/api/auth/email/request',{email:'independent@example.invalid',authorizationRequestId:requestId,acceptedLegalVersion})).status).toBe(400);
-  success(await origin.request('POST','/api/auth/email/request',{email:'independent@example.invalid',authorizationRequestId:requestId,acceptedLegalVersion:'2026-12-09'}));
-  const token=new URL(link).hash.slice('#email-signin='.length),body={token,confirm:true,acceptedLegalVersion:'2026-12-09',target:'current'};
-  const exchange=(code:string,overrides:Record<string,string>={})=>email.raw('/oauth/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',client_id:client.client_id,redirect_uri:callback,resource:'http://127.0.0.1/mcp',code,code_verifier:verifier,...overrides}).toString()});
+  success(await origin.request('POST','/api/auth/email/request',{email:'independent@example.invalid',authorizationRequestId:requestId}));
+  const token=new URL(link).hash.slice('#email-signin='.length),body={token,confirm:true,policyAccepted:true,target:'current'};
+  const exchange=(code:string,overrides:Record<string,string>={})=>h.browser().raw('/oauth/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',client_id:client.client_id,redirect_uri:callback,resource:'http://127.0.0.1/mcp',code,code_verifier:verifier,...overrides}).toString()});
   return {origin,email,body,requestId,state,params,client,exchange};
  }
- it('requires deliberate legal consent and rejects injected callback, state, client and PKCE fields',async()=>{
+ it('requires deliberate confirmation and rejects injected callback, state, client and PKCE fields',async()=>{
   const f=await setup();success(await f.email.request('POST','/api/auth/email/inspect',{token:f.body.token}));expect(await h.runtime.store.list('oauth-code')).toHaveLength(0);
-  for(const extra of [{confirm:false},{acceptedLegalVersion:'old'},{redirectUri:'https://evil.example'},{state:'swapped'},{client_id:'swapped'},{code_challenge:'swapped'},{requestId:'swapped'}])expect((await f.email.request('POST','/api/auth/email/consume',{...f.body,...extra})).status).toBe(400);
+  for(const extra of [{confirm:false},{redirectUri:'https://evil.example'},{state:'swapped'},{client_id:'swapped'},{code_challenge:'swapped'},{requestId:'swapped'}])expect((await f.email.request('POST','/api/auth/email/consume',{...f.body,...extra})).status).toBe(400);
   expect((await f.email.request('POST','/api/auth/email/consume',f.body,{origin:'https://evil.example'})).status).toBe(403);
   expect(await h.runtime.store.list('oauth-code')).toHaveLength(0);expect(Number((await h.runtime.store.db.prepare('SELECT COUNT(*) n FROM users').get())!.n)).toBe(0);
   const result=success(await f.email.request<{redirectUri:string}>('POST','/api/auth/email/consume',f.body)),url=new URL(result.redirectUri);expect(url.searchParams.get('state')).toBe(f.state);expect(url.searchParams.get('preserved')).toBe('yes');expect(url.searchParams.get('iss')).toBe('http://127.0.0.1');
-  expect(await h.runtime.store.list('legal-acceptance')).toEqual([expect.objectContaining({version:'2026-12-09',termsUrl:'https://example.org/t',privacyUrl:'https://example.org/p'})]);
+  expect(await h.runtime.store.list('legal-acceptance')).toEqual([expect.objectContaining(testPolicy)]);
   for(const override of [{code_verifier:randomBytes(32).toString('base64url')},{client_id:randomUUID()},{redirect_uri:'https://evil.example'},{resource:'https://evil.example/mcp'}])expect((await f.exchange(url.searchParams.get('code')!,override)).status).toBe(400);
   const code=url.searchParams.get('code')!;expect((await f.exchange(code)).status).toBe(200);expect((await f.exchange(code)).status).toBe(400);
   expect((await f.origin.request('GET','/api/auth/me')).status).toBe(401);expect((await f.email.request('GET','/api/auth/me')).status).toBe(401);
+ });
+ it.each(policyCases)('completes a connector with $name settings',async({policy})=>{
+  const f=await setup(policy), result=success(await f.email.request<{redirectUri:string}>('POST','/api/auth/email/consume',f.body));
+  expect((await f.exchange(new URL(result.redirectUri).searchParams.get('code')!)).status).toBe(200);
+  const records=await h.runtime.store.list('legal-acceptance');
+  expect(records).toEqual(policy?.version?[expect.objectContaining({version:policy.version})]:[]);
+ });
+ it('exchanges an outstanding email grant after a policy change and restart',async()=>{
+  const f=await setup(),previous=h;
+  success(await f.email.request('POST','/api/auth/email/inspect',{token:f.body.token}));
+  await previous.shutdown();
+  try {
+   h=await startHarness({database:previous.database,legalPolicy:{version:'new'}});
+   const result=success(await h.browser().request<{redirectUri:string}>('POST','/api/auth/email/consume',f.body));
+   expect((await f.exchange(new URL(result.redirectUri).searchParams.get('code')!)).status).toBe(200);
+   expect(await h.runtime.store.list('legal-acceptance')).toEqual([expect.objectContaining(testPolicy)]);
+  } finally {await h.close(); await previous.close();}
  });
  it('rejects invalid authorization state and PKCE before an email request can be issued',async()=>{
   const f=await setup(),before=(await h.runtime.store.list('oauth-consent')).length;

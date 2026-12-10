@@ -46,7 +46,7 @@ The hosted version is free to try. Setup guides for each agent are at [https://o
 
 ### Self-hosted
 
-To link your own terms and privacy notice during sign-in, [configure a policy version and its two URLs](docs/legal-review.md). Leave all three unset to omit policy acceptance.
+To link your own terms and privacy notice during sign-in, [configure optional policy links and acceptance recording](docs/legal-review.md). Leave all three unset to omit policy acceptance.
 
 Follow the [self-hosting guide](docs/operations/self-hosting.md), or hand this repository to your agent and ask it to install and verify it.
 

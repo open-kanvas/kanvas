@@ -12,7 +12,7 @@ export async function emailRuntime(legalPolicy:typeof testPolicy|null=testPolicy
 }
 export type EmailRuntime=Awaited<ReturnType<typeof emailRuntime>>;
 export async function emailAccount(h:EmailRuntime,request:APIRequestContext,email='existing-'+randomUUID()+'@example.invalid'){
- expect((await request.post(h.base+'/api/auth/email/request',{data:{email}})).status()).toBe(200);const token=new URL(h.mail.pop()!).hash.slice('#email-signin='.length),response=await request.post(h.base+'/api/auth/email/consume',{data:{token,confirm:true,acceptedLegalVersion:'2026-10-14'}});expect(response.status()).toBe(200);return {...(await response.json()).data,email};
+ expect((await request.post(h.base+'/api/auth/email/request',{data:{email}})).status()).toBe(200);const token=new URL(h.mail.pop()!).hash.slice('#email-signin='.length),response=await request.post(h.base+'/api/auth/email/consume',{data:{token,confirm:true}});expect(response.status()).toBe(200);return {...(await response.json()).data,email};
 }
 export async function beginEmailConnector(h:EmailRuntime,page:Page,scope='read publish'){
  const callback='https://email-test-client.example/callback',verifier=randomBytes(32).toString('base64url'),state=randomUUID()+'x'.repeat(4096),registration=await page.request.post(h.base+'/oauth/register',{data:{client_name:'Email acceptance client',redirect_uris:[callback],grant_types:['authorization_code','refresh_token'],response_types:['code'],token_endpoint_auth_method:'none',scope}});expect(registration.status()).toBe(201);const client=await registration.json();

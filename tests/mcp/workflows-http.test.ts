@@ -241,7 +241,7 @@ describe('workflows over both MCP protocols', () => {
         const auth = await b.raw(`/oauth/authorize?${query}`), requestId = new URL(auth.headers.get('location')!, ORIGIN).searchParams.get('authorize')!;
         expect((await b.raw('/mcp/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status).toBe(410);
         {
-            const result = success(await b.request<any>('POST', '/api/auth/email/request', { email: `verification-${randomUUID()}@example.com`, authorizationRequestId: requestId, acceptedLegalVersion: '2026-10-14' }));
+            const result = success(await b.request<any>('POST', '/api/auth/email/request', { email: `verification-${randomUUID()}@example.com`, authorizationRequestId: requestId }));
             expect(mail).toHaveLength(1);
             expect(result.authenticated).toBe(false);
             expect(JSON.stringify(result).includes('#email-signin=')).toBe(false);
@@ -254,8 +254,9 @@ describe('workflows over both MCP protocols', () => {
             await main.body?.cancel();
             const token = new URL(mail[0].link).hash.slice('#email-signin='.length), inspect = success(await b.request<any>('POST', '/api/auth/email/inspect', { token }));
             expect(inspect.connection).toMatchObject({ requestId, clientName: 'Explicit test connector', scopes: ['read', 'publish'] });
-            const consent = success(await b.request<any>('POST', '/api/auth/email/consume', { token, confirm: true, acceptedLegalVersion: '2026-10-14' }));
+            const consent = success(await b.request<any>('POST', '/api/auth/email/consume', { token, confirm: true }));
             expect(consent.approved).toBe(true);
+            expect(await h.runtime.store.list('legal-acceptance')).toEqual([]);
             expect((await b.request('POST', '/api/auth/email/complete', {})).status).toBe(410);
             expect((await b.request('GET', '/api/auth/me')).status).toBe(401);
             const code = new URL(consent.redirectUri).searchParams.get('code')!;
@@ -278,7 +279,7 @@ describe('workflows over both MCP protocols', () => {
             finally {
                 await connected.close();
             }
-            const reused = await b.request('POST', '/api/auth/email/consume', { token, confirm: true, acceptedLegalVersion: '2026-10-14' });
+            const reused = await b.request('POST', '/api/auth/email/consume', { token, confirm: true });
             expect(reused.status).toBe(410);
         }
     });

@@ -60,8 +60,6 @@ test('sign-in approval code, checkbox and text occupy separate readable regions'
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   let consumeRequests=0;page.on('request',request=>{if(new URL(request.url()).pathname==='/api/auth/email/consume')consumeRequests++;});
   const approve=page.getByRole('button',{name:'Approve requesting device',exact:true});
-  await approve.click();await expect(page.getByRole('alert')).toContainText('Accept the Terms of Use');expect(consumeRequests).toBe(0);
-  await page.getByRole('checkbox',{name:/I accept/}).check();
   await approve.click();await expect(page.getByRole('alert')).toContainText('Confirm that you started this request');expect(consumeRequests).toBe(0);
   await checkbox.check();await expect(approve).toBeEnabled();await expect(page.getByRole('alert')).toHaveCount(0);expect(consumeRequests).toBe(0);
  }finally{await page.close();server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));await runtime.close();}

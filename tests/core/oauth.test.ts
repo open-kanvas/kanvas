@@ -288,7 +288,7 @@ describe('cross-device sign-in approval',()=>{
   it('retains explicit current-device sign-in and never approves other concurrent requests for the email',async()=>{
     const {origin,phone,token,links}=await setup(),second=h.browser();
     success(await second.request('POST','/api/auth/email/request',{email:'cross-device@example.com'}));const secondToken=new URL(links.at(-1)!).hash.split('=')[1];
-    success(await phone.request('POST','/api/auth/email/consume',{token,confirm:true,acceptedLegalVersion:'2026-10-14',target:'current'}));
+    success(await phone.request('POST','/api/auth/email/consume',{token,confirm:true,target:'current'}));
     success(await phone.request('GET','/api/auth/me'));denied(await origin.request('POST','/api/auth/email/complete',{}),[410]);
     expect(success(await second.request('GET','/api/auth/email/status'))).toEqual({status:'pending'});
     success(await phone.request('POST','/api/auth/email/deny',{token:secondToken}));
@@ -298,15 +298,14 @@ describe('cross-device sign-in approval',()=>{
 describe("oauth coverage 3", () => {
 
 let h!:Harness;afterEach(async()=>{await h?.close();});
-it('requires current version acceptance at final email confirmation and stores it atomically',async()=>{
+it('records optional acceptance after final email confirmation',async()=>{
  let link='';h=await startHarness({signinMailer:async(_email,url)=>{link=url;}});const browser=h.browser();
  success(await browser.request('POST','/api/auth/email/request',{email:'legal@example.invalid'}));const token=new URL(link).hash.split('=')[1];
- for(const acceptedLegalVersion of [undefined,'old'])expect((await browser.request('POST','/api/auth/email/consume',{token,confirm:true,...(acceptedLegalVersion?{acceptedLegalVersion}:{})})).status).toBe(400);
  expect(await h.runtime.store.list('legal-acceptance')).toHaveLength(0);
  success(await browser.request('POST','/api/auth/email/inspect',{token}));
- const signed=success(await browser.request<any>('POST','/api/auth/email/consume',{token,confirm:true,acceptedLegalVersion:'2026-10-14'}));
- expect(await h.runtime.store.get('legal-acceptance',`${signed.user.id}:2026-10-14`)).toMatchObject({userId:signed.user.id,version:'2026-10-14',method:'email-confirmation'});
- expect((await browser.request('POST','/api/auth/email/consume',{token,confirm:true,acceptedLegalVersion:'2026-10-14'})).status).toBe(410);
+ const signed=success(await browser.request<any>('POST','/api/auth/email/consume',{token,confirm:true,policyAccepted:true}));
+ expect(await h.runtime.store.list('legal-acceptance')).toEqual([expect.objectContaining({userId:signed.user.id,version:'2026-10-14',method:'email-confirmation'})]);
+ expect((await browser.request('POST','/api/auth/email/consume',{token,confirm:true})).status).toBe(410);
  for(const path of ['/legal/privacy','/legal/terms','/legal/2026-10-14/privacy','/legal/2026-10-14/terms']){const response=await fetch(h.baseUrl+path);expect(response.status).toBe(404);}
 });
 });
@@ -315,20 +314,20 @@ describe("oauth coverage 4", () => {
 
 let h!:Harness;afterEach(async()=>{await h?.close();});
 it('requires fresh email for OAuth and completes in the email browser without signing in either browser',async()=>{
- let link='';h=await startHarness({signinMailer:async(_email,url)=>{link=url;}});const owner=h.browser(),origin=h.browser(),emailBrowser=h.browser();success(await owner.request('POST','/api/auth/email/request',{email:'owner@example.invalid'}));const initialToken=new URL(link).hash.split('=')[1];const initial=success(await owner.request<any>('POST','/api/auth/email/consume',{token:initialToken,confirm:true,acceptedLegalVersion:'2026-10-14'}));owner.user=initial.user;owner.csrf=initial.csrfToken;const verifier=randomBytes(32).toString('base64url'),callback='https://client.example/callback';
+ let link='';h=await startHarness({signinMailer:async(_email,url)=>{link=url;}});const owner=h.browser(),origin=h.browser(),emailBrowser=h.browser();success(await owner.request('POST','/api/auth/email/request',{email:'owner@example.invalid'}));const initialToken=new URL(link).hash.split('=')[1];const initial=success(await owner.request<any>('POST','/api/auth/email/consume',{token:initialToken,confirm:true}));owner.user=initial.user;owner.csrf=initial.csrfToken;const verifier=randomBytes(32).toString('base64url'),callback='https://client.example/callback';
  const registered=await owner.raw('/oauth/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({client_name:'Email test',redirect_uris:[callback],grant_types:['authorization_code'],response_types:['code'],token_endpoint_auth_method:'none'})});const client=await registered.json();
  const state='opaque-'+ 'x'.repeat(1500),query=new URLSearchParams({client_id:client.client_id,redirect_uri:callback,response_type:'code',scope:'read publish',resource:'http://127.0.0.1/mcp',state,code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')});
  const authorize=await origin.raw('/oauth/authorize?'+query);expect(authorize.status).toBe(303);const requestId=new URL(authorize.headers.get('location')!).searchParams.get('authorize');
  expect((await owner.request('POST','/api/oauth/approve',{requestId,approve:true,accessMode:'account'})).status).toBe(403);
- success(await origin.request('POST','/api/auth/email/request',{email:owner.user!.username,authorizationRequestId:requestId,acceptedLegalVersion:'2026-10-14'}));
+ success(await origin.request('POST','/api/auth/email/request',{email:owner.user!.username,authorizationRequestId:requestId}));
  const token=new URL(link).hash.split('=')[1];expect((await origin.request('POST','/api/auth/email/complete',{})).status).toBe(410);
- const confirmationResponse=await emailBrowser.request<any>('POST','/api/auth/email/consume',{token,confirm:true,acceptedLegalVersion:'2026-10-14',target:'current'}),confirmation=success(confirmationResponse);expect(confirmation).toEqual({approved:true,redirectUri:expect.any(String)});expect(confirmationResponse.headers.get('cache-control')).toBe('no-store');expect(confirmation).not.toHaveProperty('csrfToken');
+ const confirmationResponse=await emailBrowser.request<any>('POST','/api/auth/email/consume',{token,confirm:true,target:'current'}),confirmation=success(confirmationResponse);expect(confirmation).toEqual({approved:true,redirectUri:expect.any(String)});expect(confirmationResponse.headers.get('cache-control')).toBe('no-store');expect(confirmation).not.toHaveProperty('csrfToken');
  expect((await emailBrowser.request('POST','/api/auth/email/complete',{})).status).toBe(410);
  expect((await origin.request('POST','/api/auth/email/complete',{})).status).toBe(410);
  expect((await owner.request('POST','/api/oauth/approve',{requestId,approve:true,accessMode:'account'})).status).toBeGreaterThanOrEqual(400);
  const redirect=new URL(confirmation.redirectUri);expect(redirect.searchParams.get('state')).toBe(state);expect(redirect.searchParams.has('code')).toBe(true);expect(success(await origin.request('GET','/api/auth/email/status'))).toEqual({status:'connected'});expect((await emailBrowser.request('GET','/api/auth/me')).status).toBe(401);expect((await origin.request('GET','/api/auth/me')).status).toBe(401);
  expect((await origin.request('POST','/api/oauth/approve',{requestId,approve:true,accessMode:'account'})).status).toBeGreaterThanOrEqual(400);
- expect((await emailBrowser.request('POST','/api/auth/email/consume',{token,confirm:true,acceptedLegalVersion:'2026-10-14'})).status).toBe(410);
+ expect((await emailBrowser.request('POST','/api/auth/email/consume',{token,confirm:true})).status).toBe(410);
  const exchange=await emailBrowser.raw('/oauth/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',client_id:client.client_id,redirect_uri:callback,resource:'http://127.0.0.1/mcp',code:redirect.searchParams.get('code')!,code_verifier:verifier}).toString()});expect(exchange.status).toBe(200);
 
 });

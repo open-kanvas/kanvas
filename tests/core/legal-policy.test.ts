@@ -1,33 +1,52 @@
-import {expect,it} from 'vitest';
-import {configuredPolicy} from '../../src/server/legal.js';
-import {testPolicy} from '../fixtures/legal-policy.js';
-import {startHarness,success} from './harness.js';
+import {expect,it,vi} from 'vitest';
+import {testPolicy,policyCases} from '../fixtures/legal-policy.js';
+import {startHarness,success,type Harness} from './harness.js';
 
-it('requires a complete policy or no policy',()=>{
- expect(configuredPolicy()).toBeNull();
- expect(configuredPolicy({privacyUrl:'',termsUrl:'',version:''})).toBeNull();
- expect(configuredPolicy(testPolicy)).toEqual(testPolicy);
- for(const field of ['privacyUrl','termsUrl','version']) expect(()=>configuredPolicy({...testPolicy,[field]:''})).toThrow();
- for(const version of [' bad','bad:id','/','x'.repeat(81),'a\nb']) expect(()=>configuredPolicy({...testPolicy,version})).toThrow();
-});
-it.each(['not a URL','javascript:alert(1)','//example.org/t','http://example.org/t','https:///t','https://u:p@example.org','https://foo\\bar/p','https://ex\nample.org'])('rejects invalid policy address %j',url=>{
- for(const field of ['privacyUrl','termsUrl'])expect(()=>configuredPolicy({...testPolicy,[field]:url})).toThrow();
-});
-it('keeps historical acceptance intact and never invents acceptance when unconfigured',async()=>{
- let link='';const h=await startHarness({legalPolicy:undefined,signinMailer:async(_email,url)=>{link=url;}});
+async function request(h:Harness,link:()=>string){
+ const b=h.browser();
+ success(await b.request('POST','/api/auth/email/request',{email:'receipt@example.invalid'}));
+ const token=new URL(link()).hash.split('=')[1];
+ const details=success(await b.request<{legalPolicy:unknown}>('POST','/api/auth/email/inspect',{token}));
+ return {token,details};
+}
+function consume(h:Harness, token:string, policyAccepted?:unknown){
+ return h.browser().request<{user:{id:string}}>('POST','/api/auth/email/consume',{token,confirm:true,policyAccepted});
+}
+it.each(policyCases)('starts and signs in with $name settings',async({policy})=>{
+ let url='';const h=await startHarness({legalPolicy:policy??undefined,signinMailer:async(_email,link)=>{url=link;}});
  try{
-   const b=h.browser(),email='historical@example.invalid';
-   success(await b.request('POST','/api/auth/email/request',{email}));
-   const first=success(await b.request<{user:{id:string}}>('POST','/api/auth/email/consume',{token:new URL(link).hash.split('=')[1],confirm:true}));
-   expect(await h.runtime.store.list('legal-acceptance')).toEqual([]);
-   const historical={id:first.user.id+':old',userId:first.user.id,version:'old',acceptedAt:'2020-01-01',method:'email-confirmation',documentHash:'historical'};
-   await h.runtime.store.put('legal-acceptance',historical);
-   expect(success(await b.request('GET','/api/auth/options'))).toMatchObject({legalPolicy:null});
-   success(await b.request('POST','/api/auth/email/request',{email}));
-   const token=new URL(link).hash.split('=')[1];
-   expect(success(await b.request('POST','/api/auth/email/inspect',{token}))).toMatchObject({legalPolicy:null});
-   expect((await b.request('POST','/api/auth/email/consume',{token,confirm:true,acceptedLegalVersion:'stale'})).status).toBe(400);
-   expect(success(await b.request('POST','/api/auth/email/consume',{token,confirm:true}))).toMatchObject({user:{id:first.user.id}});
-   expect(await h.runtime.store.list('legal-acceptance')).toEqual([historical]);
+  const first=await request(h,()=>url);
+  expect(first.details.legalPolicy).toEqual(policy&&Object.values(policy).some(Boolean)?{privacyUrl:'',termsUrl:'',version:'',...policy}:null);
+  const user=success(await consume(h,first.token)).user;
+  expect(await h.runtime.store.list('legal-acceptance')).toEqual([]);
+  const second=await request(h,()=>url);success(await consume(h,second.token,true));
+  expect(await h.runtime.store.list('legal-acceptance')).toEqual(policy?.version?[expect.objectContaining({userId:user.id,version:policy.version})]:[]);
+  expect((await consume(h,second.token,true)).status).toBe(410);
+ }finally{await h.close();}
+});
+it('honours the displayed version after restart and preserves first and historical receipts',async()=>{
+ let url='';const signinMailer=async(_email:string,link:string)=>{url=link;};
+ const first=await startHarness({legalPolicy:testPolicy,signinMailer});
+ try{
+  const initial=await request(first,()=>url),{user}=success(await consume(first,initial.token));
+  const historical={id:user.id+':next',userId:user.id,version:'next',acceptedAt:'2020-01-01',method:'email-confirmation',documentHash:'historical'};
+  await first.runtime.store.put('legal-acceptance',historical);
+  const pending=await request(first,()=>url);await first.shutdown();
+  const next=await startHarness({database:first.database,legalPolicy:{version:'next'},signinMailer});
+  try{
+   success(await consume(next,pending.token,true));
+   const records=await next.runtime.store.list('legal-acceptance');
+   expect(records).toEqual([historical,expect.objectContaining({...testPolicy,userId:user.id})]);
+   const another=await request(next,()=>url);success(await consume(next,another.token,true));
+   expect(await next.runtime.store.list('legal-acceptance')).toEqual(records);
+  }finally{await next.close();}
+ }finally{await first.close();}
+});
+it('does not undo sign-in if optional receipt storage fails',async()=>{
+ let url='';const h=await startHarness({signinMailer:async(_email,link)=>{url=link;}});
+ try{
+  const {token}=await request(h,()=>url),store=h.runtime.store,put=store.put.bind(store);
+  vi.spyOn(store,'put').mockImplementation(async(kind,value)=>{if(kind==='legal-acceptance')throw new Error('receipt unavailable');await put(kind,value);});
+  success(await consume(h,token,true));expect((await consume(h,token,true)).status).toBe(410);
  }finally{await h.close();}
 });

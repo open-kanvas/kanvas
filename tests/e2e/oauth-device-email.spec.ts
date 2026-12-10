@@ -41,10 +41,10 @@ for (const target of ['current', 'origin'] as const) test(`device flow replaces 
     let approvalRequests=0;page.on('request',request=>{if(request.method()==='POST'&&new URL(request.url()).pathname==='/api/oauth/approve')approvalRequests++;});
     if(target==='origin') {
       const confirmation=await owner.newPage();let deviceRegistrations=0;confirmation.on('request',request=>{if(new URL(request.url()).pathname==='/api/devices/register')deviceRegistrations++;});await confirmation.goto(mail[0]);
-      await confirmation.getByRole('checkbox',{name:/I accept/}).check();await confirmation.getByRole('checkbox',{name:/I started/}).check();await confirmation.getByRole('button',{name:'Approve requesting device',exact:true}).click();
+      await confirmation.getByRole('checkbox',{name:/I started/}).check();await confirmation.getByRole('button',{name:'Approve requesting device',exact:true}).click();
       await expect(confirmation.getByRole('status')).toContainText('Return to that screen');expect(deviceRegistrations).toBe(0);
     } else {
-      await page.goto(mail[0]);await expect(page.getByRole('button',{name:'Sign in here and connect',exact:true})).toHaveCount(0);await page.getByRole('checkbox',{name:/I accept/}).check();await page.getByRole('button',{name:'Sign in and review connection code',exact:true}).click();
+      await page.goto(mail[0]);await expect(page.getByRole('button',{name:'Sign in here and connect',exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Sign in and review connection code',exact:true}).click();
     }
     await expect(page.getByRole('heading',{name:'Device reconnect client',exact:true})).toBeVisible();
     expect(approvalRequests).toBe(0);

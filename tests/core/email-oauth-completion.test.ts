@@ -35,15 +35,16 @@ describe('independent email OAuth completion',()=>{
   const records=await h.runtime.store.list('legal-acceptance');
   expect(records).toEqual(policy?.version?[expect.objectContaining({version:policy.version})]:[]);
  });
- it('exchanges an outstanding email grant after a policy change and restart',async()=>{
+ it.each([{version:'new'},undefined])('exchanges an outstanding email grant after restart with %j',async(newPolicy)=>{
   const f=await setup(),previous=h;
   success(await f.email.request('POST','/api/auth/email/inspect',{token:f.body.token}));
   await previous.shutdown();
   try {
-   h=await startHarness({database:previous.database,legalPolicy:{version:'new'}});
+   h=await startHarness({database:previous.database,legalPolicy:newPolicy});
    const result=success(await h.browser().request<{redirectUri:string}>('POST','/api/auth/email/consume',f.body));
    expect((await f.exchange(new URL(result.redirectUri).searchParams.get('code')!)).status).toBe(200);
    expect(await h.runtime.store.list('legal-acceptance')).toEqual([expect.objectContaining(testPolicy)]);
+   expect((await h.browser().request('POST','/api/auth/email/consume',f.body)).status).toBe(410);
   } finally {await h.close(); await previous.close();}
  });
  it('rejects invalid authorization state and PKCE before an email request can be issued',async()=>{

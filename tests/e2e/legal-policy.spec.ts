@@ -34,3 +34,17 @@ for (const policy of [null,{...testPolicy,version:'2026-12-09'},{termsUrl:'',pri
     if(policy){expect(records).toHaveLength(1);for(const record of records)expect(record).toMatchObject(policy);}else expect(records).toEqual([]);
   }finally{await connectorContext.close();await page.close();await h.close();}
 });
+
+test('policy options failure does not prevent the connector request',async({page,browser,diagnostics})=>{
+ const h=await emailRuntime(),context=await browser.newContext();
+ try{
+  const c=await beginEmailConnector(h,page);
+  diagnostics.allowHttp(page,'/api/auth/options',503);
+  await page.route('**/api/auth/options',route=>route.fulfill({status:503,body:'unavailable'}));
+  await page.goto(c.url);await page.getByLabel('Email address',{exact:true}).fill('options@example.invalid');
+  await page.getByRole('button',{name:'Continue with email',exact:true}).click();
+  await expect.poll(()=>h.mail.length).toBe(1);
+  await c.confirm(await context.newPage(),h.mail.pop()!);await c.exchange();
+  expect(await h.runtime.store.list('legal-acceptance')).toEqual([expect.objectContaining(testPolicy)]);
+ }finally{await context.close();await page.close();await h.close();}
+});

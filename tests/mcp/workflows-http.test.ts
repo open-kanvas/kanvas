@@ -256,6 +256,7 @@ describe('workflows over both MCP protocols', () => {
             expect(inspect.connection).toMatchObject({ requestId, clientName: 'Explicit test connector', scopes: ['read', 'publish'] });
             const consent = success(await b.request<any>('POST', '/api/auth/email/consume', { token, confirm: true }));
             expect(consent.approved).toBe(true);
+            expect(await h.runtime.store.list('legal-acceptance')).toEqual([]);
             expect((await b.request('POST', '/api/auth/email/complete', {})).status).toBe(410);
             expect((await b.request('GET', '/api/auth/me')).status).toBe(401);
             const code = new URL(consent.redirectUri).searchParams.get('code')!;

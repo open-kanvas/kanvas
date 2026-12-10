@@ -16,7 +16,7 @@ it.each(policyCases)('starts and signs in with $name settings',async({policy})=>
  let url='';const h=await startHarness({legalPolicy:policy??undefined,signinMailer:async(_email,link)=>{url=link;}});
  try{
   const first=await request(h,()=>url);
-  expect(first.details.legalPolicy).toEqual(policy?{privacyUrl:'',termsUrl:'',version:'',...policy}:null);
+  expect(first.details.legalPolicy).toEqual(policy&&Object.values(policy).some(Boolean)?{privacyUrl:'',termsUrl:'',version:'',...policy}:null);
   const user=success(await consume(h,first.token)).user;
   expect(await h.runtime.store.list('legal-acceptance')).toEqual([]);
   const second=await request(h,()=>url);success(await consume(h,second.token,true));

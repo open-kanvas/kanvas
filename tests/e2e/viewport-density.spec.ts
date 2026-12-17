@@ -28,7 +28,12 @@ test('root density preserves metadata, sharing, true empty state, keyboard links
  await expect(page.getByText('No content yet',{exact:true}).first()).toBeVisible();await expect(page.getByText('Nothing shown',{exact:true})).toHaveCount(0);
  const card=page.locator('.overview-session').first(),badge=card.locator('.overview-sharing');await expect(badge).toHaveAttribute('data-sharing','private');
  expect(await badge.evaluate(el=>{const p=el.parentElement!.getBoundingClientRect(),r=el.getBoundingClientRect();return p.right-r.right<15&&p.bottom-r.bottom<15;})).toBe(true);
- await expect(card.locator('header')).toContainText('connected');await expect(card.locator('time')).toHaveAttribute('datetime',/.+/);
+ // Metadata is opt-in; verify both the default absence and the enabled contract.
+ await expect(card.locator('.overview-counts')).toHaveCount(0);await expect(card.locator('time')).toHaveCount(0);
+ const preferences=(await sessionApi<any>(page,'/api/preferences')).data;
+ expect((await sessionApi(page,'/api/preferences','PATCH',{expectedRevision:preferences.revision,overview:{showMetadata:true}})).status).toBe(200);
+ await page.reload();await expect(page.locator('.overview-session')).toHaveCount(37);
+ await expect(card.locator('.overview-counts')).toContainText('connected');await expect(card.locator('time')).toHaveAttribute('datetime',/.+/);
  const link=card.getByRole('link').first();await link.focus();await expect(link).toBeFocused();expect(await link.evaluate(el=>getComputedStyle(el).outlineStyle)).not.toBe('none');
  expect(await page.locator('.overview-miniature[data-mounted=true]').count()).toBeLessThan(37);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  await page.screenshot({path:info.outputPath('root-density.png')});await link.press('Enter');await expect(page.locator('.viewer-shell')).toBeVisible();
@@ -88,4 +93,49 @@ test('explicit root and gallery zoom survives reload without overwriting reading
   await page.reload();await expect.poll(()=>surface.evaluate(el=>getComputedStyle(el).zoom)).toBe('1.25');
   expect((await sessionDetail(page,s)).session.config.readingFontSize).toBe(22);
  }finally{await client.close();}
+});
+
+test('viewer fills the resized CSS viewport and paints the page in the theme color',async({page})=>{
+ const s=await setup(page),d=await display(page,s,'Tablet');await page.goto('/view/'+s+'/'+d.id);
+ await shown(page,s,d.id,{version:1,template:'fact',title:'Tablet fit',data:{text:'Fills the window'}});
+ const shell=page.locator('.viewer-shell'),size=page.viewportSize()!;
+ // A browser page zoom-out gives the layout more CSS pixels. Without a keyboard the shell must not keep a pinned pixel height.
+ await page.setViewportSize({width:Math.round(size.width*1.25),height:Math.round(size.height*1.25)});
+ await expect.poll(()=>shell.evaluate(el=>({pinned:el.style.getPropertyValue('--viewer-height'),gap:Math.abs(innerHeight-el.getBoundingClientRect().height)}))).toEqual({pinned:'',gap:0});
+ expect(await page.evaluate(()=>[getComputedStyle(document.documentElement).backgroundColor,getComputedStyle(document.body).backgroundColor])).toEqual(['rgb(21, 21, 21)','rgb(21, 21, 21)']);
+ // Safari text autosizing would enlarge zoomed-out text again.
+ const adjustment=await page.evaluate(()=>{
+  const property=['text-size-adjust','-webkit-text-size-adjust'].find(name=>CSS.supports(name,'100%'));
+  return {property,value:property?getComputedStyle(document.documentElement).getPropertyValue(property):null};
+ });
+ expect(adjustment.property,'The engine must support an actual text autosizing property').toBeTruthy();
+ expect(adjustment.value).toBe('100%');
+});
+
+// Synthetic VisualViewport geometry exercises the event/height policy; this is
+// not a physical keyboard, Safari browser chrome, or pinch-gesture acceptance test.
+test('viewer releases keyboard height across close, zoom and orientation transitions',async({page})=>{
+ const s=await setup(page),d=await display(page,s,'Viewport transitions');await page.goto('/view/'+s+'/'+d.id);
+ await shown(page,s,d.id,{version:1,template:'fact',data:{text:'Viewport transitions'}});
+ const shell=page.locator('.viewer-shell');
+ const geometry=async(scale:number,occluded:number,event='resize')=>page.evaluate(({scale,occluded,event})=>{
+  const vv=window.visualViewport!;
+  Object.defineProperties(vv,{scale:{configurable:true,get:()=>scale},height:{configurable:true,get:()=>innerHeight-occluded}});
+  if(event==='orientationchange')window.dispatchEvent(new Event(event));else vv.dispatchEvent(new Event(event));
+ },{scale,occluded,event});
+ const pinned=()=>shell.evaluate(el=>el.style.getPropertyValue('--viewer-height'));
+ const full=async()=>{await expect.poll(pinned).toBe('');await expect.poll(()=>shell.evaluate(el=>Math.abs(innerHeight-el.getBoundingClientRect().height))).toBeLessThanOrEqual(1);};
+ await full();
+ await geometry(1,220);await expect.poll(pinned).toBe(String(await page.evaluate(()=>innerHeight-220))+'px');
+ await geometry(1,0);await full();
+ await geometry(1,220);await expect.poll(pinned).not.toBe('');
+ // Once zoomed, visual-viewport shrinkage cannot identify keyboard occlusion.
+ // Release an earlier keyboard pin rather than retaining a stale pixel height.
+ await geometry(1.5,220);await full();
+ await geometry(1,0);await full();
+ const size=page.viewportSize()!;
+ await page.setViewportSize({width:size.height,height:size.width});
+ await geometry(1,0,'orientationchange');await full();
+ await geometry(1,150,'orientationchange');await expect.poll(pinned).toBe(String(await page.evaluate(()=>innerHeight-150))+'px');
+ await page.setViewportSize(size);await geometry(1,0,'orientationchange');await full();
 });

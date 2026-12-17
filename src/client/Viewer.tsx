@@ -82,16 +82,19 @@ function StandardViewer({sessionId,displayId,state}:ViewerRoute&{state:ReturnTyp
     let disposed = false, timer: ReturnType<typeof setTimeout> | undefined;
     const report = () => {
       // Mobile keyboards can shrink the visual viewport without resizing the layout viewport.
-      // Preserve intentional pinch zoom, but keep normal-scale controls above the keyboard.
-      if (shell.current && window.visualViewport && window.visualViewport.scale === 1) shell.current.style.setProperty('--viewer-height', `${window.visualViewport.height}px`);
+      // Pin the height only while a keyboard covers part of the screen. Otherwise 100dvh fills the
+      // screen, also after a browser page zoom, where a stale pixel height leaves empty bars.
+      const vv = window.visualViewport, unscaled = !vv || Math.abs(vv.scale - 1) < 0.01;
+      if (shell.current && vv && unscaled && window.innerHeight - vv.height > 80) shell.current.style.setProperty('--viewer-height', `${vv.height}px`);
+      else if (shell.current) shell.current.style.removeProperty('--viewer-height');
       const rect = shell.current?.getBoundingClientRect(); if (!rect || rect.width < 1 || rect.height < 1 || disposed) return;
       void api(displayPath(sessionId, displayId), { method: 'PATCH', body: { width: Math.round(rect.width), height: Math.round(rect.height), pixelRatio: window.devicePixelRatio || 1 } }).catch(e => { if (!disposed && !(e instanceof ApiError && e.status===0)) setNotice(errorMessage(e)); });
     };
     const schedule = () => { clearTimeout(timer); timer = setTimeout(report, 180); };
     const observer = new ResizeObserver(schedule); if (shell.current) observer.observe(shell.current);
-    window.visualViewport?.addEventListener('resize', schedule); window.addEventListener('orientationchange', schedule); report();
+    window.visualViewport?.addEventListener('resize', schedule); window.addEventListener('resize', schedule); window.addEventListener('orientationchange', schedule); report();
     const heartbeat = setInterval(report, 30000);
-    return () => { disposed = true; clearTimeout(timer); clearInterval(heartbeat); observer.disconnect(); window.visualViewport?.removeEventListener('resize', schedule); window.removeEventListener('orientationchange', schedule); shell.current?.style.removeProperty('--viewer-height'); };
+    return () => { disposed = true; clearTimeout(timer); clearInterval(heartbeat); observer.disconnect(); window.visualViewport?.removeEventListener('resize', schedule); window.removeEventListener('resize', schedule); window.removeEventListener('orientationchange', schedule); shell.current?.style.removeProperty('--viewer-height'); };
   }, [Boolean(display), displayId, sessionId, state.connection === 'live', auth.captureOnly]);
   useEffect(() => {
     if (strip.active || !display || auth.captureOnly || display.revision === 0 || (display.view && paintedRevision !== display.revision) || failedRevision === display.revision || state.connection !== 'live' || display.appliedRevision === display.revision) return;

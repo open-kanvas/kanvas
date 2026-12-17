@@ -10,7 +10,6 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.{ts,tsx}'],
     maxWorkers: workers,
-    minWorkers: 1,
     // Ceilings for a busy host. A passing test does not wait for them.
     testTimeout: 30_000,
     hookTimeout: 30_000,

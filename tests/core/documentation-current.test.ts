@@ -26,7 +26,7 @@ it('reader references retain current API, privacy and storage boundaries',()=>{
  expect(help).not.toContain('existing local geoip-lite database');
  expect(help).toContain('optional operator-supplied local GeoLite2-City database');
  expect(help).toContain('never an external per-IP lookup');
- expect(text('docs/legal-review.md')).toContain('original browser tab may be closed');
+ expect(text('docs/integration/oauth-lifecycle.md')).toContain('The original tab shows **Check your email** and can be closed');
  expect(text('docs/agent-guidance.md')).toContain('activeContext:{sessionId}');
  expect(text('docs/usage-limits.md')).not.toContain('Session limits count all owned sessions, including ended/archived sessions.');
  expect(text('docs/statistical-visuals.md')).toContain('preserves forward history');

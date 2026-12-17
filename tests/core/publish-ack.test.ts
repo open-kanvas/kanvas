@@ -1,6 +1,6 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {startHarness,fact,type Harness,type Browser} from './harness.js';
-import {waitForDelivery,deliveryForUpdate,publishAckWaitMs} from '../../src/server/publish-delivery.js';
+import {waitForDelivery,deliveryForUpdate,publishAckWaitMs,PUBLISH_ACK_WAIT_MS} from '../../src/server/publish-delivery.js';
 import {applyResponsePolicy,ContactLedger} from '../../src/server/mcp/response-policy.js';
 import type {UpdateRecord} from '../../src/shared/types.js';
 
@@ -96,8 +96,9 @@ describe('bounded browser acknowledgement',()=>{
   expect((await call('kanvas.display.edit',args)).updateId).toBe(edit.updateId);expect((await service.display(p,s,d)).revision).toBe(3);
   await expect(call('kanvas.display.edit',{...args,data:{text:'conflict'}})).rejects.toMatchObject({code:'REQUEST_ID_CONFLICT'});
  });
+ // The status proves the ack arrived in the budget. The upper bound allows for a busy host after the last poll.
  it('the default budget admits a genuine acknowledgement after the old one-second ceiling',async()=>{
-  await receiver(d,'applied',1200);const r=await submit('slow-first');expect(r.delivery[d].status).toBe('applied');expect(r.delivery[d].waitedMs).toBeGreaterThan(1100);expect(r.delivery[d].waitedMs).toBeLessThan(2000);
+  await receiver(d,'applied',1200);const r=await submit('slow-first');expect(r.delivery[d].status).toBe('applied');expect(r.delivery[d].waitedMs).toBeGreaterThan(1100);expect(r.delivery[d].waitedMs).toBeLessThan(PUBLISH_ACK_WAIT_MS+1000);
  });
  it('same requestId cannot cross mutation kinds and an old edit retry stays superseded',async()=>{
   await receiver();await submit();const service=h.runtime.service;

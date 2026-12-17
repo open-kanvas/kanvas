@@ -18,14 +18,14 @@ Use Node.js 24+, npm and an isolated PostgreSQL instance. Do not use customer or
 ```sh
 npm ci
 npm run check:all
-npm test -- --maxWorkers=2
+npm test
 npm run build
 npm run test:e2e -- --workers=1
 ```
 
 Vitest requires `KANVAS_TEST_PG_HOST` and accepts `KANVAS_TEST_PG_PORT`, `KANVAS_TEST_PG_USER`, and `KANVAS_TEST_PG_DATABASE`. Tests create unique disposable schemas and remove them afterwards. The Playwright server also requires these test-specific settings and owns a fresh schema; it never inherits production database settings. Browser traces/video are disabled because authentication flows are real.
 
-Run heavy jobs sequentially on small hosts. Full Playwright coverage includes desktop and phone Chromium with one worker; it does not substitute for physical-device or cross-browser testing.
+Vitest uses one worker for each four CPU cores, from 2 to 16. On a small host, run `npm test -- --maxWorkers=2` and run heavy jobs sequentially. Full Playwright coverage includes desktop and phone Chromium with one worker; it does not substitute for physical-device or cross-browser testing.
 
 ## Changes
 

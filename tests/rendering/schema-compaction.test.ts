@@ -75,3 +75,21 @@ it('shares only independent constraints, retaining real description fields and o
   expect(after({template:'presentation',entry10:{description:'A',value:[20],literal}})).toBe(true);
   expect(JSON.stringify(compact)).toContain(JSON.stringify(literal));
 });
+
+for (const order of [['A','B','C'], ['C','B','A'], ['B','A','C']]) {
+  it('inlines single-use alias chains in definition order ' + order.join(','), () => {
+    const definitions: Record<string, unknown> = {A: {$ref:'#/$defs/B'}, B: {$ref:'#/$defs/C'}, C:{type:'string',minLength:2}};
+    const raw = {type:'object', properties:{x:{$ref:'#/$defs/A'}}, $defs:Object.fromEntries(order.map(name=>[name,definitions[name]])), description:'x'.repeat(50_000)};
+    const compact = compactSchemaReferences(raw), ajv = new Ajv({strict:false});
+    const before = ajv.compile(raw), after = ajv.compile(compact);
+    expect((compact.properties as any).x).toEqual({minLength:2,type:'string'});
+    for (const x of ['ok','',7,null]) expect(after({x})).toBe(before({x}));
+    expect(raw.properties.x).toEqual({$ref:'#/$defs/A'});
+  });
+}
+it('preserves recursive alias chains and reference siblings during inlining', () => {
+  const raw = {type:'object', properties:{x:{$ref:'#/$defs/A',maxItems:2}}, $defs:{A:{$ref:'#/$defs/B'}, B:{type:'array',items:{$ref:'#/$defs/A'}}}, description:'x'.repeat(50_000)};
+  const compact = compactSchemaReferences(raw), ajv = new Ajv({strict:false});
+  const before=ajv.compile(raw),after=ajv.compile(compact);
+  for(const x of [[],[[]],[[[]]],[[],[],[]],['bad'],3])expect(after({x}),JSON.stringify(x)).toBe(before({x}));
+});

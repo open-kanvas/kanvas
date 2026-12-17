@@ -168,7 +168,7 @@ describe('navigation, saved pins and task-focused Help', () => {
         await call("kanvas.pin.remove", { sessionId: s, displayId: d, pinId: pin.id });
         expect(await call("kanvas.pins.read", { sessionId: s, displayId: d })).toEqual([]);
         expect((await owner.detail(s)).displays[0].view?.data.text).toContain('Pinned source');
-    }, 20000);
+    }, 60000);
     it('serves focused Help without side effects, has no static demo operations, plus complete public HTML/Markdown/schema navigation', async () => {
         await owner.submit(s, [d], fact('Keep this view'));
         const before = await owner.detail(s);

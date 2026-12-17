@@ -24,6 +24,8 @@ export interface OAuthAccessCredential { id: string; tokenId: string; scopes: st
 export interface OAuthRefreshCredential { id: string; tokenId: string; scopes: string[]; expiresAt: number; createdAt: string; usedAt?: string }
 interface BrowserPairing { id: string; status: string; ownerId?: string; sessionId?: string; displayId?: string; browserSessionId?: string; grantExpiresAt?: number; shareId?: string; interactive?: boolean }
 type DbUser = {id: string; username: string; display_name: string; password_hash: string};
+/** Last-use metadata is precise to one minute. A shorter interval makes every request a write. */
+export const TOKEN_LAST_USED_INTERVAL_MS = 60_000;
 const PASSWORD_OPTIONS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const derive = (password: string, salt: string): Promise<Buffer> => new Promise((resolve, reject) => scrypt(password, salt, 64, PASSWORD_OPTIONS, (error, bytes) => error ? reject(error) : resolve(bytes)));
 export const SCOPES = ['read', 'publish'] as const;
@@ -95,10 +97,10 @@ export class Auth {
         if(current&&current.expiresAt>Date.now()&&(current.absoluteExpiresAt??Infinity)>Date.now())return current;
         await this.revokeBrowser(browserId,reason);
       });
-      if(valid&&await this.user(valid.userId))return valid;
+      if(valid&&await this.userExists(valid.userId))return valid;
       throw new AppError(reason==='absolute-expired'?'SESSION_ABSOLUTE_EXPIRED':'SESSION_IDLE_EXPIRED','This browser sign-in expired. Sign in again.',401);
     }
-    if(!await this.user(session.userId)) throw new AppError('UNAUTHORIZED','Sign in to continue.',401);
+    if(!await this.userExists(session.userId)) throw new AppError('UNAUTHORIZED','Sign in to continue.',401);
     return session;
   }
   async requireFresh(principal:AuthPrincipal) {
@@ -247,23 +249,47 @@ export class Auth {
 
     });
   }
+  /** Existence only. Authorization checks do not need the profile or the avatar. */
+  async userExists(userId: string): Promise<boolean> {
+    return Boolean(await this.store.db.prepare('SELECT 1 FROM users WHERE id=?').get(userId));
+  }
+  /** A direct (non-OAuth) bearer token, found by its digest in the database
+   * instead of by a scan of every token in the application. */
+  private async directToken(digest: string): Promise<Token | undefined> {
+    const rows = (await this.store.db.prepare("SELECT id FROM documents WHERE kind='token' AND (value::jsonb)->>'hash'=? ORDER BY rowid").all(digest)) as { id: string }[];
+    for (const row of rows) { const token = await this.store.get<Token>('token', row.id); if (token && !token.resource && token.hash === digest) return token; }
+    return undefined;
+  }
+  /** Every request reads and checks the current token, credential and user.
+   * Only the last-use time is a write, and it is written at most once a minute
+   * for each token. Requests therefore do not take the application write lock. */
   async authorize(request: Request): Promise<Awaited<AuthPrincipal>> {
-    return this.store.atomic(async () => {
     const value = request.get('authorization');
     if (!value?.startsWith('Bearer ') || value.length > 300) throw new AppError('UNAUTHORIZED', 'An authorized client connection is required.', 401);
     if (value.slice(7).startsWith('ksa_')) return authenticateSessionAgentKey(this, value.slice(7));
     const digest = hash(value.slice(7));
-    const credential = (await this.store.get<OAuthAccessCredential>('oauth-access', digest));
-    const token = credential ? (await this.store.get<Token>('token', credential.tokenId)) : (await this.store.list<Token>('token')).find(item => !item.resource && item.hash === digest);
-    if (!token || token.revoked || token.expiresAt <= Date.now() || !(await this.user(token.userId)) ||
-        (token.resource && (!credential || credential.expiresAt <= Date.now() || this.oauthResource && token.resource !== this.oauthResource)) ||
-        (token.refreshExpiresAt !== undefined && Math.min(token.refreshExpiresAt, token.refreshIdleExpiresAt ?? 0) <= Date.now())) {
-      throw new AppError('UNAUTHORIZED', 'Client access expired or was revoked. Reconnect if this client cannot renew its authorization.', 401);
+    const current = async () => {
+      const credential = (await this.store.get<OAuthAccessCredential>('oauth-access', digest));
+      const token = credential ? (await this.store.get<Token>('token', credential.tokenId)) : (await this.directToken(digest));
+      if (!token || token.revoked || token.expiresAt <= Date.now() || !(await this.userExists(token.userId)) ||
+          (token.resource && (!credential || credential.expiresAt <= Date.now() || this.oauthResource && token.resource !== this.oauthResource)) ||
+          (token.refreshExpiresAt !== undefined && Math.min(token.refreshExpiresAt, token.refreshIdleExpiresAt ?? 0) <= Date.now())) {
+        throw new AppError('UNAUTHORIZED', 'Client access expired or was revoked. Reconnect if this client cannot renew its authorization.', 401);
+      }
+      return { credential, token };
+    };
+    let { credential, token } = await current();
+    if (!token.lastUsedAt || Date.now() - Date.parse(token.lastUsedAt) >= TOKEN_LAST_USED_INTERVAL_MS) {
+      // Check again under the write lock, so a concurrent revocation is never overwritten.
+      ({ credential, token } = await this.store.atomic(async () => {
+        const checked = await current();
+        if (!checked.token.lastUsedAt || Date.now() - Date.parse(checked.token.lastUsedAt) >= TOKEN_LAST_USED_INTERVAL_MS) {
+          checked.token.lastUsedAt = now(); await this.store.put('token', checked.token);
+        }
+        return checked;
+      }));
     }
-    token.lastUsedAt = now(); (await this.store.put('token', token));
     return {userId:token.userId, agentId:token.agentId, tokenId:token.id, scopes:credential?.scopes ?? token.scopes, ...(credential ? {oauthAccessId: credential.id} : {})};
-
-    });
   }
   /** Re-check retained principals at every action and stream delivery. */
   async assertCurrent(principal: AuthPrincipal, scope = 'read', sessionId?: string): Promise<Awaited<void>> {
@@ -279,7 +305,7 @@ export class Auth {
     if (principal.tokenId) {
       const token = (await this.store.get<Token>('token', principal.tokenId));
       const credential = principal.oauthAccessId ? (await this.store.get<OAuthAccessCredential>('oauth-access', principal.oauthAccessId)) : undefined;
-      if (!token || token.revoked || token.expiresAt <= Date.now() || token.userId !== principal.userId || !(await this.user(token.userId)) ||
+      if (!token || token.revoked || token.expiresAt <= Date.now() || token.userId !== principal.userId || !(await this.userExists(token.userId)) ||
           (token.resource && (!credential || credential.tokenId !== token.id || credential.expiresAt <= Date.now() || this.oauthResource && token.resource !== this.oauthResource)) ||
           (token.refreshExpiresAt !== undefined && Math.min(token.refreshExpiresAt, token.refreshIdleExpiresAt ?? 0) <= Date.now())) {
         throw new AppError('UNAUTHORIZED','Client access expired or was revoked.',401);

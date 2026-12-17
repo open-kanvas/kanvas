@@ -20,7 +20,7 @@ import {profileSchema} from './profile-guidance.js';
 import {InputError,validationIssues} from '../input-errors.js';
 import {LocalSearch,type SearchDocument} from './local-search.js';
 import {KANVAS_VERSION} from '../../shared/version.js';
-import {compactSchemaReferences} from '../../shared/json-schema.js';
+import {templateJsonSchema} from '../template-json-schema.js';
 export type CatalogKind = 'tool' | 'help' | 'template';
 export interface CatalogContext {
     readonly serviceAdmin?: boolean;
@@ -93,7 +93,7 @@ export function parseDiscoveryRequest(name: string, raw: unknown): Record<string
 }
 const descriptions: Record<typeof DISCOVERY_TOOL_NAMES[number], string> = {
  kanvas_discover: 'Read Kanvas documentation: operation, template and help catalogs, schemas, examples and overview. list returns the visible catalog, search returns ranked summaries, get returns one exact contract, and resolve prepares supplied arguments without execution. It never runs account read operations or mutations. The same documentation is available through kanvas_operate operationId kanvas.discover.',
- kanvas_operate: "Show and update content on the user's own screens, such as a TV, browser or phone: publish views, update checklists, navigate, change themes and more. Accepts operationId and nested arguments; call kanvas_discover first to see every operation and its schema. Publishing a new view keeps earlier views in the session history. Deleting content and changing who has access are handled by kanvas_delete and kanvas_share.",
+ kanvas_operate: "Show and update content on the user's own screens, such as a TV, browser or phone: publish views, update checklists, navigate, change themes and more. Accepts operationId and nested arguments; call kanvas_discover first for each schema. New views keep earlier ones in session history. Deletion and access changes use kanvas_delete and kanvas_share.",
  kanvas_delete: 'Archive, restore or permanently remove authorized Kanvas content. Permanent deletion of sessions, displays and retained views requires them to be archived first; other documented deletes are direct. Accepts operationId and nested arguments. Refuses operations assigned to other tools. Permanent removal cannot be undone.',
  kanvas_share: 'Change access to Kanvas content or publish to other people: sharing, membership changes, invitations, credential grants/revocations and public-board writes. These operations can remove existing access or replace published state. Accepts operationId and nested arguments, preserving current account and owner authorization. Refuses operations assigned to other tools. Read operations use kanvas_operate.',
 };
@@ -347,7 +347,7 @@ export function templateCatalog(): readonly CatalogItem[] {
         const guidance = TEMPLATE_DISPLAY_GUIDANCE[template], concept = templateConcept(template);
         const details = new Map<string, Record<string, unknown>>();
         const build = (expand: 'own' | 'full') => (() => {
-            const full = compactSchemaReferences(z.toJSONSchema(templateViewSchema(template), { unrepresentable: 'any', io: 'input', reused: 'ref' }));
+            const full = templateJsonSchema(template);
             const schema = expand === 'full' ? full : collapseViewSlots(full);
             const collapsed = expand !== 'full' && JSON.stringify(schema).length < JSON.stringify(full).length;
             return { id: `kanvas.template.${template}`, template, title: templateNames[template], ...(concept ? { whenToUse: concept.when } : {}), description: guidance.primary, example: samples[template], minimalExample: minimalExample(template), guidance: discoveryGuidanceText(guidance.detail), ...(collapsed ? { nestedViews: 'Slots that hold another view are shown as a reference. Get that template for its data shape, or repeat this get with expand:"full" for the complete union.' } : {}), schema: profileSchema(schema), relatedOperations: workflowIds(template).flatMap(id => { const operation = operationCatalog().find(item => item.id === id); return operation ? [{ id, description: operation.summary, get: { tool: 'kanvas_discover', arguments: { catalog: 'operations', action: 'get', id } } }] : []; }), workflow: WORKFLOW_NOTE, submitShape: SUBMIT_SHAPE, ...(template === 'planner' ? { commitmentBoundary: PLANNER_BOUNDARY } : {}), ...(template === 'chart' ? { variants: chartVariantSamples } : {}), examples: [{ tool: 'kanvas_operate', arguments: { operationId: 'kanvas.publish', arguments: { requestId: 'template-example-1', view: samples[template] } } }], exampleNotice: 'Illustrative supplied data only; replace with real sources. Schema validates a complete view, not kanvas_operate arguments.' };

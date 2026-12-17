@@ -16,9 +16,10 @@ export function publishAckWaitMs(): number {
 }
 type Receipt = NonNullable<UpdateRecord['delivery']>[string];
 
-export async function deliveryForUpdate(service: KanvasService, update: UpdateRecord): Promise<NonNullable<UpdateRecord['delivery']>> {
+/** readDisplay lets a caller that reads many updates in one snapshot read each display once. */
+export async function deliveryForUpdate(service: KanvasService, update: UpdateRecord, readDisplay: (displayId: string) => Promise<DisplayRecord | undefined> = displayId => service.store.get<DisplayRecord>('display', displayId)): Promise<NonNullable<UpdateRecord['delivery']>> {
     const entries = await Promise.all([...new Set([...update.displayIds, ...(update.heldDisplayIds ?? [])])].map(async displayId => {
-        const display = await service.store.get<DisplayRecord>('display', displayId), revision = update.revisions[displayId];
+        const display = await readDisplay(displayId), revision = update.revisions[displayId];
         const base = {...(revision === undefined ? {} : {revision}), ...(display ? {displayName:display.name} : {})};
         let receipt: Receipt;
         if (update.status === 'failed') receipt = {...base, status:'failed', message:update.error ?? 'The view could not be prepared; previous content is retained.'};

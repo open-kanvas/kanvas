@@ -48,7 +48,7 @@ describe('schema consistency and first-call discovery',()=>{
   const context={principal:{userId:'owner'}};
   const result=discoveryCatalog.query('tool','search',{query:'kanvas.navigation.control',limit:1},context) as any;
   expect(result.results[0]).toMatchObject({id:'kanvas.navigation.control',requiredInputs:expect.arrayContaining(['sessionId','navigation']),fields:expect.arrayContaining(['displayId','displayIds'])});
-  expect(new Set(result.results[0].examples.map((x:any)=>x.arguments.arguments.navigation.action)).size).toBe(12);
+  expect(new Set(result.results[0].examples.map((x:any)=>x.arguments.arguments.navigation.action)).size).toBe(navigationActionSchema.options.length);
   for(const e of result.results[0].examples)expect(resolve(e.arguments.operationId,e.arguments.arguments)).not.toHaveProperty('error');
   expect(result.note).toContain('kanvas_share');
   const listed=discoveryCatalog.query('tool','list',{prefix:'kanvas.window.overview'},context) as any;

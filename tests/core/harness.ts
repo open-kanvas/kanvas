@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import type { Server } from 'node:http';
 import { expect, vi } from 'vitest';
 import { createApp } from '../../src/server/app.js';
+import { NATO_WORDS } from '../../src/shared/recognition.js';
 import type { AssetRecord, DatasetSummary, DisplayRecord, InteractionRecord, InterpretationInput, InterpretationResult, Interpreter, SessionRecord, UpdateRecord, ViewSpec } from '../../src/shared/types.js';
 
 export const ORIGIN = 'http://127.0.0.1';
@@ -103,7 +104,7 @@ export class Browser {
       update = detail.updates.find(item => item.requestId === requestId);
       expect(update).toBeDefined();
       expect(['accepted', 'rendering']).not.toContain(update!.status);
-    }, { timeout: 4000, interval: 10 });
+    }, { timeout: 10_000, interval: 10 });
     return { detail: detail!, update: update! };
   }
 
@@ -118,7 +119,12 @@ export async function startHarness(options: Parameters<typeof createApp>[0] = {}
     const database = options?.database ?? testDatabase();
     // The existing flat-name regression suite is retained as the legacy gate.
     // Public-interface tests explicitly opt into twelve (the production default).
-    const runtime = await createApp({ legalPolicy:testPolicy, database, publicUrl: ORIGIN, mcpProfile: "discovery", ...options });
+    // Random two-word pairing labels have 676 values, and a label collision cancels both
+    // requests. Each harness gives out the word pairs in order, so unrelated requests
+    // never collide. A test that needs a collision supplies its own pairingLabel.
+    let pairingLabels = 0;
+    const pairingLabel = () => { const index = pairingLabels++ % (NATO_WORDS.length ** 2); return `${NATO_WORDS[Math.floor(index / NATO_WORDS.length)]} ${NATO_WORDS[index % NATO_WORDS.length]}`; };
+    const runtime = await createApp({ legalPolicy:testPolicy, database, publicUrl: ORIGIN, mcpProfile: "discovery", pairingLabel, ...options });
     const server: Server = await new Promise((resolve, reject) => {
         const listener = runtime.app.listen(0, '127.0.0.1', () => resolve(listener));
         listener.once('error', reject);

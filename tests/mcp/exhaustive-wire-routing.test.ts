@@ -1,15 +1,17 @@
-import {afterEach,it,expect} from 'vitest';
+import {afterEach,beforeEach,it,expect,vi} from 'vitest';
 import {Client,StreamableHTTPClientTransport} from '@modelcontextprotocol/client';
 import {Client as LegacyClient} from '@modelcontextprotocol/sdk/client/index.js';
 import {StreamableHTTPClientTransport as LegacyTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import {startHarness} from '../core/harness.js';
 import {operationTable} from '../../src/server/mcp/operations.js';
-const hs:any[]=[],clients:any[]=[];afterEach(async()=>{for(const c of clients.splice(0))await c.close();for(const h of hs.splice(0))await h.close();});
+// Only Date is fake. It keeps real time, so the admission window can move forward without a real 60 second sleep.
+beforeEach(()=>{vi.useFakeTimers({toFake:['Date'],shouldAdvanceTime:true});});
+const hs:any[]=[],clients:any[]=[];afterEach(async()=>{for(const c of clients.splice(0))await c.close();for(const h of hs.splice(0))await h.close();vi.useRealTimers();});
 async function setup(){const h=await startHarness();hs.push(h);const owner=await h.account(),other=await h.account(),s=await owner.session('OWNER-PRIVATE-CANARY'),d=await owner.display(s.id);return {h,owner,other,s,d,service:h.runtime.service,p:{userId:owner.user!.id}};}
 async function connect(h:any,user:string,era:string,scopes=['read','publish'],sessions?:string[]){const issued=await h.runtime.auth.issueToken(user,'Independent synthetic reviewer',scopes,sessions),headers={Authorization:'Bearer '+issued.value};let c:any;if(era==='modern'){c=new Client({name:'independent-review',version:'1'},{versionNegotiation:{mode:{pin:'2026-07-28'}}});await c.connect(new StreamableHTTPClientTransport(new URL('/mcp',h.baseUrl),{requestInit:{headers},fetch:quotaAwareFetch}));}else{c=new LegacyClient({name:'independent-review',version:'1'});await c.connect(new LegacyTransport(new URL('/mcp',h.baseUrl),{requestInit:{headers},fetch:quotaAwareFetch}));}clients.push(c);return {c,issued};}
 // Do not raise/disable the real 600 unsafe requests/minute admission quota.
-// Observe its exact 429 response, honor Retry-After, then retry only this refused
-// request. No domain operation has run at the pre-parser admission boundary.
+// Observe its exact 429 response, honor Retry-After on the server clock, then retry
+// only this refused request. No domain operation has run at the pre-parser admission boundary.
 let quotaResponses = 0;
 const quotaAwareFetch: typeof fetch = async (input, init) => {
  const response = await fetch(input, init);
@@ -26,8 +28,9 @@ const call=async(c:any,tool:string,op:string,args:any={})=>{
  const before=quotaResponses;
  try{return await request();}catch(error){
   if(quotaResponses===before)throw error;
-  // Back off between SDK calls, not inside its per-request timeout.
-  await new Promise(resolve=>setTimeout(resolve,60_050));
+  // Back off between SDK calls, not inside its per-request timeout. Move the
+  // server clock past the 60 second admission window instead of a real sleep.
+  vi.setSystemTime(Date.now()+60_050);
   return await request();
  }
 };

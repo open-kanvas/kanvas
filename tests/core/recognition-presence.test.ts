@@ -28,7 +28,8 @@ describe('NATO recognition, owner notices and actual receiving browsers',()=>{
     expect((await h.runtime.store.get<PairingRecord>('pairing',pair.id))).toMatchObject({status:'cancelled',failedAttempts:50,closeReason:'too-many-attempts'});
     const retry=success(await request(waiting,s,d));const stored=(await h.runtime.store.get<PairingRecord>('pairing',retry.id))!;stored.expiresAt=new Date(Date.now()-1).toISOString();(await h.runtime.store.put('pairing',stored));
     await vi.waitFor(async ()=>expect((await h.runtime.store.get<PairingRecord>('pairing',retry.id))?.status).toBe('expired'),{timeout:6500,interval:100});
-    const notices=success(await owner.request<ToastRecord[]>('GET','/api/account/notices'));expect(notices.some(x=>/expir|timed out/i.test(x.text))).toBe(true);
+    // The owner notice is written after the status change. Wait for it on a busy host.
+    await vi.waitFor(async ()=>{const notices=success(await owner.request<ToastRecord[]>('GET','/api/account/notices'));expect(notices.some(x=>/expir|timed out/i.test(x.text))).toBe(true);},{timeout:5000,interval:100});
     denied(await waiting.request('GET','/api/auth/me'),[401]);
   },12000);
   it('counts signed-in and paired SSE viewers separately from approval history, deduplicates reconnects, and excludes revoked streams',async()=>{

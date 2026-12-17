@@ -8,25 +8,34 @@ export interface ValidationIssue { /** How many fields share this exact problem;
 
 // Schema-owned names and bounded strict-object near misses may reach a
 // diagnostic. Dynamic record keys and received values stay private.
-const publicFields = new Set(['arguments','operationId','source','requestId', 'sessionId', 'displayId', 'displayIds', 'context', 'intent', 'datasetId', 'assetIds', 'templateHint', 'view', 'config', 'expectedRevision', 'direction', 'revision', 'commandId', 'action', 'time', 'value', 'fullscreen', 'accessMode', 'topic']);
-function fields(value: unknown, names = publicFields): void {
+const fixedPublicFields = ['arguments','operationId','source','requestId', 'sessionId', 'displayId', 'displayIds', 'context', 'intent', 'datasetId', 'assetIds', 'templateHint', 'view', 'config', 'expectedRevision', 'direction', 'revision', 'commandId', 'action', 'time', 'value', 'fullscreen', 'accessMode', 'topic'];
+function fields(value: unknown, names: Set<string>): void {
   if (!value || typeof value !== 'object') return;
   if ('properties' in value && value.properties && typeof value.properties === 'object') {
     for (const name of Object.keys(value.properties)) names.add(name);
   }
   for (const child of Object.values(value)) fields(child, names);
 }
-fields(z.toJSONSchema(viewSchema, { unrepresentable: 'any' }));
-// Every report operation's schema-owned names, including bulk review items and
-// author patches. Received values and unknown keys stay private.
-for (const schema of [feedbackSubmitSchema, errorReportSchema, reportsReadSchema, reportUpdateSchema, reportsUpdateSchema, reportPatchSchema]) fields(z.toJSONSchema(schema, { unrepresentable: 'any', io: 'input' }));
+// The schema walk is built on first use. Building it at import time made every
+// importer pay for full JSON Schema conversion of the view and report schemas.
+let builtPublicFields: Set<string> | undefined;
+function publicFields(): Set<string> {
+  if (builtPublicFields) return builtPublicFields;
+  const names = new Set(fixedPublicFields);
+  fields(z.toJSONSchema(viewSchema, { unrepresentable: 'any' }), names);
+  // Every report operation's schema-owned names, including bulk review items and
+  // author patches. Received values and unknown keys stay private.
+  for (const schema of [feedbackSubmitSchema, errorReportSchema, reportsReadSchema, reportUpdateSchema, reportsUpdateSchema, reportPatchSchema]) fields(z.toJSONSchema(schema, { unrepresentable: 'any', io: 'input' }), names);
+  builtPublicFields = names;
+  return names;
+}
 
 const toolFields = new WeakMap<z.ZodType, Set<string>>();
 function fieldsFor(schema?: z.ZodType): Set<string> {
-  if (!schema) return publicFields;
+  if (!schema) return publicFields();
   let names = toolFields.get(schema);
   if (!names) {
-    names = new Set(publicFields);
+    names = new Set(publicFields());
     fields(z.toJSONSchema(schema, { unrepresentable: 'any', io: 'input' }), names);
     toolFields.set(schema, names);
   }

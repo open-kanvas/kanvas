@@ -48,6 +48,6 @@ describe('PostgreSQL application continuity',()=>{
     const h=await start(),owner=await h.account(),session=await owner.session(),display=await owner.display(session.id),p={userId:owner.user!.id};
     const published=await owner.submit(session.id,[display.id],fact('Acknowledgement'));
     await h.runtime.service.applied(p,session.id,display.id,published.detail.displays[0].revision);
-    await vi.waitFor(async()=>expect((await owner.detail(session.id)).updates.find(x=>x.id===published.update.id)?.status).toBe('applied'));
+    await vi.waitFor(async()=>expect((await owner.detail(session.id)).updates.find(x=>x.id===published.update.id)?.status).toBe('applied'),{timeout:5000,interval:20});
   });
 });

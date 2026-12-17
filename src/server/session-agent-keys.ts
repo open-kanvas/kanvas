@@ -26,7 +26,7 @@ export function assertSessionAgentOperation(p:AuthPrincipal,sessionId:string,min
 export async function assertSessionAgentKey(auth:Auth,p:AuthPrincipal,sessionId?:string){
  const key=await auth.store.get<AgentKey>('session-agent-key',p.sessionAgentKeyId!);
  const session=key&&await auth.store.get<SessionRecord>('session',key.sessionId);
- if(!key||key.revokedAt||key.expiresAt<=Date.now()||key.ownerId!==p.userId||key.sessionId!==p.sessionAgentSessionId||!session||session.endedAt||session.ownerId!==key.ownerId||!await auth.user(key.ownerId))throw new AppError('UNAUTHORIZED','Session agent key expired or was revoked.',401);
+ if(!key||key.revokedAt||key.expiresAt<=Date.now()||key.ownerId!==p.userId||key.sessionId!==p.sessionAgentSessionId||!session||session.endedAt||session.ownerId!==key.ownerId||!await auth.userExists(key.ownerId))throw new AppError('UNAUTHORIZED','Session agent key expired or was revoked.',401);
  if(key.parentTokenId){const grant=await auth.store.get<Token>('token',key.parentTokenId);if(!grant||grant.userId!==key.ownerId||grant.revoked||grant.expiresAt<=Date.now()||(grant.refreshExpiresAt!==undefined&&Math.min(grant.refreshExpiresAt,grant.refreshIdleExpiresAt??0)<=Date.now())||!['read','publish'].every(scope=>grant.scopes.includes(scope))||(grant.sessionIds&&!grant.sessionIds.includes(key.sessionId)))throw new AppError('UNAUTHORIZED','Delegating client grant expired, narrowed or revoked.',401); }
  if(sessionId!==undefined&&sessionId!==key.sessionId)throw forbidden();
  return key;

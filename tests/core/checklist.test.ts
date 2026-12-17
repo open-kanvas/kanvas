@@ -211,11 +211,12 @@ it('keeps checklist zoom in its browser window through updates/show without leak
  success(await a.request('POST',path,{tabId:'checklist-window',requestId:'zoom-checklist',expectedRevision:current.revision,navigation:{action:'zoom',scale:.6}}));
  expect(await scale('other-window')).toBe(1);
  await s.checklists.update(p,{sessionId:session.id,checklistId,requestId:'check',items:[{item:'a',title:'Original',checked:true}]});await s.checklists.show(p,{sessionId:session.id,displayId:d.id,checklistId,requestId:'reshow'});expect(await scale('checklist-window')).toBe(.6);
- await a.submit(session.id,[d.id],{version:1,template:'fact',data:{text:'Different view'}});expect(await scale('checklist-window')).toBe(.6);await s.checklists.show(p,{sessionId:session.id,displayId:d.id,checklistId,requestId:'back'});expect(await scale('checklist-window')).toBe(.6);
+ await a.submit(session.id,[d.id],{version:1,template:'fact',data:{text:'Different view'}});expect(await scale('checklist-window')).toBe(1);await s.checklists.show(p,{sessionId:session.id,displayId:d.id,checklistId,requestId:'back'});expect(await scale('checklist-window')).toBe(.6);
  expect(await scale('new-window')).toBe(1);expect((await s.navigation.read(p,{sessionId:session.id,displayId:d.id})).state.scale).toBe(1);
  const otherSession=await a.session('Other session'),otherDisplay=await a.display(otherSession.id);await a.submit(otherSession.id,[otherDisplay.id],{version:1,template:'fact',data:{text:'Other session'}});
  const otherPath=`/api/sessions/${otherSession.id}/displays/${otherDisplay.id}/navigation`;
- expect(success(await a.request<NavigationSnapshot>('GET',`${otherPath}?tabId=checklist-window`)).state.scale).toBe(.6);
+  // Zoom is remembered per session and retained view, so it does not follow the window into another session.
+ expect(success(await a.request<NavigationSnapshot>('GET',`${otherPath}?tabId=checklist-window`)).state.scale).toBe(1);
  expect(success(await a.request<NavigationSnapshot>('GET',`${otherPath}?tabId=other-window`)).state.scale).toBe(1);
  const latest=await s.display(p,session.id,d.id);success(await a.request('POST',path,{tabId:'checklist-window',requestId:'reset',expectedRevision:latest.revision,navigation:{action:'zoom',direction:'reset'}}));
  await s.checklists.show(p,{sessionId:session.id,displayId:d.id,checklistId,requestId:'reset-show'});expect(await scale('checklist-window')).toBe(1);expect(await scale('other-window')).toBe(1);

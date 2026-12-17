@@ -16,7 +16,7 @@ describe('conversation overview',()=>{
   const tools=discoveryToolDefinitions();
   expect(tools).toHaveLength(4);
   expect(tools[0].description.startsWith('Read Kanvas documentation:')).toBe(true);
-  expect(tools[1].description).toBe("Show and update content on the user's own screens, such as a TV, browser or phone: publish views, update checklists, navigate, change themes and more. Accepts operationId and nested arguments; call kanvas_discover first to see every operation and its schema. Publishing a new view keeps earlier views in the session history. Deleting content and changing who has access are handled by kanvas_delete and kanvas_share.");
+  expect(tools[1].description).toBe("Show and update content on the user's own screens, such as a TV, browser or phone: publish views, update checklists, navigate, change themes and more. Accepts operationId and nested arguments; call kanvas_discover first for each schema. New views keep earlier ones in session history. Deletion and access changes use kanvas_delete and kanvas_share.");
   expect(tools[0].inputSchema.required).toEqual([]);
   const ajv=new Ajv({strict:false});const validate=ajv.compile(tools[0].inputSchema);
   expect(validate({}),JSON.stringify(validate.errors)).toBe(true);

@@ -1,3 +1,49 @@
+/** Structural identity and JSON text length for every object in a JSON value,
+ * built bottom-up. Two objects get the same identity exactly when
+ * JSON.stringify gives the same text for them. This avoids a JSON.stringify
+ * call for each node, which costs time in proportion to the subtree depth.
+ * After an in-place change, invalidate the changed object. Its ancestors are
+ * then encoded again on the next read, and all other objects keep their values. */
+function jsonEncoding(root: unknown): { id(node: object): number; length(node: object): number; invalidate(node: object): void } {
+  const interned = new Map<string, number>(), ids = new Map<object, number>(), lengths = new Map<object, number>(), parents = new Map<object, Set<object>>();
+  const intern = (key: string) => { let id = interned.get(key); if (id === undefined) { id = interned.size; interned.set(key, id); } return id; };
+  // JSON.stringify omits these object members and writes them as null in arrays.
+  const omitted = (value: unknown) => value === undefined || typeof value === 'function' || typeof value === 'symbol';
+  const visit = (value: unknown, parent?: object): [number, number] => {
+    if (value === null || typeof value !== 'object') { const text = JSON.stringify(value); return [intern('v' + text), text.length]; }
+    if (parent) { const owners = parents.get(value) ?? new Set<object>(); owners.add(parent); parents.set(value, owners); }
+    const known = ids.get(value);
+    if (known !== undefined) return [known, lengths.get(value)!];
+    let key: string, length: number;
+    if (Array.isArray(value)) {
+      const parts = value.map(item => omitted(item) ? visit(null) : visit(item, value));
+      key = 'a' + parts.map(([id]) => id).join(',');
+      length = 2 + parts.reduce((sum, [, size]) => sum + size, 0) + Math.max(0, parts.length - 1);
+    } else {
+      const members = Object.entries(value).filter(([, item]) => !omitted(item)).map(([name, item]) => { const [id, size] = visit(item, value), quoted = JSON.stringify(name); return { quoted, id, size }; });
+      key = 'o' + members.map(({ quoted, id }) => quoted + ':' + id).join(',');
+      length = 2 + members.reduce((sum, { quoted, size }) => sum + quoted.length + 1 + size, 0) + Math.max(0, members.length - 1);
+    }
+    const id = intern(key);
+    ids.set(value, id); lengths.set(value, length);
+    return [id, length];
+  };
+  const invalidate = (node: object): void => {
+    const pending = [node], seen = new Set<object>();
+    while (pending.length) {
+      const current = pending.pop()!;
+      if (seen.has(current)) continue;
+      seen.add(current); ids.delete(current); lengths.delete(current);
+      for (const owner of parents.get(current) ?? []) pending.push(owner);
+    }
+  };
+  return {
+    id: node => { visit(root); return ids.get(node) ?? visit(node)[0]; },
+    length: node => { visit(root); return lengths.get(node) ?? visit(node)[1]; },
+    invalidate,
+  };
+}
+
 /** Shorten local definition identifiers without changing any schema constraints.
  * Composite presentation contracts must remain fully inspectable inside the
  * bounded MCP response; truncating their child schemas makes them unusable.
@@ -41,30 +87,37 @@ export function compactSchemaReferences(schema: Record<string, unknown>): Record
   // Zod may retain a definition that has only one final reference after its
   // parent was itself shared. Inline only a complete, single-use $ref: sibling
   // constraints, subschema pointers and recursive definitions remain intact.
+  // Inlining moves the nodes of a definition, it does not copy them, so the
+  // reference counts stay the same. A definition can only gain recursion. One
+  // pass in definition order therefore selects the same definitions as a
+  // restart from the first definition after each inlining.
   const walk = schemas;
-  for (let iteration = 0; iteration < entries.length; iteration++) {
-    const references = new Map<string, { count: number; pure?: Record<string, unknown> }>();
-    walk(result, node => {
-      if (typeof node.$ref !== 'string') return;
-      const match = /^#\/\$defs\/([^/]+)(.*)$/.exec(node.$ref);
-      if (!match) return;
-      const record = references.get(match[1]) ?? { count: 0 };
-      record.count++;
-      if (!match[2] && Object.keys(node).length === 1) record.pure = node;
-      references.set(match[1], record);
-    });
-    const candidate = Object.entries(result.$defs).find(([name, definition]) => {
-      const reference = references.get(name);
-      if (reference?.count !== 1 || !reference.pure || !definition || typeof definition !== 'object' || Array.isArray(definition)) return false;
-      let recursive = false;
-      walk(definition, node => { if (typeof node.$ref === 'string' && (node.$ref === `#/$defs/${name}` || node.$ref.startsWith(`#/$defs/${name}/`))) recursive = true; });
-      return !recursive;
-    });
-    if (!candidate) break;
-    const [name, definition] = candidate;
-    const location = references.get(name)!.pure!;
+  const singleUse = new Map<string, { count: number; pure?: Record<string, unknown> }>();
+  walk(result, node => {
+    if (typeof node.$ref !== 'string') return;
+    const match = /^#\/\$defs\/([^/]+)(.*)$/.exec(node.$ref);
+    if (!match) return;
+    const record = singleUse.get(match[1]) ?? { count: 0 };
+    record.count++;
+    if (!match[2] && Object.keys(node).length === 1) record.pure = node;
+    singleUse.set(match[1], record);
+  });
+  for (const [name, definition] of Object.entries(result.$defs)) {
+    const reference = singleUse.get(name);
+    if (reference?.count !== 1 || !reference.pure || !definition || typeof definition !== 'object' || Array.isArray(definition)) continue;
+    let recursive = false;
+    walk(definition, node => { if (typeof node.$ref === 'string' && (node.$ref === `#/$defs/${name}` || node.$ref.startsWith(`#/$defs/${name}/`))) recursive = true; });
+    if (recursive) continue;
+    const location = reference.pure;
     delete location.$ref;
     Object.assign(location, definition);
+    // A pure alias moves its own reference onto location. Keep the cached
+    // single-use target attached to the live schema, not the removed definition.
+    if (typeof location.$ref === 'string' && Object.keys(location).length === 1) {
+      const target = /^#\/\$defs\/([^/]+)$/.exec(location.$ref);
+      const moved = target && singleUse.get(target[1]);
+      if (moved && moved.pure === definition) moved.pure = location;
+    }
     delete result.$defs[name];
   }
   // Equal schemas can be separate Zod instances (especially new template
@@ -76,19 +129,20 @@ export function compactSchemaReferences(schema: Record<string, unknown>): Record
   // contracts. Bound work by the actual finite schema, not a template-count
   // assumption; each iteration must remove net encoded bytes.
   let schemaNodes=0;schemas(result,()=>schemaNodes++);
-  const shareRepeated=(minimum=28,estimatedCost?:number)=>{if(!pointerIntoDefinition)for(let iteration=0;iteration<schemaNodes;iteration++){
-    const repeated=new Map<string,Record<string,unknown>[]>();
+  const shareRepeated=(minimum=28,estimatedCost?:number)=>{const encoding=jsonEncoding(result);if(!pointerIntoDefinition)for(let iteration=0;iteration<schemaNodes;iteration++){
     // A reference plus sibling annotations/constraints is itself a complete
     // schema. Sharing equal annotated references preserves every sibling and
     // avoids repeating long field guidance throughout a composite contract.
-    schemas(result,node=>{if(node===result||node.$ref!==undefined&&Object.keys(node).length===1)return;const encoded=JSON.stringify(node);if(encoded.length<minimum)return;const same=repeated.get(encoded)??[];same.push(node);repeated.set(encoded,same);});
+    // Group nodes by structural identity: equal identities have equal JSON text.
+    const repeated=new Map<number,Record<string,unknown>[]>();
+    schemas(result,node=>{if(node===result||node.$ref!==undefined&&Object.keys(node).length===1)return;if(encoding.length(node)<minimum)return;const id=encoding.id(node),same=repeated.get(id)??[];same.push(node);repeated.set(id,same);});
     let ordinal=iteration;while(Object.hasOwn(result.$defs,`r${ordinal.toString(36)}`))ordinal++;
     const name=`r${ordinal.toString(36)}`,reference={$ref:`#/$defs/${name}`},cost=estimatedCost??JSON.stringify(reference).length;
-    const candidate=[...repeated].filter(([encoded,nodes])=>nodes.length>1&&nodes.length*(encoded.length-cost)>encoded.length+name.length+(estimatedCost===undefined?12:30)).sort((a,b)=>b[0].length-a[0].length)[0];
+    const candidate=[...repeated.values()].map(nodes=>({nodes,length:encoding.length(nodes[0])})).filter(({nodes,length})=>nodes.length>1&&nodes.length*(length-cost)>length+name.length+(estimatedCost===undefined?12:30)).sort((a,b)=>b.length-a.length)[0];
     if(!candidate)break;
-    const [encoded,nodes]=candidate;
-    for(const node of nodes){for(const key of Object.keys(node))delete node[key];Object.assign(node,reference);}
-    (result.$defs as Record<string,unknown>)[name]=JSON.parse(encoded);
+    const {nodes}=candidate,encoded=JSON.stringify(nodes[0]);
+    for(const node of nodes){for(const key of Object.keys(node))delete node[key];Object.assign(node,reference);encoding.invalidate(node);}
+    (result.$defs as Record<string,unknown>)[name]=JSON.parse(encoded);encoding.invalidate(result.$defs);
   }
   };
   shareRepeated();

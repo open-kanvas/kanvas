@@ -2,7 +2,10 @@ import {canonicalToolDefinitions} from './canonical.js';
 import {schemaTypes} from './schema-properties.js';
 import {InputError} from '../input-errors.js';
 
-const definitions = new Map(canonicalToolDefinitions().map(tool => [tool.name, tool.inputSchema.properties ?? {}]));
+// Built on first decode, not at import time. Importers that never decode do not pay for the tool catalog.
+const buildDefinitions = () => new Map(canonicalToolDefinitions().map(tool => [tool.name, tool.inputSchema.properties ?? {}]));
+let definitions: ReturnType<typeof buildDefinitions> | undefined;
+const definitionsFor = () => definitions ??= buildDefinitions();
 const MAX_ENCODED_ARGUMENT_BYTES = 5 * 1024 * 1024;
 
 function decimal(value: string): string | undefined {
@@ -23,7 +26,7 @@ function decimal(value: string): string | undefined {
 export function decodeWireArguments(canonicalName: string, raw: unknown): unknown {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw))
         return raw;
-    const properties = definitions.get(canonicalName);
+    const properties = definitionsFor().get(canonicalName);
     if (!properties)
         return raw;
     return Object.fromEntries(Object.entries(raw).map(([key, value]) => {

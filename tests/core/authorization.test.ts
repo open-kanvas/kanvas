@@ -51,3 +51,55 @@ describe("authorization contracts", () => {
     expect(jobs[0]).toMatchObject({ status: 'stopped', health: { stoppedReason: 'authorization-lost' } });
   });});
 });
+
+describe('bearer last-use write coalescing', () => {
+  const running: Harness[] = [];
+  afterEach(async()=>{vi.restoreAllMocks();await Promise.all(running.splice(0).map(h=>h.close()));});
+  async function fixture(){
+    const h=await startHarness();running.push(h);const owner=await h.account();
+    const {auth,store}=h.runtime.service;
+    const issued=await auth.issueToken(owner.user!.id,'Concurrent client');
+    const request={get:()=> 'Bearer '+issued.value} as never;
+    return {auth,store,issued,request};
+  }
+  it('writes once for eight concurrent stale requests and once after the interval',async()=>{
+    const {auth,store,issued,request}=await fixture();
+    const original=store.atomic.bind(store);let queued=0,release!:()=>void;
+    const allQueued=new Promise<void>(resolve=>{release=resolve;});
+    const atomic=vi.spyOn(store,'atomic').mockImplementation(async work=>{
+      if(++queued===8)release();await allQueued;return original(work);
+    });
+    const put=vi.spyOn(store,'put');
+    const principals=await Promise.all(Array.from({length:8},()=>auth.authorize(request)));
+    expect(principals.every(p=>p.tokenId===issued.token.id)).toBe(true);
+    const writes=()=>put.mock.calls.filter(([kind])=>kind==='token').length;
+    expect(writes()).toBe(1);atomic.mockRestore();
+    await auth.authorize(request);expect(writes()).toBe(1);
+    const token=(await store.get<Token>('token',issued.token.id))!;
+    token.lastUsedAt=new Date(Date.now()-60_000-1000).toISOString();
+    await store.put('token',token);put.mockClear();
+    await auth.authorize(request);expect(writes()).toBe(1);
+  });
+  for(const change of ['revocation','expiry','credential-expiry'] as const){
+    it('rechecks '+change+' while waiting for the last-use write lock',async()=>{
+      const {auth,store,issued,request}=await fixture();
+      const {hash}=await import('../../src/server/auth.js');
+      if(change==='credential-expiry'){
+        const token={...issued.token,resource:'https://example.test/mcp'};
+        await store.put('token',token);
+        await store.put('oauth-access',{id:hash(issued.value),tokenId:token.id,scopes:['read'],expiresAt:Date.now()+60_000});
+      }
+      const original=store.atomic.bind(store);
+      vi.spyOn(store,'atomic').mockImplementationOnce(async work=>{
+        await original(async()=>{
+        if(change==='credential-expiry')await store.put('oauth-access',{id:hash(issued.value),tokenId:issued.token.id,scopes:['read'],expiresAt:Date.now()-1});
+        else {const token=(await store.get<Token>('token',issued.token.id))!;if(change==='revocation')token.revoked=true;else token.expiresAt=Date.now()-1;await store.put('token',token);}
+        });
+        return original(work);
+      });
+      await expect(auth.authorize(request)).rejects.toMatchObject({code:'UNAUTHORIZED'});
+      expect((await store.get<Token>('token',issued.token.id))!.lastUsedAt).toBeUndefined();
+      await expect(auth.authorize(request)).rejects.toMatchObject({code:'UNAUTHORIZED'});
+    });
+  }
+});

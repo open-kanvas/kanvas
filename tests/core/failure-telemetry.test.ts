@@ -7,7 +7,8 @@ import {AppError,Store} from '../../src/server/store.js';
 let h:Harness;
 afterEach(async()=>{vi.restoreAllMocks();await h?.close();});
 const events=async()=> (await h.runtime.store.query("SELECT operation,status,properties FROM events WHERE event_type='http.request' ORDER BY occurred_at")).rows;
-const reason=async(code:string)=>{await vi.waitFor(async()=>expect((await events()).some(e=>e.properties.errorCode===code)).toBe(true));return (await events()).find(e=>e.properties.errorCode===code)!;};
+// Event rows are written after the response. Allow for a busy host.
+const reason=async(code:string)=>{await vi.waitFor(async()=>expect((await events()).some(e=>e.properties.errorCode===code)).toBe(true),{timeout:5000,interval:20});return (await events()).find(e=>e.properties.errorCode===code)!;};
 it('accepts exact known codes only and never infers a cause from status',()=>{
  for(const secret of ['SECRET_TOKEN_ABC','Bearer private','https://secret/?token=x','INVALID_TOKEN\n','invalid_token',{},500])expect(safeTelemetryCode(secret)).toBeUndefined();
  expect(eventProperties({code:'NAVIGATION_UNSUPPORTED',errorCode:'SECRET_TOKEN_ABC',documentId:'private',requestId:'secret',stack:'private',message:'secret'})).toEqual({code:'NAVIGATION_UNSUPPORTED'});

@@ -130,5 +130,6 @@ describe('PostgreSQL storage and SQLite migration', () => {
       await expect(check.query('DELETE FROM events')).rejects.toThrow('append-only');
       await check.put('report',{id:'two',sessionId:'s'});expect((await check.list<{id:string}>('report')).map(x=>x.id)).toEqual(['one','two']);
     } finally {await check?.close();await admin.query(`DROP DATABASE ${name}`);await admin.end();}
-  });
+  // CREATE DATABASE and DROP DATABASE wait for checkpoints, which are slow while other workers write.
+  },90_000);
 });

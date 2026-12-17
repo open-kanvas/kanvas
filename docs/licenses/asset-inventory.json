@@ -652,8 +652,8 @@
     {
       "path": "public/sw.js",
       "group": "Application-authored public resource; no external provenance identified",
-      "bytes": 4561,
-      "sha256": "87434d6c5250540eacdb87a3d85cc6157094700cc7953f7993420aec0bc48e86"
+      "bytes": 6187,
+      "sha256": "31da152353d778d4a682b9cac480f8bf254a147a089a342b03178e3b95099070"
     },
     {
       "path": "src/shared/geography/LICENSE.md",

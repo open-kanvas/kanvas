@@ -15,7 +15,9 @@ export function eventProperties(value:Record<string,unknown>){
  const out:Record<string,unknown>={};
  for(const key of fields)if(scalar(value[key]))out[key]=value[key];
  for(const key of ['code','errorCode']){const code=safeTelemetryCode(value[key]);if(code)out[key]=code;}
- if(value.status==='failed'){const failure=failureReason(value.errorCode??value.code);Object.assign(out,failure);}
+ // Lifecycle records encode the terminal outcome in their server-owned stage,
+ // unlike updates/navigation and tool invocations, which carry status.
+ if(value.status==='failed'||typeof value.stage==='string'&&value.stage.endsWith('.failed')){const failure=failureReason(value.errorCode??value.code);Object.assign(out,failure);}
  if(typeof value.documentId==='string'&&/^sha256:[a-f0-9]{64}$/.test(value.documentId))out.documentId=value.documentId;
  for(const key of ['documentId','updateId','invocationId','correlationId']){const id=opaqueId(value[key]);if(id)out[key]=id;}
  const view=value.view;

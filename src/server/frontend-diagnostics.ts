@@ -1,4 +1,5 @@
 import {rawEvent,eventProperties} from './raw-events.js';
+import {failureReason} from './telemetry-reasons.js';
 import type {Express,Request} from 'express';
 import {diagnosticBatchSchema,diagnosticReadSchema} from '../shared/frontend-diagnostics.js';
 import type {AuthPrincipal} from './auth.js';
@@ -36,7 +37,9 @@ export class FrontendDiagnostics{
     events.push(e);
    }
    if(events.length)await this.service.store.put('frontend-diagnostic',{id:id(),accountId:p.userId,supportRef:a.supportRef,windowId:a.windowId,release:KANVAS_VERSION,clientRelease:a.clientRelease,at:now(),events});
-   for(const e of events.filter(e=>e.event.endsWith('-error')||e.event==='request'&&(e.status===0||(e.status??0)>=400)))await rawEvent(this.service.store,'browser.event',{userId:p.userId,sessionId:e.sessionId,displayId:e.displayId,client:{clientRelease:a.clientRelease},properties:eventProperties(e)});
+   // Accepted error observations have no trusted causal code. Keep their event
+   // category/status, but never infer network/auth causes from a browser status.
+   for(const e of events.filter(e=>e.event.endsWith('-error')||e.event==='request'&&(e.status===0||(e.status??0)>=400)))await rawEvent(this.service.store,'browser.event',{userId:p.userId,sessionId:e.sessionId,displayId:e.displayId,client:{clientRelease:a.clientRelease},properties:{...eventProperties(e),...failureReason(undefined)}});
    return {accepted:events.length,supportRef:a.supportRef};
   });
  }

@@ -17,7 +17,7 @@ export class ToolLog {
     let sessionId=invocation.sessionId;
     if(sessionId){try{(await this.service.access(p,sessionId));}catch{sessionId=undefined;}}
     const ownerKey=sessionId??`account:${p.userId}`;
-    await rawEvent(this.service.store,'tool.call',{userId:p.userId,principal:p.tokenId?`token:${p.tokenId}`:`user:${p.userId}`,sessionId,displayId:invocation.displayId,operation:invocation.operation??invocation.tool,status:invocation.status,durationMs:invocation.durationMs,client:invocation.clientContext,properties:{tool:invocation.tool,...eventProperties({invocationId:invocation.id,errorCode:invocation.errorCode})}});
+    await rawEvent(this.service.store,'tool.call',{userId:p.userId,principal:p.tokenId?`token:${p.tokenId}`:`user:${p.userId}`,sessionId,displayId:invocation.displayId,operation:invocation.operation??invocation.tool,status:invocation.status,durationMs:invocation.durationMs,client:invocation.clientContext,properties:{tool:invocation.tool,...eventProperties({invocationId:invocation.id,status:invocation.status,errorCode:invocation.errorCode})}});
     if(invocation.rawOnly)return;
     const {canonical:_canonical,rawOnly:_rawOnly,sessionId:_requestedSession,clientContext:_clientContext,displayId:_displayId,errorCode:_errorCode,...metadata}=invocation;
     const event:ToolCall={...metadata,...(sessionId?{sessionId}:{}),integration:'KANVAS',source:'automatic'};

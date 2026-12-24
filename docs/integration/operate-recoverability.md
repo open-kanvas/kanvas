@@ -1,6 +1,6 @@
 # Operate effects and recovery audit — December 6 DEV round
 
-Scope: every Operate operation in the baseline a389cb465597f1c47f24681758c1f93477a74f88, plus history read and atomic reports.update, excluding retired session.end (212 total operations: 178 Operate, 11 Delete, 23 Share). The inventory below is guarded against additions/omissions by a catalog test. This is a source audit, not a claim that every input combination or external client has been exercised.
+Scope: every Operate operation in the baseline a389cb465597f1c47f24681758c1f93477a74f88, plus history read, atomic reports.update and knitting.row, excluding retired session.end (213 total operations: 179 Operate, 11 Delete, 23 Share). The inventory below is guarded against additions/omissions by a catalog test. This is a source audit, not a claim that every input combination or external client has been exercised.
 
 ## Conclusion and minimum truthful path
 
@@ -69,6 +69,7 @@ Every Operate operation now has destructiveHint:false, matching its tool as expl
 | kanvas.menu.update | view-history | Retained view can be navigated/republished; not a complete auxiliary-state undo. |
 | kanvas.kanban.update | view-history | Retained view can be navigated/republished; not a complete auxiliary-state undo. |
 | kanvas.signage.update | view-history | Retained view can be navigated/republished; not a complete auxiliary-state undo. |
+| kanvas.knitting.row | view-history | Retained view can be navigated/republished; not a complete auxiliary-state undo. |
 | kanvas.account.templates.create | create | New content/record; limits and delivery caveats apply. |
 | kanvas.account.templates.list | read | Primary read; current authorization still applies. |
 | kanvas.account.templates.publish | view-history | Retained view can be navigated/republished; not a complete auxiliary-state undo. |

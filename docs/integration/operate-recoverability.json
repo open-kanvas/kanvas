@@ -90,6 +90,11 @@
     "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
   },
   {
+    "id": "kanvas.knitting.row",
+    "category": "view-history",
+    "recovery": "Retained view can be navigated/republished; not a complete auxiliary-state undo."
+  },
+  {
     "id": "kanvas.account.templates.create",
     "category": "create",
     "recovery": "New content/record; limits and delivery caveats apply."

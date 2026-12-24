@@ -51,6 +51,7 @@ export const CURRENT_MAPPING = [
     ["kanvas.menu.update", "kanvas_operate", "kanvas.menu.update"],
     ["kanvas.kanban.update", "kanvas_operate", "kanvas.kanban.update"],
     ["kanvas.signage.update", "kanvas_operate", "kanvas.signage.update"],
+    ["kanvas.knitting.row", "kanvas_operate", "kanvas.knitting.row"],
     ["kanvas.account.templates.create", "kanvas_operate", "kanvas.account.templates.create"],
     ["kanvas.account.templates.delete", "kanvas_delete", "kanvas.account.templates.delete"],
     ["kanvas.account.templates.publish", "kanvas_operate", "kanvas.account.templates.publish"],

@@ -9,6 +9,7 @@ export const templateExampleData: Record<SchemaTemplateId, Record<string, unknow
   weather: { place: 'Oslo', temperature: '18°', condition: 'clear', period: 'sunset', description: 'Illustrative conditions', forecast: [{ time: '19:00', temperature: '17°', condition: 'clear' }, { time: '20:00', temperature: '15°', condition: 'cloudy' }] },
   profile: { name: 'Alex Morgan', kind: 'person', role: 'Designer', description: 'Making complex ideas feel simple.', details: [{ label: 'Based in', value: 'Oslo' }] },
   kpi: { items: [{ label: 'Revenue', value: '123,456.78', delta: '+12%', trend: 'up' }, { label: 'Response time', value: '42 ms', delta: '−8 ms', trend: 'down' }, { label: 'Availability', value: '99.98%', trend: 'flat' }] },
+  knitting: { name: 'Small check', rows: ['rwrw', 'wrwr', 'rwrw', 'wrwr'], colours: { r: '#b3262b', w: '#f3ead9' }, row: 2 },
   quote: { text: 'Simplicity is the ultimate sophistication.', attribution: 'Attributed to Leonardo da Vinci' },
   'story-cards':{items:[{headline:'A quieter waterfront',summary:'The new walking route opens this weekend.'},{headline:'A place to gather',summary:'A restored library welcomes its first visitors.'}]},
   recipe: { name: 'A thoughtful cup of coffee', duration: '5 minutes', yield: '1 cup', materials: ['18 g ground coffee', '300 ml water'], steps: ['Heat the water.', 'Wet the grounds, then pour slowly.', 'Enjoy.'] },
@@ -27,7 +28,7 @@ import {eventViewExamples} from './event-views.js';
 import {workNames,workExamples} from './work-examples.js';
 import type {TemplateId,ViewSpec} from './types.js';
 import {advancedChartExamples} from './advanced-chart-examples.js';
-export const templateNames: Record<TemplateId, string> = {'checklist':'Checklist',colour:'Colour picker','icon-picker':'Icon picker','font-picker':'Font picker','tool-call-details':'Tool call details','monitor-stream':'Live monitor stream','message-board':'Message board overview',agents:'Connected agents',welcome:'Welcome','split-screen':'Split screen','database-schema':'Database schema',qr:'QR display','traffic-demo':'Traffic-light demonstration',satisfaction:'Satisfaction feedback kiosk','game-board':'Games & puzzles',signage:'Signage library',scene3d:'Metric 3D scene',molecule:'Molecule (schematic 2D)','instrument':'Musical instrument','live-captions':'Live Captions','catalog-list':'Alphabetical catalog',...venueNames,'account-template':'Your private custom template',flashcards:'Flashcards','device-preview':'Responsive viewport preview','architecture':'System architecture','sports-lineup':"Sports lineup",'org-chart':"Organization chart",'flowchart':"Flowchart / process",'network':"Network / relationships",'image-gallery':'Image gallery',scoreboard:'Scoreboard',standings:'Standings','tool-call-log':'Live tool calls',...workNames,json:'JSON explorer','session-topology':'Session connections',
+export const templateNames: Record<TemplateId, string> = {'checklist':'Checklist',colour:'Colour picker','icon-picker':'Icon picker','font-picker':'Font picker','tool-call-details':'Tool call details','monitor-stream':'Live monitor stream','message-board':'Message board overview',agents:'Connected agents',welcome:'Welcome','split-screen':'Split screen','database-schema':'Database schema',qr:'QR display','traffic-demo':'Traffic-light demonstration',satisfaction:'Satisfaction feedback kiosk','game-board':'Games & puzzles',signage:'Signage library',scene3d:'Metric 3D scene',molecule:'Molecule (schematic 2D)','instrument':'Musical instrument','live-captions':'Live Captions','catalog-list':'Alphabetical catalog',...venueNames,'account-template':'Your private custom template',flashcards:'Flashcards','device-preview':'Responsive viewport preview','architecture':'System architecture','sports-lineup':"Sports lineup",'org-chart':"Organization chart",'flowchart':"Flowchart / process",'network':"Network / relationships",'image-gallery':'Image gallery',knitting:'Knitting chart',scoreboard:'Scoreboard',standings:'Standings','tool-call-log':'Live tool calls',...workNames,json:'JSON explorer','session-topology':'Session connections',
   clock: 'Clock & time zones',
   'now-playing': 'Now-playing information',
   roster: 'Shift roster & coverage',
@@ -91,6 +92,7 @@ welcome:{version:1,template:'welcome',data:{}},
   weather: { version: 1, template: 'weather', data: templateExampleData.weather },
   profile: { version: 1, template: 'profile', data: templateExampleData.profile },
   kpi: { version: 1, template: 'kpi', data: templateExampleData.kpi },
+  knitting: { version: 1, template: 'knitting', data: templateExampleData.knitting },
   quote: { version: 1, template: 'quote', data: templateExampleData.quote },
   recipe: { version: 1, template: 'recipe', data: templateExampleData.recipe },
   menu: { version: 1, template: 'menu', data: templateExampleData.menu },

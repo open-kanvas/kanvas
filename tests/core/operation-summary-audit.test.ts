@@ -41,16 +41,16 @@ describe('authored operation summaries', () => {
     expect(detail.description).toContain('inspect later only when unconfirmed');
     expect(detail.description).not.toContain('check delivery separately');
   });
-  it('covers all 212 callable operations and three catalog-only definitions', () => {
-    expect(CANONICAL_TOOLS).toHaveLength(215);
-    expect(operationTable().size).toBe(212);
+  it('covers all 213 callable operations and three catalog-only definitions', () => {
+    expect(CANONICAL_TOOLS).toHaveLength(216);
+    expect(operationTable().size).toBe(213);
     expect(CANONICAL_TOOLS.filter(tool => !operationTable().has(tool.name)).map(tool => tool.name).sort()).toEqual([...catalogOnly].sort());
-    expect(new Set(CANONICAL_TOOLS.map(tool => tool.name)).size).toBe(215);
+    expect(new Set(CANONICAL_TOOLS.map(tool => tool.name)).size).toBe(216);
   });
 
   it('stores a literal summary beside every owning schema instead of generating excerpts', () => {
     const authored = authoredDefinitions();
-    expect(authored).toHaveLength(215);
+    expect(authored).toHaveLength(216);
     expect(authored.map(item => item.name).sort()).toEqual(CANONICAL_TOOLS.map(tool => tool.name).sort());
     for (const tool of CANONICAL_TOOLS) {
       const matches = authored.filter(item => item.name === tool.name);
@@ -62,7 +62,7 @@ describe('authored operation summaries', () => {
 
   it('keeps summaries distinct, concise, complete, and separate from detailed contracts', () => {
     const summaries = CANONICAL_TOOLS.map(tool => tool.summary);
-    expect(new Set(summaries.map(summary => summary.toLowerCase())).size).toBe(215);
+    expect(new Set(summaries.map(summary => summary.toLowerCase())).size).toBe(216);
     for (const tool of CANONICAL_TOOLS) {
       const summary = tool.summary;
       expect(summary, tool.name).toBe(summary.trim());

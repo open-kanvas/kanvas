@@ -10,6 +10,7 @@ import {weatherDataSchema} from './weather-schema.js';
 import {profileDataSchema} from './profile-schema.js';
 import {kpiDataSchema} from './kpi-schema.js';
 import {quoteDataSchema} from './quote-schema.js';
+import {knittingDataSchema} from './knitting-schema.js';
 import {storyCardsDataSchema} from './story-cards-schema.js';
 import {recipeDataSchema} from './recipe-schema.js';
 import {procedureDataSchema} from './procedure-schema.js';
@@ -31,6 +32,7 @@ export const templateSchemas = {
   'profile': profileDataSchema,
   'kpi': kpiDataSchema,
   'quote': quoteDataSchema,
+  'knitting': knittingDataSchema,
   'story-cards': storyCardsDataSchema,
   'recipe': recipeDataSchema,
   'procedure': procedureDataSchema,

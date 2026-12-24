@@ -21,6 +21,7 @@ Read the current catalog through `kanvas_discover` with `catalog:"templates"`: `
 - [Images](images.md)
 - [Itinerary](itinerary.md)
 - [Join](join.md)
+- [Knitting](knitting.md)
 - [Kpi](kpi.md)
 - [Leaderboard](leaderboard.md)
 - [Live polls](live-polls.md)

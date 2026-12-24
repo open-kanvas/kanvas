@@ -115,6 +115,7 @@ export const TEMPLATE_DISPLAY_GUIDANCE = {
     weather: focus('Recognizable supplied conditions, optionally visual-only.', 'All temperature/place fields are optional. display.visualOnly hides all prose and timeline; individual display booleans choose place/time/temperature/description/details/timeline without removing supplied data. Defaults show submitted fields; Kanvas fetches no weather.'),
     profile: focus('The person or organization and relevant identity.', 'Keep supplied contacts and supporting facts readable; avoid adding an unrequested biography.'),
     kpi: focus('A few dominant exact values and clear labels.', 'Keep supplied explanatory notes readable; do not invent a dense dashboard.'),
+    knitting: focus('The highlighted row and its stitch counts.', 'The pattern is exact source: never redraw, smooth or correct it.'),
     quote: focus('The quotation and meaningful attribution.', 'Do not shrink or hide attribution, or rewrite the supplied quotation.'),
     recipe: focus('The current preparation step or recipe introduction.', 'Ingredients and the full method remain readable without default disclosure; step navigation uses retained source.'),
     menu: focus('The relevant dishes, supplied images and prices.', 'Keep names/prices large and optional descriptions readable.'),

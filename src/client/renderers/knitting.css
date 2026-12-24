@@ -1,0 +1,10 @@
+.knitting { display: flex; gap: 5%; align-items: center; justify-content: center; height: 100%; margin: 0; padding: 3cqh 4cqw; }
+.knitting svg { height: 100%; max-width: 58%; }
+.knitting .next { opacity: .34; }
+.knitting .done { opacity: .82; }
+.knitting .cursor { fill: none; stroke: currentColor; stroke-width: .14; }
+.knitting figcaption { flex: 0 0 34%; font-size: 3cqh; }
+.knitting figcaption span, .knitting strong { display: block; }
+.knitting strong { font-size: 13cqh; line-height: 1.05; letter-spacing: -.03em; }
+.knitting ol { display: flex; flex-wrap: wrap; gap: .4cqh; margin: 4cqh 0 0; padding: 0; list-style: none; }
+.knitting li { min-width: 5.4cqh; padding: .8cqh 0; border-radius: .8cqh; text-align: center; font-size: 3.2cqh; font-weight: 700; color: #1b1b1f; }

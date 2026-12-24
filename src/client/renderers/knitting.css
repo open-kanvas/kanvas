@@ -8,3 +8,11 @@
 .knitting strong { font-size: 13cqh; line-height: 1.05; letter-spacing: -.03em; }
 .knitting ol { display: flex; flex-wrap: wrap; gap: .4cqh; margin: 4cqh 0 0; padding: 0; list-style: none; }
 .knitting li { min-width: 5.4cqh; padding: .8cqh 0; border-radius: .8cqh; text-align: center; font-size: 3.2cqh; font-weight: 700; color: #1b1b1f; }
+@container (max-aspect-ratio: 1/1) {
+  .knitting { flex-direction: column; gap: 3cqh; }
+  .knitting svg { width: 100%; height: auto; max-width: none; max-height: 60%; }
+  .knitting figcaption { flex: 0 0 auto; width: 100%; font-size: 4.4cqw; }
+  .knitting strong { font-size: 18cqw; }
+  .knitting ol { gap: .8cqw; margin-top: 4cqw; }
+  .knitting li { min-width: 9cqw; padding: 1.4cqw 0; border-radius: 1.6cqw; font-size: 5.4cqw; }
+}

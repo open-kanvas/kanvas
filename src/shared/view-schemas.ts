@@ -367,6 +367,7 @@ export const leafViewSchema = z.discriminatedUnion('template', [
   z.object({ ...base, template: z.literal('profile'), data: templateSchemas.profile }).strict(),
   z.object({ ...base, template: z.literal('kpi'), data: templateSchemas.kpi }).strict(),
   z.object({ ...base, template: z.literal('quote'), data: templateSchemas.quote }).strict(),
+  z.object({ ...base, template: z.literal('knitting'), data: templateSchemas.knitting }).strict(),
   z.object({ ...base, template: z.literal('recipe'), data: templateSchemas.recipe }).strict(),
   z.object({ ...base, template: z.literal('menu'), data: templateSchemas.menu }).strict(),
   z.object({ ...base, template: z.literal('leaderboard'), data: templateSchemas.leaderboard }).strict(),

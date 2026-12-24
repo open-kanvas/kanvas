@@ -55,6 +55,7 @@ import {ProductRenderer} from './Product';
 import {ProfileRenderer} from './Profile';
 import {KpiRenderer} from './Kpi';
 import {QuoteRenderer} from './Quote';
+import {KnittingRenderer} from './Knitting';
 import {JoinRenderer} from './Join';
 import {RecipeRenderer} from './Recipe';
 import {MenuRenderer} from './Menu';
@@ -269,6 +270,7 @@ function ContentInner(props: RendererProps) {
     case 'profile': return <ProfileRenderer {...props}/>;
     case 'kpi': return <KpiRenderer {...props}/>;
     case 'quote': return <QuoteRenderer {...props}/>;
+    case 'knitting': return <KnittingRenderer {...props}/>;
     case 'procedure': return <ProcedureRenderer {...props}/>;
     case 'join': return <JoinRenderer {...props}/>;
     case 'recipe': return <RecipeRenderer {...props}/>;

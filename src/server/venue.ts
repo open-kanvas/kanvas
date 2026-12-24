@@ -6,6 +6,8 @@ import {AppError,required} from './store.js';
 import {hash} from './auth.js';
 import {materializeSeats,personSchema,seatSchema,menuItemSchema,signageStyle,cardSchema,signSchema,SIGN_TYPES} from '../shared/venue.js';
 import type {ViewSpec} from '../shared/types.js';
+import {knittingDataSchema} from '../shared/knitting-schema.js';
+import {knittingOperations} from './mcp/operation-domains/knitting.js';
 const id=z.string().min(1).max(128),target={sessionId:id,displayId:id,requestId:id,expectedRevision:z.number().int().nonnegative().optional()};
 const seatUpdate=z.object({...target,action:z.enum(['place','move','swap','add-seat','remove-seat','clear-seat','add-person']),personId:id.optional(),otherPersonId:id.optional(),seatId:id.optional(),seat:seatSchema.optional(),person:personSchema.optional()}).strict();
 const menuUpdate=z.object({...target,action:z.enum(['price','availability','swap-special','add-item','remove-item','style']),itemId:id.optional(),sectionId:id.optional(),price:z.union([z.number().finite(),z.string().max(1000)]).optional(),availability:z.enum(['available','sold-out','hidden']).optional(),item:menuItemSchema.optional(),style:z.object(signageStyle).partial().strict().optional()}).strict();
@@ -40,6 +42,7 @@ export const venueTools: Definition[] = [
         discovery: {"group": "content", "hint": "Set a prepared shop sign or restore the saved pre-sign view with clear.", "examples": [{"sessionId": "session-id", "displayId": "display-id", "action": "set", "template": "back-at", "data": {"time": "14:30"}}, {"sessionId": "session-id", "displayId": "display-id", "action": "clear", "requestId": "clear-1"}]},
         searchAliases: ["kanvas.signage.update"]
     },
+    ...knittingOperations,
 ];
 function need<T>(value:T|undefined,message:string):T{if(value===undefined)throw new AppError('INVALID_ARGUMENT',message);return value;}
 export async function venueUpdate(s: KanvasService, p: AuthPrincipal, name: string, raw: unknown) {
@@ -172,6 +175,13 @@ export async function venueUpdate(s: KanvasService, p: AuthPrincipal, name: stri
                     }
                 }
             }
+        }
+        else if (name === "kanvas.knitting.row") {
+            if (view.template !== 'knitting')
+                throw new AppError('INVALID_VIEW', 'Publish a knitting chart first.');
+            const { row, rows } = knittingDataSchema.parse(data);
+            const wanted = a.move === 'to' ? a.row : row + (a.move === 'next' ? 1 : -1);
+            data.row = Math.min(rows.length, Math.max(1, wanted));
         }
         else {
             const key = hash(a.sessionId + ':' + a.displayId);

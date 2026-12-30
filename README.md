@@ -21,6 +21,13 @@ Kanvas is an open source visual workspace for your AI agent, on any screen with 
 </tr>
 </table>
 
+<table>
+<tr>
+  <td align="center" width="50%"><a href="https://open-kanvas.ai/assets/videos/kanvas-open-source.mp4"><img src="docs/images/videos/open-source.svg" alt="Video: Kanvas is open source" width="430"></a><br>Kanvas is open source</td>
+  <td align="center" width="50%"><a href="https://open-kanvas.ai/assets/videos/kanvas-explained-3-forty-lines.mp4"><img src="docs/images/videos/forty-lines.svg" alt="Video: Kanvas in forty lines" width="430"></a><br>Kanvas in forty lines</td>
+</tr>
+</table>
+
 ## Features
 
 - Native templates (100+): charts, tables, code, checklists and more

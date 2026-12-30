@@ -36,6 +36,10 @@ describe("charts contracts",()=>{
     const layout=layoutXAxisTicks(points.map(p=>p.x),points.map((_,i)=>140+i*22),140,800,s=>s.length*8);
     expect(layout.ticks.length).toBeGreaterThan(2);expect(layout.ticks.every(t=>t.rotation===-45&&t.lines.length===1)).toBe(true);
     for(const t of layout.ticks)expect(t.x).toBe(140+t.index*22);
+  });
+  it('draws every point of a long composed chart without adding controls to it',()=>{
+    const points=Array.from({length:120},(_,i)=>({x:`Day ${i+1}`,y:i%7}));
+    for(const kind of ['line','bar','area'] as const){const html=renderToStaticMarkup(<ChartRenderer data={{kind,series:[{name:'Price',color:'#2f6bff',points}]}}/>);expect(html).toContain('composable-chart');expect(html.match(/data-chart-series="Price"/g)).toHaveLength(120);expect(html).not.toMatch(/<button|<input/);}
   });});
 });
 

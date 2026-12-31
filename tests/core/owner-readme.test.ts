@@ -21,8 +21,10 @@ describe('owner README', () => {
     const expected = original.replace(/\{(SITE|GALLERY|HOST|MCP)\}/g, (_, name: string) => addresses[name])
       // Pinned upstream 515b991 connector-policy amendment. Preserve every other owner byte.
       .replace('- Four MCP tools, `kanvas_discover`, `kanvas_operate`, `kanvas_delete` and `kanvas_share`, that expose 200+ operations', '- Four MCP tools: `kanvas_discover` for documentation, `kanvas_operate` for reads and everyday work, `kanvas_delete` for removal, and `kanvas_share` for access and sharing, exposing 200+ operations');
-    expect(readme.match(/<table>[\s\S]*?<\/table>/g)).toHaveLength(1);
-    expect(readme.replace(/<table>[\s\S]*?<\/table>/, gridPlaceholder)).toBe(expected);
+    // The screenshot grid, then the two videos the owner added on 30 December 2026.
+    const tables = readme.match(/<table>[\s\S]*?<\/table>/g)!;
+    expect(tables).toHaveLength(2);
+    expect(readme.replace(`${tables[1]}\n\n`, '').replace(tables[0], gridPlaceholder)).toBe(expected);
     expect(readme).not.toMatch(/\{(?:SITE|GALLERY|HOST|MCP)\}|=====BEGIN|=====END|<<SCREENSHOT/);
   });
 
@@ -45,6 +47,22 @@ describe('owner README', () => {
       expect(existsSync('docs/images/thumbs/' + id + '.webp')).toBe(true);
     }
     expect(readme).not.toMatch(/docs\/images\/(052|054)\./);
+  });
+
+  it('shows the two videos below the screenshots, each a still that opens the film on the website', () => {
+    const table = readme.match(/<table>[\s\S]*?<\/table>/g)![1];
+    expect(readme.indexOf(table)).toBeLessThan(readme.indexOf('## Features'));
+    const cells = [...table.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map(match => match[1]);
+    expect(cells).toEqual([
+      ['kanvas-open-source', 'open-source', 'Kanvas is open source'],
+      ['kanvas-explained-3-forty-lines', 'forty-lines', 'Kanvas in forty lines'],
+    ].map(([film, still, title]) => `<a href="https://open-kanvas.ai/assets/videos/${film}.mp4"><img src="docs/images/videos/${still}.svg" alt="Video: ${title}" width="430"></a><br>${title}`));
+    for (const still of ['open-source', 'forty-lines']) {
+      const svg = readFileSync(`docs/images/videos/${still}.svg`, 'utf8');
+      // GitHub shows these as plain pictures: no scripts, fonts or anything fetched from elsewhere.
+      expect(svg).toMatch(/^<svg [^>]*viewBox="0 0 960 540"/);
+      expect(svg.replace('http://www.w3.org/2000/svg', '')).not.toMatch(/<script|<text|font-family|https?:|data:|url\((?!#)/);
+    }
   });
 
   it('retains every screenshot and preview byte from the pinned website main source', () => {

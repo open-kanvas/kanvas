@@ -151,7 +151,7 @@ See [data displays](data-displays.md) and the [template index](README.md).
 
 ## Independently grouped stacks
 
-For bar or area series, assign `stackGroup` to stack matching categories within that group. Different groups are side by side; axis and kind also partition stacks. A secondary-axis line stays independent and is never accumulated. `stacking:"percent"` normalizes each stack independently and rejects negative stacked values. Category zoom and pan preserve the complete source; legend toggles only affect the current local projection.
+For bar or area series, assign `stackGroup` to stack matching categories within that group. Different groups are side by side; axis and kind also partition stacks. A secondary-axis line stays independent and is never accumulated. `stacking:"percent"` normalizes each stack independently and rejects negative stacked values. Every category is drawn, however many there are; only the axis labels are thinned. Legend toggles only affect the current local projection.
 
 ## Built-in geography
 
